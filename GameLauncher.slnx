@@ -1,0 +1,12 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/src/">
+    <Project Path="src/GameLauncher.App/GameLauncher.App.csproj" />
+    <Project Path="src/GameLauncher.Core/GameLauncher.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GameLauncher.Tests/GameLauncher.Tests.csproj" />
+  </Folder>
+</Solution>
