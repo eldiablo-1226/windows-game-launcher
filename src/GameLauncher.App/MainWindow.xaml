@@ -53,6 +53,9 @@
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                            <!-- Its label is its content, on and off alike: it says what the switch does. -->
+                            <ToggleSwitch x:Uid="ShowNotInstalledSwitch" MinWidth="0" VerticalAlignment="Center"
+                                          IsOn="{x:Bind ViewModel.ShowNotInstalled, Mode=TwoWay}" />
                             <!-- The items are in the order of Core's SortOrder. -->
                             <ComboBox x:Uid="SortBox" SelectedIndex="0" SelectionChanged="Sort_SelectionChanged">
                                 <ComboBoxItem x:Uid="SortByName" />
@@ -89,31 +92,43 @@
                         </FlyoutBase.AttachedFlyout>
                         <GridView.ItemTemplate>
                             <DataTemplate x:DataType="core:Game">
-                                <StackPanel Width="150" Margin="4" Spacing="6" AutomationProperties.Name="{x:Bind Name}">
+                                <StackPanel Width="150" Margin="4" Spacing="6"
+                                            AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, Installed)}">
                                     <!-- A neutral card, and on it one of three: a cover that fills it, cropped around
                                          its middle; the icon of the game at its own size, never stretched to the
                                          card; or the name of a game that has neither, or whose picture cannot be
                                          shown. The text of a tile comes first and its picture in a later phase, so
                                          a tile that is scrolled past quickly never decodes one. The card's stroke
                                          lies on top of them all: as a border of the card itself it would keep the
-                                         card from rounding the cover's corners. -->
-                                    <Grid Width="150" Height="225" CornerRadius="6"
-                                          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                                        <TextBlock Text="{x:Bind Name}" Margin="12"
-                                                   Visibility="{x:Bind local:LibraryViewModel.NameInPlaceOfCover(Cover)}"
+                                         card from rounding the cover's corners. A game that is not installed has
+                                         its card dimmed and a label over it, which is not dimmed. -->
+                                    <Grid Width="150" Height="225">
+                                        <Grid CornerRadius="6" Opacity="{x:Bind local:LibraryViewModel.CardOpacity(Installed)}"
+                                              Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                                            <TextBlock Text="{x:Bind Name}" Margin="12"
+                                                       Visibility="{x:Bind local:LibraryViewModel.NameInPlaceOfCover(Cover)}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                                       Style="{StaticResource SubtitleTextBlockStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <Image x:Phase="1" Stretch="UniformToFill" ImageFailed="Cover_ImageFailed"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                   TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                                                   Style="{StaticResource SubtitleTextBlockStyle}"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <Image x:Phase="1" Stretch="UniformToFill" ImageFailed="Cover_ImageFailed"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               Source="{x:Bind local:LibraryViewModel.CoverPicture(Cover, CoverIsIcon)}" />
-                                        <Viewbox MaxWidth="96" MaxHeight="96" StretchDirection="DownOnly">
-                                            <Image x:Phase="1" Stretch="None" ImageFailed="Cover_ImageFailed"
-                                                   Source="{x:Bind local:LibraryViewModel.IconPicture(Cover, CoverIsIcon)}" />
-                                        </Viewbox>
-                                        <Border CornerRadius="6" BorderThickness="1"
-                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" />
+                                                   Source="{x:Bind local:LibraryViewModel.CoverPicture(Cover, CoverIsIcon)}" />
+                                            <Viewbox MaxWidth="96" MaxHeight="96" StretchDirection="DownOnly">
+                                                <Image x:Phase="1" Stretch="None" ImageFailed="Cover_ImageFailed"
+                                                       Source="{x:Bind local:LibraryViewModel.IconPicture(Cover, CoverIsIcon)}" />
+                                            </Viewbox>
+                                            <Border CornerRadius="6" BorderThickness="1"
+                                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" />
+                                        </Grid>
+                                        <Border Visibility="{x:Bind local:LibraryViewModel.NotInstalledMark(Installed)}"
+                                                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="8" Padding="8,2,8,4"
+                                                CornerRadius="4" BorderThickness="1"
+                                                Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                                            <TextBlock Text="{x:Bind local:LibraryViewModel.NotInstalledText}"
+                                                       Style="{StaticResource CaptionTextBlockStyle}" />
+                                        </Border>
                                     </Grid>
                                     <StackPanel>
                                         <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"

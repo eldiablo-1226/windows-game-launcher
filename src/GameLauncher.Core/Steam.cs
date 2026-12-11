@@ -27,11 +27,12 @@ sealed class SteamIntegration(Func<string?> folder) : IIntegration
 
     public string Source => "Steam";
 
-    public IReadOnlyList<FoundGame> FindGames(Action<string> note)
+    public Findings FindGames(Action<string> note)
     {
-        // No Steam is not a failure: there are just no Steam games.
+        // No Steam is not a failure: there are just no Steam games. Nor does it say that the games already known were
+        // uninstalled: Steam may be on a drive that is not connected, or the folder may have been chosen by mistake.
         var steam = folder();
-        if (!IsIn(steam)) return [];
+        if (!IsIn(steam)) return new([], null);
 
         // An unreadable list of library folders fails the whole integration: half a list would look like half the
         // games having gone. Each folder is a numbered block with a "path", the Steam folder itself being the first
@@ -40,12 +41,15 @@ sealed class SteamIntegration(Func<string?> folder) : IIntegration
             .OfType<Dictionary<string, object>>().Select(library => Vdf.Text(library, "path"));
 
         var installed = new Dictionary<string, FoundGame>();
+        var unsure = new List<string>(); // where a game that is not listed may still be installed
         foreach (var library in libraries)
         {
             var apps = Path.Combine(library, "steamapps");
             if (!Directory.Exists(apps))
             {
-                note($"Steam library folder \"{library}\" is not there (a drive that is not connected?). Skipped.");
+                note($"Steam library folder \"{library}\" is not there (a drive that is not connected?). Skipped; " +
+                    "its games keep their state.");
+                unsure.Add(Path.GetFullPath(apps));
                 continue;
             }
             foreach (var manifest in Directory.EnumerateFiles(apps, "appmanifest_*.acf"))
@@ -55,27 +59,42 @@ sealed class SteamIntegration(Func<string?> folder) : IIntegration
                     var app = Vdf.Block(Vdf.Parse(ReadText(manifest)), "AppState");
                     if (!int.TryParse(Vdf.Text(app, "StateFlags"), out var state))
                         throw new InvalidDataException("\"StateFlags\" is not a number.");
-                    if ((state & FullyInstalled) == 0) continue;
+                    var installFolder = Path.GetFullPath(Path.Combine(apps, "common", Vdf.Text(app, "installdir")));
+                    if ((state & FullyInstalled) == 0)
+                    {
+                        // Steam is downloading, updating or repairing it. A game in the library stays as it was
+                        // until Steam is done: uninstalling takes the manifest away, updating does not.
+                        // ponytail: any manifest without the bit counts as work in progress. Should Steam ever be
+                        // seen to leave one behind for an app it removed, tell that state apart here.
+                        unsure.Add(installFolder);
+                        continue;
+                    }
                     // The id goes into a link for Steam, a file's path and a network address: digits, or nothing.
                     var id = Vdf.Text(app, "appid");
                     if (id.Length is 0 or > 10 || !id.All(char.IsAsciiDigit))
                         throw new InvalidDataException("\"appid\" is not a number.");
-                    installed.TryAdd(id, new(id, Vdf.Text(app, "name"),
-                        Path.GetFullPath(Path.Combine(apps, "common", Vdf.Text(app, "installdir")))));
+                    installed.TryAdd(id, new(id, Vdf.Text(app, "name"), installFolder));
                 }
                 catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
                 {
-                    // One unreadable manifest costs one game, not the library.
+                    // One unreadable manifest costs one game, not the library. Which game it was is not known
+                    // (Steam may be writing the file this moment), so no game of this library folder is taken
+                    // for uninstalled this time.
                     note($"Skipped the Steam app manifest \"{manifest}\": {e.Message}");
+                    unsure.Add(Path.GetFullPath(apps));
                 }
             }
         }
 
         var known = AppCache(steam, installed.Keys, note);
-        return [.. from app in installed.Values
-                   let about = known.GetValueOrDefault(app.Key)
-                   where app.Key != CommonRedistributables && !(about.Kind is { } kind && NotPlayed.Contains(kind))
-                   select WithCover(app, steam, about.Cover)];
+        // A tool that got into the library while the app cache could not be read is not listed now, and so is
+        // marked not installed: out of sight, with whatever it had.
+        return new(
+            [.. from app in installed.Values
+                let about = known.GetValueOrDefault(app.Key)
+                where app.Key != CommonRedistributables && !(about.Kind is { } kind && NotPlayed.Contains(kind))
+                select WithCover(app, steam, about.Cover)],
+            unsure);
     }
 
     // Steam's list of its library folders, which every installation has.

@@ -36,7 +36,10 @@ public sealed partial class LibraryViewModel : ObservableObject
         RefreshCommand.Execute(null);
     }
 
-    /// <summary>The games of the current view: the ones the search finds, in the order chosen.</summary>
+    /// <summary>
+    /// The games of the current view: the ones the search finds, in the order chosen; the ones that are not
+    /// installed only when asked for.
+    /// </summary>
     [ObservableProperty]
     public partial ObservableCollection<Game> Games { get; private set; }
 
@@ -54,6 +57,13 @@ public sealed partial class LibraryViewModel : ObservableObject
     // ponytail: the order is not remembered between runs; the spec keeps two settings and this is neither.
     [ObservableProperty]
     public partial SortOrder Sort { get; set; }
+
+    /// <summary>
+    /// Whether the view has the games that are not installed too. Off at every start: the spec keeps two settings
+    /// and this is neither.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool ShowNotInstalled { get; set; }
 
     /// <summary>Set when the last add was refused because the executable is already in the library.</summary>
     [ObservableProperty]
@@ -127,6 +137,21 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Whether a tile shows the name of its game where a cover would be.</summary>
     public static Visibility NameInPlaceOfCover(string? cover) =>
         cover is null ? Visibility.Visible : Visibility.Collapsed;
+
+    // A game that is not installed is told by two things, so that neither colour nor dimness alone has to carry it:
+    // its card is dimmed, and a label on it says so. A screen reader hears it with the name.
+
+    /// <summary>How much of a tile's card shows: all of it, or a dimmed card for a game that is not installed.</summary>
+    public static double CardOpacity(bool installed) => installed ? 1 : 0.4;
+
+    /// <summary>Whether a tile carries the "Not installed" label.</summary>
+    public static Visibility NotInstalledMark(bool installed) => installed ? Visibility.Collapsed : Visibility.Visible;
+
+    public static string NotInstalledText { get; } = Strings.GetString("NotInstalled");
+
+    /// <summary>The name of a tile for a screen reader.</summary>
+    public static string TileName(string name, bool installed) =>
+        installed ? name : string.Format(Strings.GetString("TileName_NotInstalled"), name);
 
     /// <summary>
     /// A picture file as a bitmap that is decoded at the size it is shown at, not the size of the file: a picture
@@ -203,12 +228,14 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     partial void OnSearchChanged(string value) => ShowChanges();
 
+    partial void OnShowNotInstalledChanged(bool value) => ShowChanges();
+
     // A new order moves every tile, so the grid is given a new list and starts from its top. The selected game
     // stays selected.
     partial void OnSortChanged(SortOrder value)
     {
         var selected = Selected?.Id;
-        Games = new(_library.GetGames(Search, Sort));
+        Games = new(_library.GetGames(Search, Sort, ShowNotInstalled));
         Selected = Games.FirstOrDefault(game => game.Id == selected);
     }
 
@@ -225,7 +252,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         Volatile.Write(ref _changesQueued, 0); // before the look: a change that comes during it queues the next
         if (_closed) return; // queued before the window closed
         var selected = Selected?.Id;
-        var games = _library.GetGames(Search, Sort);
+        var games = _library.GetGames(Search, Sort, ShowNotInstalled);
 
         var stay = games.Select(game => game.Id).ToHashSet();
         for (var i = Games.Count - 1; i >= 0; i--)

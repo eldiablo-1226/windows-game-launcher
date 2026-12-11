@@ -28,6 +28,12 @@
   <data name="LaunchFailed_CouldNotStart" xml:space="preserve"><value>Could not start {0}: Windows could not run its executable file.</value></data>
   <data name="LaunchFailed_AlreadyRunning" xml:space="preserve"><value>Could not start {0}: it is already running.</value></data>
   <data name="LaunchFailed_CouldNotOpenSteam" xml:space="preserve"><value>Could not start {0}: Windows could not open Steam.</value></data>
+  <data name="LaunchFailed_NotInstalled" xml:space="preserve"><value>Could not start {0}: it is not installed. Install it in Steam, then press Refresh.</value></data>
+  <data name="NotInstalled" xml:space="preserve"><value>Not installed</value></data>
+  <data name="TileName_NotInstalled" xml:space="preserve"><value>{0}, not installed</value></data>
+  <data name="ShowNotInstalledSwitch.OnContent" xml:space="preserve"><value>Show not installed</value></data>
+  <data name="ShowNotInstalledSwitch.OffContent" xml:space="preserve"><value>Show not installed</value></data>
+  <data name="ShowNotInstalledSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Show games that are not installed</value></data>
   <data name="CrashedBar.Message" xml:space="preserve"><value>GameLauncher closed unexpectedly last time. The details are in the log folder.</value></data>
   <data name="OpenLogFolderLink.Content" xml:space="preserve"><value>Open the log folder</value></data>
   <data name="LibraryTooNew" xml:space="preserve"><value>This library was saved by a newer version of GameLauncher. Update GameLauncher to open it. Nothing was changed.</value></data>

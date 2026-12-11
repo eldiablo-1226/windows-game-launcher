@@ -45,6 +45,10 @@ public sealed class SteamTests : IDisposable
 
     static IEnumerable<string> Names(Library library) => library.GetGames().Select(game => game.Name);
 
+    // Every game of the library, the ones that are not installed too.
+    static IEnumerable<string> AllNames(Library library) =>
+        library.GetGames(includeNotInstalled: true).Select(game => game.Name);
+
     [Fact]
     public async Task Games_in_two_library_folders_under_different_roots_are_both_found()
     {
@@ -273,8 +277,10 @@ public sealed class SteamTests : IDisposable
 
         Assert.Null(library.SteamFolderOverride);
         Assert.Equal(SteamRefreshed, await library.Refresh());
-        // The game of the folder that is no longer asked stays in the library: a refresh removes nothing.
-        Assert.Equal(["Lantern Tides", "Paper Comet"], Names(library));
+        // The game of the folder that is no longer asked stays in the library: a refresh removes nothing. The Steam
+        // asked now does not have it, so it is not installed as far as the launcher can tell.
+        Assert.Equal(["Lantern Tides"], Names(library));
+        Assert.Equal(["Lantern Tides", "Paper Comet"], AllNames(library));
     }
 
     [Fact]
@@ -770,6 +776,305 @@ public sealed class SteamTests : IDisposable
         Assert.Null(library.Launch(game));
     }
 
+    // --- Uninstalled games. Steam takes an app's manifest away when it uninstalls the app; the launcher keeps the
+    // game, marked not installed.
+
+    [Fact]
+    public async Task A_game_present_in_one_refresh_and_absent_in_the_next_is_still_in_the_library_marked_not_installed_with_its_time_played_intact()
+    {
+        var (library, played) = await OpenWithPlayedLanternTides();
+        var changes = 0;
+        library.Changed += () => Interlocked.Increment(ref changes);
+
+        Uninstall(Steam, 990000010);
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+
+        // The same game, with its time, its last session and its cover: only no longer installed.
+        var kept = library.GetGames(includeNotInstalled: true).Single();
+        Assert.Equal(played with { Installed = false }, kept);
+        Assert.Equal(TimeSpan.FromMinutes(45), kept.TimePlayed);
+        Assert.True(File.Exists(kept.Cover));
+        Assert.Equal(1, changes);
+
+        library.Dispose();
+        Assert.Equal(kept, Open().GetGames(includeNotInstalled: true).Single());
+    }
+
+    [Fact]
+    public async Task The_default_query_omits_a_game_that_is_not_installed_and_the_query_that_includes_them_returns_it()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, 990000020, "Paper Comet");
+        WriteManifest(Steam, 990000030, "Lantern Moths");
+        var library = Open();
+        library.AddManualGame(Path.Combine(_root, "Hollow", "hollow.exe"), "Hollow"); // always installed
+        await library.Refresh();
+
+        Uninstall(Steam, 990000010);
+        await library.Refresh();
+
+        Assert.Equal(["Hollow", "Lantern Moths", "Paper Comet"], Names(library));
+        Assert.Equal(["Hollow", "Lantern Moths", "Lantern Tides", "Paper Comet"], AllNames(library));
+        Assert.Equal(
+            ["Lantern Tides"],
+            library.GetGames(includeNotInstalled: true).Where(game => !game.Installed).Select(game => game.Name));
+        // Searched and sorted the same way.
+        Assert.Equal(["Lantern Moths"], library.GetGames("lantern", SortOrder.TimePlayed).Select(game => game.Name));
+        Assert.Equal(
+            ["Lantern Moths", "Lantern Tides"],
+            library.GetGames("LANTERN", SortOrder.Name, includeNotInstalled: true).Select(game => game.Name));
+    }
+
+    [Fact]
+    public async Task A_game_that_reappears_is_installed_again_and_its_history_is_unchanged()
+    {
+        var (library, played) = await OpenWithPlayedLanternTides();
+        var cover = File.ReadAllBytes(played.Cover!);
+        Uninstall(Steam, 990000010);
+        await library.Refresh();
+
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+
+        Assert.Equal(played, library.GetGames().Single()); // the same id, time, last session and cover
+        Assert.Equal(cover, File.ReadAllBytes(played.Cover!));
+        Assert.Empty(_asked);
+
+        // And it plays on from where it was.
+        Assert.Equal(TimeSpan.FromMinutes(55), PlayLanternTides(library, minutes: 10).TimePlayed);
+    }
+
+    [Fact]
+    public async Task Launching_a_game_while_it_is_not_installed_fails_with_a_reason_and_records_nothing()
+    {
+        var (library, played) = await OpenWithPlayedLanternTides();
+        Uninstall(Steam, 990000010);
+        await library.Refresh();
+        var asked = _processes.Opened.Count;
+        var changes = 0;
+        library.Changed += () => Interlocked.Increment(ref changes);
+
+        // The tile may still be the one from before the refresh: it is the library that knows.
+        Assert.Equal(LaunchFailure.NotInstalled, library.Launch(played));
+        Assert.Equal(LaunchFailure.NotInstalled, library.Launch(played with { Installed = false }));
+
+        // Steam was not asked, and a process in the old install folder is not taken for the game.
+        _processes.Running.Add(InLanternTides("lantern.exe"));
+        Pass(TimeSpan.FromMinutes(5));
+        Assert.Equal(asked, _processes.Opened.Count);
+        Assert.Empty(_processes.Started);
+        Assert.Equal(played with { Installed = false }, library.GetGames(includeNotInstalled: true).Single());
+        Assert.Equal(0, changes);
+        Assert.Contains("Could not launch \"Lantern Tides\": NotInstalled.", LogOf(library));
+    }
+
+    // The main risk of keeping uninstalled games: taking the whole library for uninstalled when Steam's answer
+    // was no answer. Here every game really is gone, and still none is marked.
+    [Theory]
+    [InlineData("the files of Steam cannot be read")]
+    [InlineData("the integration throws")]
+    [InlineData("the integration takes too long")]
+    public async Task A_refresh_in_which_the_Steam_integration_fails_changes_no_game(string how)
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, 990000020, "Paper Comet");
+        var library = Open();
+        await library.Refresh();
+        Uninstall(Steam, 990000010);
+        Uninstall(Steam, 990000020);
+        using var stuck = new Stuck("Steam");
+
+        RefreshFailure failure;
+        Task<IReadOnlyList<RefreshResult>> refresh;
+        switch (how)
+        {
+            case "the files of Steam cannot be read":
+                File.WriteAllText(Path.Combine(Steam, "steamapps", "libraryfolders.vdf"), "\"libraryfolders\"\n{\n\t\"0\"\n\t{");
+                (failure, refresh) = (RefreshFailure.FilesUnreadable, library.Refresh());
+                break;
+            case "the integration throws":
+                library.Integrations[0] = new Throwing();
+                (failure, refresh) = (RefreshFailure.Error, library.Refresh());
+                break;
+            default:
+                library.Integrations[0] = stuck;
+                (failure, refresh) = (RefreshFailure.TimedOut, library.Refresh());
+                _time.Advance(Library.IntegrationTimeout);
+                break;
+        }
+
+        Assert.Equal([new("Steam", failure)], await refresh);
+        Assert.Equal(["Lantern Tides", "Paper Comet"], Names(library));
+        Assert.All(library.GetGames(includeNotInstalled: true), game => Assert.True(game.Installed));
+    }
+
+    // (1) Steam is not found at all. It may have been uninstalled; it may as well be on a drive that is not
+    // connected, or the folder may have been chosen by mistake. Nothing says the games went, so none changes.
+    [Theory]
+    [InlineData("Steam's folder is gone")]
+    [InlineData("the folder chosen has no Steam in it")]
+    public async Task With_no_Steam_found_at_all_the_Steam_games_already_in_the_library_keep_their_state(string how)
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, 990000020, "Paper Comet");
+        var library = Open();
+        await library.Refresh();
+        Uninstall(Steam, 990000020);
+        await library.Refresh(); // Paper Comet is not installed from here on
+
+        if (how == "Steam's folder is gone") Directory.Delete(Steam, recursive: true);
+        else library.SteamFolderOverride = Directory.CreateDirectory(Path.Combine(_root, "Not Steam")).FullName;
+
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+        Assert.False(library.SteamFound);
+        Assert.Equal(["Lantern Tides"], Names(library));
+        Assert.Equal(["Lantern Tides", "Paper Comet"], AllNames(library));
+    }
+
+    // (2) One library folder is not there: a drive that is not connected. Its games keep their state until it is
+    // back; the folders that are there are judged as always.
+    [Fact]
+    public async Task The_games_of_a_Steam_library_folder_that_is_not_there_keep_their_state_while_the_other_folders_are_judged()
+    {
+        WriteLibraryFolders(Steam, OtherDrive);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, 990000020, "Paper Comet");
+        WriteManifest(OtherDrive, 990000030, "Quiet Meridian");
+        WriteManifest(OtherDrive, 990000040, "Salt Atlas");
+        var library = Open();
+        await library.Refresh();
+        Uninstall(OtherDrive, 990000040);
+        await library.Refresh(); // Salt Atlas is not installed from here on
+
+        var unplugged = OtherDrive + " (unplugged)";
+        Directory.Move(OtherDrive, unplugged);
+        Uninstall(Steam, 990000020); // meanwhile, on the drive that is there
+
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+        Assert.Equal(["Lantern Tides", "Quiet Meridian"], Names(library));
+        Assert.Equal(["Lantern Tides", "Paper Comet", "Quiet Meridian", "Salt Atlas"], AllNames(library));
+        Assert.Contains("its games keep their state", LogOf(library));
+
+        // Back, without Quiet Meridian.
+        Directory.Move(unplugged, OtherDrive);
+        Uninstall(OtherDrive, 990000030);
+        await library.Refresh();
+        Assert.Equal(["Lantern Tides"], Names(library));
+    }
+
+    // (3) While Steam downloads or updates a game, the game is not fully installed. Its manifest stays, which is
+    // what tells this from uninstalling: a game in the library keeps its state until Steam is done.
+    [Fact]
+    public async Task A_game_that_Steam_is_updating_or_downloading_keeps_its_state_until_Steam_is_done()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, 990000020, "Paper Comet");
+        var library = Open();
+        await library.Refresh();
+        Uninstall(Steam, 990000020);
+        await library.Refresh(); // Paper Comet is not installed from here on
+
+        // Lantern Tides is updated and Paper Comet installed again; then both are paused halfway.
+        foreach (var state in new[] { 1024 | 2, 512 | 2 })
+        {
+            WriteManifest(Steam, 990000010, "Lantern Tides", stateFlags: state);
+            WriteManifest(Steam, 990000020, "Paper Comet", stateFlags: state);
+            Assert.Equal(SteamRefreshed, await library.Refresh());
+
+            Assert.Equal(["Lantern Tides"], Names(library)); // played yesterday, and still on the grid
+            Assert.Equal(["Lantern Tides", "Paper Comet"], AllNames(library));
+        }
+
+        // Done.
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, 990000020, "Paper Comet");
+        await library.Refresh();
+        Assert.Equal(["Lantern Tides", "Paper Comet"], Names(library));
+
+        // An update the player gives up by uninstalling: the manifest goes, and so does the game from the grid.
+        WriteManifest(Steam, 990000010, "Lantern Tides", stateFlags: 1024 | 2);
+        await library.Refresh();
+        Uninstall(Steam, 990000010);
+        await library.Refresh();
+        Assert.Equal(["Paper Comet"], Names(library));
+    }
+
+    // Steam may be writing a manifest at the moment it is read. Which game it was is not known, so no game of
+    // that library folder is taken for uninstalled.
+    [Fact]
+    public async Task A_manifest_that_cannot_be_read_marks_no_game_of_its_library_folder_not_installed()
+    {
+        WriteLibraryFolders(Steam, OtherDrive);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, 990000020, "Paper Comet");
+        WriteManifest(OtherDrive, 990000030, "Quiet Meridian");
+        var library = Open();
+        await library.Refresh();
+
+        File.WriteAllText(Path.Combine(Steam, "steamapps", "appmanifest_990000020.acf"),
+            "\"AppState\"\n{\n\t\"appid\"\t\t\"990000020\"\n\t\"name\"\t\t\"Paper Co");
+        Uninstall(OtherDrive, 990000030); // the other folder was read in full
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+
+        Assert.Equal(["Lantern Tides", "Paper Comet"], Names(library));
+    }
+
+    // A tool got into the library during a refresh in which Steam's app cache could not be read. Once it can be,
+    // the tool is no longer listed: it is marked not installed, out of sight, and nothing of it is deleted.
+    [Fact]
+    public async Task A_tool_listed_while_the_app_cache_could_not_be_read_is_marked_not_installed_once_it_can_be_read()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, 990000030, "Tin Runtime 3.0");
+        Directory.CreateDirectory(Path.Combine(Steam, "appcache"));
+        File.WriteAllText(Path.Combine(Steam, "appcache", "appinfo.vdf"), "A layout no launcher has seen yet.");
+        var library = Open();
+        await library.Refresh();
+        var tool = library.GetGames().Single(game => game.Name == "Tin Runtime 3.0");
+
+        WriteAppCache((990000010, "Game"), (990000030, "Tool"));
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+
+        Assert.Equal(["Lantern Tides"], Names(library));
+        Assert.Equal(tool with { Installed = false }, library.GetGames(includeNotInstalled: true).Single(game => game.Id == tool.Id));
+    }
+
+    // Lantern Tides, found by a refresh with its cover from Steam's cache, and played for 45 minutes.
+    async Task<(Library Library, Game Played)> OpenWithPlayedLanternTides()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteAppCache((990000010, "Game", PlainCover));
+        WriteCachedCover(990000010, PlainCover, CoverTests.Png(30, 45));
+        var library = Open();
+        await library.Refresh();
+        await WithCovers(library);
+        return (library, PlayLanternTides(library, minutes: 45));
+    }
+
+    // Lantern Tides, launched through Steam and played for so many minutes; the game as the library has it then.
+    Game PlayLanternTides(Library library, int minutes)
+    {
+        Assert.Null(library.Launch(library.GetGames().Single(game => game.Name == "Lantern Tides")));
+        _processes.Running.Add(InLanternTides("lantern.exe"));
+        Pass(TimeSpan.FromMinutes(minutes));
+        _processes.Running.Clear();
+        Pass(TimeSpan.FromMinutes(1));
+        return library.GetGames().Single(game => game.Name == "Lantern Tides");
+    }
+
+    // What Steam leaves of an app it uninstalled: neither its manifest nor its folder.
+    static void Uninstall(string library, int id)
+    {
+        File.Delete(Path.Combine(library, "steamapps", $"appmanifest_{id}.acf"));
+        Directory.Delete(Path.Combine(library, "steamapps", "common", $"app{id}"), recursive: true);
+    }
+
     // A library whose one game is the Steam game Lantern Tides, found by a refresh as it is for real.
     async Task<(Library Library, Game Game)> OpenWithLanternTides()
     {
@@ -807,20 +1112,29 @@ public sealed class SteamTests : IDisposable
         Assert.Equal(TimeSpan.FromMinutes(10), library.GetGames().Single(game => game.Id == hollow.Id).TimePlayed);
     }
 
-    // An integration that never answers: the one thing no folder tree can stand in for.
-    sealed class Stuck : IIntegration, IDisposable
+    // An integration that never answers: the one thing no folder tree can stand in for. Released at the end of the
+    // test, it answers what would take every game of its source for uninstalled, which by then must be dropped.
+    sealed class Stuck(string source = "Stuck") : IIntegration, IDisposable
     {
         readonly ManualResetEventSlim _released = new();
 
-        public string Source => "Stuck";
+        public string Source => source;
 
-        public IReadOnlyList<FoundGame> FindGames(Action<string> note)
+        public Findings FindGames(Action<string> note)
         {
             _released.Wait();
-            return [];
+            return new([], []);
         }
 
         public void Dispose() => _released.Set();
+    }
+
+    // An integration that fails in a way nobody foresaw.
+    sealed class Throwing : IIntegration
+    {
+        public string Source => "Steam";
+
+        public Findings FindGames(Action<string> note) => throw new InvalidOperationException("Something nobody foresaw.");
     }
 
     // Steam's list of its library folders. The Steam folder itself is the first entry, as Steam has it.

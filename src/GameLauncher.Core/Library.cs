@@ -13,8 +13,13 @@ namespace GameLauncher.Core;
 /// <param name="CoverIsIcon">
 /// True when the cover is the icon of the game's executable: small and square, where other covers are portraits.
 /// </param>
+/// <param name="Installed">
+/// Whether the game can be started now. A game its store no longer has installed stays in the library, with its
+/// sessions and its cover, and is installed again when the store has it again. A game added by hand always is.
+/// </param>
 public sealed record Game(
-    long Id, string Name, TimeSpan TimePlayed, DateTimeOffset? LastPlayed, string? Cover, bool CoverIsIcon);
+    long Id, string Name, TimeSpan TimePlayed, DateTimeOffset? LastPlayed, string? Cover, bool CoverIsIcon,
+    bool Installed);
 
 /// <summary>The order a query returns games in. Games that tie come in the order of their names.</summary>
 public enum SortOrder
@@ -56,6 +61,9 @@ public enum LaunchFailure
 
     /// <summary>Windows could not hand the game to Steam: nothing answers Steam's links.</summary>
     CouldNotOpenSteam,
+
+    /// <summary>The game's store no longer has it installed. Nothing was asked of the store.</summary>
+    NotInstalled,
 }
 
 /// <summary>Why a source's games could not be refreshed.</summary>
@@ -94,6 +102,15 @@ public sealed record DataFolderChoice(string? Folder, DataFolderRefusal? Refusal
 /// <param name="Cover">Where the store has the game's cover; null when the integration cannot say.</param>
 sealed record FoundGame(string Key, string Name, string InstallFolder, CoverSource? Cover = null);
 
+/// <summary>What an integration found when it looked.</summary>
+/// <param name="Installed">The games of its source that are installed right now.</param>
+/// <param name="Unsure">
+/// The folders it could not see into this time: a known game that was not found, and whose install folder is one of
+/// these or lies inside one, keeps the state it had. Null when it could not look at all: then no game of its source
+/// changes state. Anywhere else, a known game that was not found is no longer installed.
+/// </param>
+sealed record Findings(IReadOnlyList<FoundGame> Installed, IReadOnlyList<string>? Unsure);
+
 /// <summary>
 /// Where a store has the cover of a game: a file the store keeps on this machine, which need not be there, and the
 /// same picture on the network.
@@ -101,7 +118,8 @@ sealed record FoundGame(string Key, string Name, string InstallFolder, CoverSour
 sealed record CoverSource(string File, Uri Address);
 
 /// <summary>
-/// The internal contract of a store integration: say which games of your source are installed right now. The
+/// The internal contract of a store integration: say which games of your source are installed right now, and where
+/// you could not look. The
 /// library asks on a background thread and behind an error boundary, so an integration may throw and may be slow;
 /// either costs only its own source's refresh. Integrations are built in: this is not a plugin interface.
 /// </summary>
@@ -111,7 +129,7 @@ interface IIntegration
     string Source { get; }
 
     /// <param name="note">Writes a line to the launcher's log: what was skipped, and why.</param>
-    IReadOnlyList<FoundGame> FindGames(Action<string> note);
+    Findings FindGames(Action<string> note);
 }
 
 /// <summary>The library was written by a newer version of the launcher. It is left untouched.</summary>
@@ -414,9 +432,10 @@ public sealed class Library : IDisposable
 
     /// <summary>
     /// The games whose name has <paramref name="search"/> somewhere in it, whatever the case of the letters, in
-    /// the order asked for. An empty search, or one of nothing but spaces, is every game.
+    /// the order asked for. An empty search, or one of nothing but spaces, is every game. Games that are not installed
+    /// are left out unless <paramref name="includeNotInstalled"/> asks for them.
     /// </summary>
-    public IReadOnlyList<Game> GetGames(string search = "", SortOrder sort = SortOrder.Name)
+    public IReadOnlyList<Game> GetGames(string search = "", SortOrder sort = SortOrder.Name, bool includeNotInstalled = false)
     {
         search = search.Trim();
         var games = new List<Game>();
@@ -424,10 +443,13 @@ public sealed class Library : IDisposable
         {
             using var command = Command(
                 """
-                SELECT g.id, g.name, COALESCE(SUM(s.last_seen - s.started), 0), MAX(s.started), g.cover, g.cover_is_icon
+                SELECT g.id, g.name, COALESCE(SUM(s.last_seen - s.started), 0), MAX(s.started), g.cover, g.cover_is_icon,
+                       g.installed
                 FROM games g LEFT JOIN sessions s ON s.game_id = g.id
+                WHERE g.installed = 1 OR $all
                 GROUP BY g.id
-                """);
+                """,
+                ("$all", includeNotInstalled));
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -441,7 +463,8 @@ public sealed class Library : IDisposable
                     TimeSpan.FromMilliseconds(reader.GetInt64(2)),
                     reader.IsDBNull(3) ? null : DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(3)),
                     reader.IsDBNull(4) ? null : Path.Combine(_covers, reader.GetString(4)),
-                    reader.GetBoolean(5)));
+                    reader.GetBoolean(5),
+                    reader.GetBoolean(6)));
             }
         }
 
@@ -494,7 +517,7 @@ public sealed class Library : IDisposable
                     ("$cover", cover), ("$icon", isIcon), ("$id", added));
             }
         }
-        return new(new Game(added, name, TimeSpan.Zero, null, cover is null ? null : Path.Combine(_covers, cover), isIcon), null);
+        return new(new Game(added, name, TimeSpan.Zero, null, cover is null ? null : Path.Combine(_covers, cover), isIcon, true), null);
     }
 
     // Makes the cover file of a game added by hand and returns its name; null when the game is left without a
@@ -546,8 +569,9 @@ public sealed class Library : IDisposable
 
     /// <summary>
     /// Asks every integration which games it has installed now, and adds them to the library or brings them up to
-    /// date. The asking happens in the background. An integration that fails or takes too long never makes this
-    /// throw: it is reported for its source and logged, and everything already in the library stays as it was.
+    /// date. A game of the source that it no longer has installed is marked not installed; nothing is ever removed.
+    /// The asking happens in the background. An integration that fails or takes too long never makes this throw: it
+    /// is reported for its source and logged, and everything already in the library stays as it was.
     /// </summary>
     public async Task<IReadOnlyList<RefreshResult>> Refresh() =>
         // Every integration is started, and its time limit set, before the first one is waited for.
@@ -557,7 +581,7 @@ public sealed class Library : IDisposable
     async Task<RefreshResult> Ask(IIntegration integration)
     {
         var answer = Task.Run(() => integration.FindGames(Note));
-        IReadOnlyList<FoundGame> found;
+        Findings found;
         try
         {
             found = await answer.WaitAsync(IntegrationTimeout, _time).ConfigureAwait(false);
@@ -578,10 +602,12 @@ public sealed class Library : IDisposable
             return new(integration.Source, failure);
         }
 
-        var changed = Save(integration.Source, found);
-        Note($"Refresh: {integration.Source} has {found.Count} game(s) installed, {changed} of them new or changed.");
-        if (changed > 0) Changed?.Invoke();
-        _ = GetCovers(integration.Source, found); // not waited for: the games are there, their covers follow
+        var (changed, gone) = Save(integration.Source, found);
+        Note($"Refresh: {integration.Source} has {found.Installed.Count} game(s) installed, {changed} of them new or " +
+            $"changed; {gone} no longer installed; " +
+            (found.Unsure is { } unsure ? $"{unsure.Count} folder(s) could not be looked into." : "nowhere to look."));
+        if (changed + gone > 0) Changed?.Invoke();
+        _ = GetCovers(integration.Source, found.Installed); // not waited for: the games are there, their covers follow
         return new(integration.Source, null);
     }
 
@@ -667,16 +693,17 @@ public sealed class Library : IDisposable
         }
     }
 
-    // Adds the games an integration found, or brings them up to date and marks them installed, all or nothing.
-    // Returns how many were new or changed.
-    int Save(string source, IReadOnlyList<FoundGame> found)
+    // Adds the games an integration found, or brings them up to date and marks them installed; and marks the ones
+    // it had installed and did not find as no longer installed. All or nothing. Returns how many were new or
+    // changed, and how many are no longer installed.
+    (int Changed, int Gone) Save(string source, Findings found)
     {
         lock (_gate)
         {
-            if (_disposed) return 0; // the launcher was closed while the integration was still looking
+            if (_disposed) return (0, 0); // the launcher was closed while the integration was still looking
             using var transaction = _db.BeginTransaction();
             var changed = 0;
-            foreach (var game in found)
+            foreach (var game in found.Installed)
             {
                 changed += Execute(
                     """
@@ -687,9 +714,33 @@ public sealed class Library : IDisposable
                     """,
                     ("$source", source), ("$key", game.Key), ("$name", game.Name), ("$folder", game.InstallFolder));
             }
+
+            // Only where the integration looked: absence is no evidence where it could not. The game keeps its row,
+            // its sessions and its cover, and is the same game when it is found again.
+            var gone = new List<long>();
+            if (found.Unsure is { } unsure)
+            {
+                var seen = found.Installed.Select(game => game.Key).ToHashSet();
+                using var command = Command(
+                    "SELECT id, source_key, install_folder FROM games WHERE source = $source AND installed = 1",
+                    ("$source", source));
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
+                {
+                    if (!seen.Contains(reader.GetString(1)) && !Within(reader[2] as string, unsure))
+                        gone.Add(reader.GetInt64(0));
+                }
+            }
+            foreach (var id in gone) Execute("UPDATE games SET installed = 0 WHERE id = $id", ("$id", id));
             transaction.Commit();
-            return changed;
+            return (changed, gone.Count);
         }
+
+        // Folders are compared as Windows compares them, and with the separator at the end, so that "Game" is not
+        // the start of "Game 2".
+        static bool Within(string? folder, IReadOnlyList<string> unsure) =>
+            folder is not null && unsure.Any(other => (folder + Path.DirectorySeparatorChar).StartsWith(
+                Path.TrimEndingDirectorySeparator(other) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -697,31 +748,37 @@ public sealed class Library : IDisposable
     /// and its session lasts until that process exits. A Steam game is started by Steam, and its session lasts
     /// while a process from its install folder is running; when none appears, nothing is recorded.
     /// Returns null when the game was started, or Steam was asked to start it; otherwise the reason it was not.
-    /// A failed launch records nothing.
+    /// A failed launch records nothing. A game that is not installed is not asked of its store.
     /// </summary>
     // ponytail: starting the process blocks the caller, which is the interface thread. Make this a background
     // call if a slow start ever freezes the window.
     public LaunchFailure? Launch(Game game)
     {
         string? source = null, key = null, executable = null, installFolder = null;
+        var installed = true;
         lock (_gate)
         {
+            using (var command = Command(
+                "SELECT source, source_key, executable, install_folder, installed FROM games WHERE id = $id", ("$id", game.Id)))
+            using (var reader = command.ExecuteReader())
+            {
+                if (reader.Read())
+                {
+                    (source, key) = (reader.GetString(0), reader.GetString(1));
+                    (executable, installFolder) = (reader[2] as string, reader[3] as string);
+                    installed = reader.GetBoolean(4);
+                }
+            }
             // A game that is still running, or that Steam is still starting, is not started again: its two
             // sessions would overlap and both count. Claimed before the process starts, so a second request
             // arriving during a slow start is refused too.
-            if (!_running.Add(game.Id)) return LaunchFailure.AlreadyRunning;
-            using var command = Command(
-                "SELECT source, source_key, executable, install_folder FROM games WHERE id = $id", ("$id", game.Id));
-            using var reader = command.ExecuteReader();
-            if (reader.Read())
-            {
-                (source, key) = (reader.GetString(0), reader.GetString(1));
-                (executable, installFolder) = (reader[2] as string, reader[3] as string);
-            }
+            if (installed && !_running.Add(game.Id)) return LaunchFailure.AlreadyRunning;
         }
 
-        var failure = source == "Steam" ? StartThroughSteam(game, key!, installFolder) : Start(game, executable);
-        if (failure is not null) lock (_gate) _running.Remove(game.Id);
+        var failure = !installed ? LaunchFailure.NotInstalled
+            : source == "Steam" ? StartThroughSteam(game, key!, installFolder)
+            : Start(game, executable);
+        if (failure is not null && installed) lock (_gate) _running.Remove(game.Id);
         Note(failure is null ? $"Launched \"{game.Name}\"." : $"Could not launch \"{game.Name}\": {failure}.");
         return failure;
     }
