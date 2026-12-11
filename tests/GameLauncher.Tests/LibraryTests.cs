@@ -121,6 +121,36 @@ public sealed class LibraryTests : IDisposable
         Assert.Equal(["library.db"], Directory.GetFiles(_dataFolder).Select(Path.GetFileName));
     }
 
+    [Theory]
+    [InlineData(false)] // not a database at all
+    [InlineData(true)] // a database cut off in the middle
+    public void A_library_file_that_cannot_be_read_is_refused_with_the_reason_logged_and_left_as_it_was(bool cutOff)
+    {
+        var file = Path.Combine(_dataFolder, "library.db");
+        if (cutOff)
+        {
+            using (var library = Library.Open(_dataFolder))
+                library.AddManualGame(@"C:\Games\Hollow\hollow.exe", "Hollow");
+            File.WriteAllBytes(file, File.ReadAllBytes(file)[..5000]);
+            Directory.Delete(Path.Combine(_dataFolder, "logs"), recursive: true);
+        }
+        else
+        {
+            File.WriteAllText(file, "This was a library once. Now it is a text file of the same name.");
+        }
+        var damaged = File.ReadAllBytes(file);
+
+        var refusal = Assert.Throws<LibraryUnreadableException>(() => Library.Open(_dataFolder));
+
+        // Not deleted, not rewritten, not repaired; and a refusal is not a crash.
+        Assert.Equal(damaged, File.ReadAllBytes(file));
+        Assert.Equal(["library.db"], Directory.GetFiles(_dataFolder).Select(Path.GetFileName));
+        // The reason is in the log folder the refusal points to.
+        Assert.Equal(Path.Combine(_dataFolder, "logs"), refusal.LogFolder);
+        var log = File.ReadAllText(Assert.Single(Directory.GetFiles(refusal.LogFolder)));
+        Assert.Contains(refusal.InnerException!.Message, log);
+    }
+
     // Reads and writes a database file directly, for the states no current build can produce.
     static object? Sql(string file, string sql)
     {

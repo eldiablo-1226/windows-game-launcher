@@ -125,11 +125,19 @@ with real mouse input)
   ignored.
 - A log that cannot be written (disk full, no access) is skipped silently and never fails the operation it describes.
 - Four crash switches rather than one: each hook was worth checking on the published build.
+- Added after the ticket was closed, on branch `feat/04-steam-discovery`, and decided without the user: a library
+  that cannot be opened for another reason than its version (damaged file, disk error) is refused the same way as one
+  from a newer version. `Library.Open` throws `LibraryUnreadableException`; the App shows a plain message box
+  ("GameLauncher could not open its library…") with the paths of the data folder and of the logs, and exits. The
+  reason, with its stack trace, goes to the log of the day; no crash log is written and the crash marker is not set,
+  so the next start does not claim a crash. The library file is never deleted, rewritten or repaired by the launcher:
+  the player decides what to do with it, and every start says the same until they do. The refusal covers SQLite
+  errors and file-system errors (`IOException`, `UnauthorizedAccessException`) raised while opening. Test:
+  `LibraryTests.A_library_file_that_cannot_be_read_is_refused_with_the_reason_logged_and_left_as_it_was` (a file that
+  is no database, and a database cut off in the middle).
 
 **Not done, for later tickets**
 
-- A library that cannot be opened for another reason than its version (corrupt file, disk error) is recorded as a
-  crash on every start and no window ever appears. No ticket owns telling the player.
 - A second start that arrives while the first has no window yet, or is on its way out, exits and nothing comes to
   the front. A launcher running elevated cannot be brought forward by a second start that is not.
 - An exception while writing the last-seen time on the timer thread still ends the launcher; it is now recorded. It

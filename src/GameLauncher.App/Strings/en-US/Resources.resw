@@ -24,4 +24,8 @@
   <data name="CrashedBar.Message" xml:space="preserve"><value>GameLauncher closed unexpectedly last time. The details are in the log folder.</value></data>
   <data name="OpenLogFolderLink.Content" xml:space="preserve"><value>Open the log folder</value></data>
   <data name="LibraryTooNew" xml:space="preserve"><value>This library was saved by a newer version of GameLauncher. Update GameLauncher to open it. Nothing was changed.</value></data>
+  <data name="LibraryUnreadable" xml:space="preserve"><value>GameLauncher could not open its library. The library file was left exactly as it is; the reason is in today's log.
+
+Data folder: {0}
+Logs: {1}</value></data>
 </root>

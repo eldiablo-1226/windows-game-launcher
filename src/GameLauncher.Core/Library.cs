@@ -30,6 +30,16 @@ public enum LaunchFailure
 public sealed class LibraryTooNewException(long found, int supported)
     : Exception($"The library has schema version {found}; this version of the launcher supports up to {supported}.");
 
+/// <summary>
+/// The library could not be opened: its file is damaged, or the disk refused. Nothing was deleted, rewritten or
+/// repaired. The reason is the inner exception, and is also in the log of the day in <see cref="LogFolder"/>.
+/// </summary>
+public sealed class LibraryUnreadableException(string logFolder, Exception reason)
+    : Exception("The library could not be opened.", reason)
+{
+    public string LogFolder { get; } = logFolder;
+}
+
 /// <summary>Everything the launcher knows about. The only entry point into Core.</summary>
 public sealed class Library : IDisposable
 {
@@ -116,8 +126,22 @@ public sealed class Library : IDisposable
 
     /// <summary>Opens the library stored in <paramref name="dataFolder"/>, creating it when missing.</summary>
     /// <exception cref="LibraryTooNewException">The library was written by a newer version of the launcher.</exception>
-    public static Library Open(string dataFolder, IProcessAdapter? processes = null, TimeProvider? time = null) =>
-        new(dataFolder, processes ?? new WindowsProcesses(), time ?? TimeProvider.System);
+    /// <exception cref="LibraryUnreadableException">The library file is damaged, or the disk refused.</exception>
+    public static Library Open(string dataFolder, IProcessAdapter? processes = null, TimeProvider? time = null)
+    {
+        time ??= TimeProvider.System;
+        try
+        {
+            return new(dataFolder, processes ?? new WindowsProcesses(), time);
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            // A refusal with a reason, not a crash: the file stays as it is for the player to rescue or remove.
+            var logFolder = LogFolderIn(dataFolder);
+            Log.Line(logFolder, time.GetLocalNow(), $"Could not open the library: {e}");
+            throw new LibraryUnreadableException(logFolder, e);
+        }
+    }
 
     /// <summary>
     /// Writes <paramref name="exception"/> to a crash log under <paramref name="dataFolder"/> and sets the marker

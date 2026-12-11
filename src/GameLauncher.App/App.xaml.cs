@@ -71,6 +71,8 @@ public partial class App : Application
             return;
         }
 
+        // A library that is refused is said so in a plain message box: there is no window to show an information
+        // bar in yet, and none is worth opening without a library. Neither refusal is a crash.
         Library library;
         try
         {
@@ -78,10 +80,12 @@ public partial class App : Application
         }
         catch (LibraryTooNewException)
         {
-            // There is no window to show an information bar in yet, and none is worth opening without a library.
-            var strings = new ResourceLoader();
-            MessageBoxW(0, strings.GetString("LibraryTooNew"), strings.GetString("AppTitle/Text"), 0x10 /* MB_ICONERROR */);
-            Exit();
+            Refuse(new ResourceLoader().GetString("LibraryTooNew"));
+            return;
+        }
+        catch (LibraryUnreadableException e)
+        {
+            Refuse(string.Format(new ResourceLoader().GetString("LibraryUnreadable"), DataFolder, e.LogFolder));
             return;
         }
 
@@ -90,6 +94,12 @@ public partial class App : Application
         _window.Closed += (_, _) => viewModel.Close();
         _window.Activate();
         CrashIfAsked();
+    }
+
+    void Refuse(string message)
+    {
+        MessageBoxW(0, message, new ResourceLoader().GetString("AppTitle/Text"), 0x10 /* MB_ICONERROR */);
+        Exit();
     }
 
     // A second start hands over to the window of the first. Windows lets it: a process the user has just started

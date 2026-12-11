@@ -24,4 +24,8 @@
   <data name="CrashedBar.Message" xml:space="preserve"><value>В прошлый раз GameLauncher завершился аварийно. Подробности — в папке журналов.</value></data>
   <data name="OpenLogFolderLink.Content" xml:space="preserve"><value>Открыть папку журналов</value></data>
   <data name="LibraryTooNew" xml:space="preserve"><value>Эта библиотека сохранена более новой версией GameLauncher. Обновите GameLauncher, чтобы открыть её. Ничего не изменено.</value></data>
+  <data name="LibraryUnreadable" xml:space="preserve"><value>GameLauncher не смог открыть библиотеку. Файл библиотеки оставлен как есть; причина записана в журнал за сегодня.
+
+Папка данных: {0}
+Журналы: {1}</value></data>
 </root>
