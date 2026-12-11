@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 
 namespace GameLauncher.Core;
@@ -883,7 +884,15 @@ public sealed class Library : IDisposable
     public static string SuggestName(string executablePath)
     {
         var product = FileVersionInfo.GetVersionInfo(executablePath).ProductName;
-        return string.IsNullOrWhiteSpace(product) ? Path.GetFileNameWithoutExtension(executablePath) : product.Trim();
+        if (string.IsNullOrWhiteSpace(product)) return Path.GetFileNameWithoutExtension(executablePath);
+
+        // Some files were built with their UTF-8 version strings read through code page 1252, and so store "®"
+        // (bytes C2 AE) as "Â®": Windows' own charmap.exe is one. Every symbol from U+00A0 to U+00BF comes out as
+        // "Â" and itself, so the "Â" is dropped.
+        // ponytail: only those symbols are repaired. Accented letters and "™" mangled the same way ("Ã©", "â„¢")
+        // stay as the file has them; turn such runs back into code page 1252 bytes and read those as UTF-8 when a
+        // real game shows them.
+        return Regex.Replace(product, "\\u00C2(?=[\\u00A0-\\u00BF])", "").Trim();
     }
 
     /// <summary>

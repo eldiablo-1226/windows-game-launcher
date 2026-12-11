@@ -78,6 +78,22 @@ public sealed class LibraryTests : IDisposable
     }
 
     [Fact]
+    public void The_suggested_name_has_its_symbols_repaired_when_the_file_stores_them_as_UTF8_read_through_code_page_1252()
+    {
+        // Some of Windows 11's own files are built this way: charmap.exe stores "MicrosoftÂ® WindowsÂ® Operating
+        // System". The fixture is a copy of this test assembly with a name mangled the same way, and of the same
+        // length, written over its product name.
+        var bytes = File.ReadAllBytes(typeof(LibraryTests).Assembly.Location);
+        var productName = System.Text.Encoding.Unicode.GetBytes("Hollow Knight: Test Edition");
+        for (int at; (at = bytes.AsSpan().IndexOf(productName)) >= 0;)
+            System.Text.Encoding.Unicode.GetBytes("Hollow KnightÂ® Fan Edition").CopyTo(bytes, at);
+        var fileWithMangledProductName = Path.Combine(_dataFolder, "mangled.dll");
+        File.WriteAllBytes(fileWithMangledProductName, bytes);
+
+        Assert.Equal("Hollow Knight® Fan Edition", Library.SuggestName(fileWithMangledProductName));
+    }
+
+    [Fact]
     public void A_database_at_the_previous_schema_version_opens_migrates_and_keeps_its_games_and_a_copy_of_the_old_file_exists()
     {
         // Schema version 1, exactly as the first release wrote it.
