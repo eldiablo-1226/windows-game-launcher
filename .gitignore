@@ -1,0 +1,11 @@
+bin/
+obj/
+publish/
+.vs/
+.idea/
+*.user
+.omc/
+
+# prototype scratch data
+covers-PROTOTYPE-wipe-me/
+metrics.log
