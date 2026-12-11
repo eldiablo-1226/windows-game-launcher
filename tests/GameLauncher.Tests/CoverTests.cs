@@ -191,7 +191,7 @@ public sealed class CoverTests : IDisposable
     static extern bool EndUpdateResource(nint update, bool discard);
 
     // A picture made here, in one colour: the bytes of a PNG file.
-    static byte[] Png(int width, int height, byte red = 40, byte green = 90, byte blue = 160)
+    internal static byte[] Png(int width, int height, byte red = 40, byte green = 90, byte blue = 160)
     {
         var lines = new MemoryStream();
         using (var packed = new ZLibStream(lines, CompressionLevel.Fastest, leaveOpen: true))

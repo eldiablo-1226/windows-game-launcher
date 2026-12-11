@@ -16,6 +16,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     readonly Library _library;
     readonly SynchronizationContext _interfaceThread = SynchronizationContext.Current!;
     bool _closed;
+    int _changesQueued; // 1 while a look at the changed library is waiting for the interface thread
 
     public LibraryViewModel(Library library)
     {
@@ -23,8 +24,12 @@ public sealed partial class LibraryViewModel : ObservableObject
         // The library as it was last saved is on screen at once...
         Games = new(library.GetGames());
         // ...and is brought up to date when something changes it. That comes from a background thread: a session
-        // ending, or a refresh finding games.
-        library.Changed += () => _interfaceThread.Post(_ => ShowChanges(), null);
+        // ending, a refresh finding games, a cover arriving. Covers arrive in bursts, and one look at the library
+        // shows all that has changed: while a look is waiting for the interface thread, no second one is queued.
+        library.Changed += () =>
+        {
+            if (Interlocked.Exchange(ref _changesQueued, 1) == 0) _interfaceThread.Post(_ => ShowChanges(), null);
+        };
         RefreshCommand.Execute(null);
     }
 
@@ -123,6 +128,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     // Brings the tiles up to date in place, so the grid keeps its scroll position and its selection.
     void ShowChanges()
     {
+        Volatile.Write(ref _changesQueued, 0); // before the look: a change that comes during it queues the next
         if (_closed) return; // queued before the window closed
         var selected = Selected?.Id;
         var games = _library.GetGames();

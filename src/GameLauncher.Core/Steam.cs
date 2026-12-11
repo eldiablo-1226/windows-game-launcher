@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
 namespace GameLauncher.Core;
@@ -55,7 +56,10 @@ sealed class SteamIntegration(string? folder) : IIntegration
                     if (!int.TryParse(Vdf.Text(app, "StateFlags"), out var state))
                         throw new InvalidDataException("\"StateFlags\" is not a number.");
                     if ((state & FullyInstalled) == 0) continue;
+                    // The id goes into a link for Steam, a file's path and a network address: digits, or nothing.
                     var id = Vdf.Text(app, "appid");
+                    if (id.Length is 0 or > 10 || !id.All(char.IsAsciiDigit))
+                        throw new InvalidDataException("\"appid\" is not a number.");
                     installed.TryAdd(id, new(id, Vdf.Text(app, "name"),
                         Path.GetFullPath(Path.Combine(apps, "common", Vdf.Text(app, "installdir")))));
                 }
@@ -67,9 +71,32 @@ sealed class SteamIntegration(string? folder) : IIntegration
             }
         }
 
-        var kinds = AppKinds(steam!, installed.Keys, note);
-        return [.. installed.Values.Where(app =>
-            app.Key != CommonRedistributables && !(kinds.TryGetValue(app.Key, out var kind) && NotPlayed.Contains(kind)))];
+        var known = AppCache(steam!, installed.Keys, note);
+        return [.. from app in installed.Values
+                   let about = known.GetValueOrDefault(app.Key)
+                   where app.Key != CommonRedistributables && !(about.Kind is { } kind && NotPlayed.Contains(kind))
+                   select WithCover(app, steam!, about.Cover)];
+    }
+
+    // Where the app's vertical cover is: a file in Steam's own cache of library pictures, and the same picture on
+    // Valve's public image CDN. The two are laid out alike: under the app's id, the path the app cache gives, which
+    // is a plain name ("library_600x900.jpg") or a name inside a folder named by 40 hex digits
+    // ("<hash>/library_capsule.jpg"). The path was read out of a file and becomes part of a file's path and of an
+    // address, so one of any other shape is not followed. Without a path the cover goes by the plain name every
+    // cover had before the hashes came, which the CDN still answers to.
+    // ponytail: the English cover at the size Steam's own library shows it, 300 by 450 pixels. The app cache also
+    // lists covers per language and one twice that size ("image2x"), which Steam does not keep on disk; ask the
+    // CDN for that one if tiles ever grow beyond 300 pixels.
+    static FoundGame WithCover(FoundGame app, string steam, string? path)
+    {
+        if (path is null || !Regex.IsMatch(path, @"\A([0-9a-f]{40}/)?[A-Za-z0-9_]+\.(jpg|png)\z"))
+            path = "library_600x900.jpg";
+        return app with
+        {
+            Cover = new(
+                Path.Combine(steam, "appcache", "librarycache", app.Key, path.Replace('/', Path.DirectorySeparatorChar)),
+                new($"https://{SteamCdn.Host}/store_item_assets/steam/apps/{app.Key}/{path}")),
+        };
     }
 
     // The folder Steam's client last ran from, else the one its installer recorded.
@@ -87,16 +114,17 @@ sealed class SteamIntegration(string? folder) : IIntegration
         return reader.ReadToEnd();
     }
 
-    // What kind of thing each of these apps is ("Game", "Tool", "Application", ...). A manifest does not say; the
-    // only local record is Steam's app cache, a binary file with no published format.
+    // What Steam's app cache says of each of these apps: what kind of thing it is ("Game", "Tool", "Application",
+    // ...) and where its vertical cover is. A manifest says neither; the only local record is the app cache, a
+    // binary file with no published format.
     // ponytail: reads the one layout Steam has written since 2024. With any other layout, or any surprise inside
-    // it, the kinds are simply not known: every installed app is then listed, tools included, and the log says so.
-    // Teach it the new layout when Steam changes it.
-    static Dictionary<string, string> AppKinds(string steam, ICollection<string> ids, Action<string> note)
+    // it, nothing is known: every installed app is then listed, tools included, covers go by their plain name, and
+    // the log says so. Teach it the new layout when Steam changes it.
+    static Dictionary<string, (string? Kind, string? Cover)> AppCache(string steam, ICollection<string> ids, Action<string> note)
     {
-        var kinds = new Dictionary<string, string>();
+        var known = new Dictionary<string, (string? Kind, string? Cover)>();
         var file = Path.Combine(steam, "appcache", "appinfo.vdf");
-        if (!File.Exists(file)) return kinds;
+        if (!File.Exists(file)) return known;
         try
         {
             byte[] data;
@@ -115,9 +143,13 @@ sealed class SteamIntegration(string? folder) : IIntegration
             {
                 var size = BitConverter.ToInt32(data, at + 4);
                 if (size < 60) throw new InvalidDataException("an app entry of an impossible size.");
-                var read = at + 68;
-                if (ids.Contains(id.ToString()) && Find(data, ref read, keys, ["appinfo", "common", "type"]) is { } kind)
-                    kinds[id.ToString()] = kind;
+                if (ids.Contains(id.ToString()))
+                {
+                    int kind = at + 68, cover = at + 68; // the app's data is walked once for each
+                    known[id.ToString()] = (
+                        Find(data, ref kind, keys, ["appinfo", "common", "type"]),
+                        Find(data, ref cover, keys, ["appinfo", "common", "library_assets_full", "library_capsule", "image", "english"]));
+                }
                 at += 8 + size;
             }
         }
@@ -126,7 +158,7 @@ sealed class SteamIntegration(string? folder) : IIntegration
         {
             note($"Steam's app cache could not be read, so tools may be listed as games: {e.Message}");
         }
-        return kinds;
+        return known;
     }
 
     // Walks one block of the app cache's binary key-value data, from `at` to the block's end, and returns the text
@@ -162,6 +194,31 @@ sealed class SteamIntegration(string? folder) : IIntegration
         }
         return found;
     }
+}
+
+/// <summary>
+/// The launcher's only use of the network: a cover that Steam's own cache does not have is asked of Valve's public
+/// image CDN. The request carries the address of the picture and nothing else: no cookie, no account, and no header
+/// that names the launcher, the machine or the player. What comes back is not trusted: the library decodes it as it
+/// does a picture the player chose before it is kept.
+/// </summary>
+static class SteamCdn
+{
+    public const string Host = "shared.steamstatic.com";
+
+    // A cover is some tens of kilobytes. An answer that is larger than any cover, late, or a redirection (to
+    // wherever the answer says) is a failed download.
+    static readonly HttpClient Client = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+    {
+        Timeout = TimeSpan.FromSeconds(20),
+        MaxResponseContentBufferSize = 8 << 20,
+    };
+
+    /// <summary>The bytes at an address of the CDN. Throws for any other address, and when they cannot be had.</summary>
+    public static Task<byte[]> Fetch(Uri address) =>
+        address is { Scheme: "https", Host: Host, IsDefaultPort: true }
+            ? Client.GetByteArrayAsync(address)
+            : throw new ArgumentException($"Not an address of Steam's image CDN: {address}");
 }
 
 /// <summary>

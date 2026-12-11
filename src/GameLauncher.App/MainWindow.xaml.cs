@@ -96,6 +96,21 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    // A cover whose file is gone, or is no picture any more, would leave its card empty. The name of the game takes
+    // its place, as on a tile that has no cover: it is the first thing on the card. The tile's own bindings hide
+    // the name again when the tile is given another game.
+    void Cover_ImageFailed(object sender, ExceptionRoutedEventArgs e)
+    {
+        for (var element = sender as DependencyObject; element is not null; element = VisualTreeHelper.GetParent(element))
+        {
+            if (element is Grid card && card.Children[0] is TextBlock name)
+            {
+                name.Visibility = Visibility.Visible;
+                return;
+            }
+        }
+    }
+
     static GridViewItem? TileAt(object source)
     {
         for (var element = source as DependencyObject; element is not null; element = VisualTreeHelper.GetParent(element))

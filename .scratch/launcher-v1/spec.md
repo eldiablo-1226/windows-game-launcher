@@ -274,13 +274,14 @@ Three things behind the interface are substitutable, and only these three: the *
 
 - A true cold start after a reboot has not been measured.
 - Whether Steam's local files hold per-game hours and last-played time for the current user, and which user to read when several have signed in. If they do not, the baseline is zero and import waits for the Web API work.
-- The layout of Steam's local cover cache and the address scheme of its image CDN.
 - Whether trimming is safe with this stack and how far it reduces the published size.
 - The Steam session heuristics (wait and grace periods, matching by install folder) against real games, including ones with their own launchers or anti-cheat wrappers.
 
 **Verified since this spec was written:**
 
 - The rule for recognizing non-game Steam entries, checked against a real installation on 2026-12-11: a fully installed app is skipped when its id is 228980 (Steamworks Common Redistributables) or when Steam's app cache gives its type as tool, config, music, video or dlc; everything else is listed. The rule and what it rests on are in the Comments of ticket 04 (`.scratch/launcher-v1/issues/04-steam-discovery.md`).
+- The layout of Steam's local cover cache, checked against a real installation on 2026-12-11: a game's vertical cover is the file `<Steam>\appcache\librarycache\<app id>\<path>`, where the path is the one Steam's app cache gives for the app's library capsule — a plain name (`library_600x900.jpg`) or a name inside a folder named by a hash (`<40 hex digits>/library_capsule.jpg`). The picture is 300 by 450 pixels. What it rests on is in the Comments of ticket 09 (`.scratch/launcher-v1/issues/09-steam-covers.md`).
+- The address scheme of Steam's image CDN, checked against Valve's public store interface and the CDN itself on 2026-12-11: the same path under the same app id, `https://shared.steamstatic.com/store_item_assets/steam/apps/<app id>/<path>`. An address with no picture behind it answers 404. Details in the Comments of ticket 09.
 
 **Known ceiling.** A manual game whose executable starts another process and exits will record a short session. The upgrade path is to track by folder, as for Steam games.
 

@@ -51,7 +51,14 @@ public enum RefreshFailure
 public sealed record RefreshResult(string Source, RefreshFailure? Failure);
 
 /// <summary>A game as its integration found it: installed, and known by the store's own key for it.</summary>
-sealed record FoundGame(string Key, string Name, string InstallFolder);
+/// <param name="Cover">Where the store has the game's cover; null when the integration cannot say.</param>
+sealed record FoundGame(string Key, string Name, string InstallFolder, CoverSource? Cover = null);
+
+/// <summary>
+/// Where a store has the cover of a game: a file the store keeps on this machine, which need not be there, and the
+/// same picture on the network.
+/// </summary>
+sealed record CoverSource(string File, Uri Address);
 
 /// <summary>
 /// The internal contract of a store integration: say which games of your source are installed right now. The
@@ -136,6 +143,9 @@ public sealed class Library : IDisposable
     // Provisional: how long a refresh waits for one integration.
     internal static readonly TimeSpan IntegrationTimeout = TimeSpan.FromSeconds(30);
 
+    // How many covers are read or downloaded at the same time.
+    const int CoversAtOnce = 4;
+
     /// <summary>How many log files are kept. Writing one more deletes the oldest.</summary>
     public const int LogFilesKept = 10;
 
@@ -149,15 +159,20 @@ public sealed class Library : IDisposable
     readonly SqliteConnection _db;
     readonly IProcessAdapter _processes;
     readonly TimeProvider _time;
+    readonly Func<Uri, Task<byte[]>> _fetchCover;
     readonly string _covers; // the folder of the cover files
     readonly HashSet<ITimer> _timers = []; // one per open session
     readonly HashSet<long> _running = []; // the games whose process this library started and has not seen exit
+    readonly HashSet<long> _awaitingCover = []; // the games whose cover is being read or downloaded right now
     bool _disposed;
 
-    Library(string dataFolder, IProcessAdapter processes, TimeProvider time, string? steamFolder)
+    Library(
+        string dataFolder, IProcessAdapter processes, TimeProvider time, string? steamFolder,
+        Func<Uri, Task<byte[]>> fetchCover)
     {
         _processes = processes;
         _time = time;
+        _fetchCover = fetchCover;
         Integrations = [new SteamIntegration(steamFolder)];
         LogFolder = LogFolderIn(dataFolder);
         _covers = Path.Combine(dataFolder, "covers");
@@ -196,15 +211,21 @@ public sealed class Library : IDisposable
     /// Where Steam is installed. Null, as the launcher passes it, means: ask the registry. A folder without Steam in
     /// it means there is no Steam.
     /// </param>
+    /// <param name="fetchCover">
+    /// Gets the bytes at a network address, for a cover that is not on this machine: the launcher's only use of
+    /// the network. Null, as the launcher passes it, means: over HTTPS from Steam's public image CDN, and from
+    /// nowhere else.
+    /// </param>
     /// <exception cref="LibraryTooNewException">The library was written by a newer version of the launcher.</exception>
     /// <exception cref="LibraryUnreadableException">The library file is damaged, or the disk refused.</exception>
     public static Library Open(
-        string dataFolder, IProcessAdapter? processes = null, TimeProvider? time = null, string? steamFolder = null)
+        string dataFolder, IProcessAdapter? processes = null, TimeProvider? time = null, string? steamFolder = null,
+        Func<Uri, Task<byte[]>>? fetchCover = null)
     {
         time ??= TimeProvider.System;
         try
         {
-            return new(dataFolder, processes ?? new WindowsProcesses(), time, steamFolder);
+            return new(dataFolder, processes ?? new WindowsProcesses(), time, steamFolder, fetchCover ?? SteamCdn.Fetch);
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -242,8 +263,8 @@ public sealed class Library : IDisposable
     public bool PreviousRunCrashed { get; }
 
     /// <summary>
-    /// Raised after a session ends and the times of its game have changed, and after a refresh that added or
-    /// changed games. May come from any thread.
+    /// Raised after a session ends and the times of its game have changed, after a refresh that added or changed
+    /// games, and each time the cover of a game a refresh found has arrived. May come from any thread.
     /// </summary>
     public event Action? Changed;
 
@@ -325,10 +346,7 @@ public sealed class Library : IDisposable
         {
             try
             {
-                // The extension is for whoever looks into the folder: Windows tells the format by the content.
-                var extension = Path.GetExtension(image).ToLowerInvariant();
-                if (!extension.Skip(1).All(char.IsAsciiLetterOrDigit)) extension = "";
-                return (Save(game + extension, Pictures.Read(image)), false);
+                return (StoreCover(game, image, Pictures.Read(image)), false);
             }
             catch (Exception e)
             {
@@ -341,7 +359,7 @@ public sealed class Library : IDisposable
             if (Pictures.LargestIcon(executable) is { } icon)
             {
                 Pictures.Check(icon);
-                return (Save($"{game}.ico", icon), true);
+                return (StoreCover(game, ".ico", icon), true);
             }
             Note($"\"{name}\" has no cover: its executable has no icon ({executable}).");
         }
@@ -350,13 +368,18 @@ public sealed class Library : IDisposable
             Note($"\"{name}\" has no cover: the icon of its executable could not be read ({executable}): {e.Message}");
         }
         return (null, false);
+    }
 
-        string Save(string file, byte[] picture)
-        {
-            Directory.CreateDirectory(_covers);
-            File.WriteAllBytes(Path.Combine(_covers, file), picture);
-            return file;
-        }
+    // Writes a picture into the covers folder as the cover of this game and returns the file's name. The extension
+    // is that of where the picture came from, for whoever looks into the folder: Windows tells the format by the
+    // content.
+    string StoreCover(long game, string origin, byte[] picture)
+    {
+        var extension = Path.GetExtension(origin).ToLowerInvariant();
+        if (!extension.Skip(1).All(char.IsAsciiLetterOrDigit)) extension = "";
+        Directory.CreateDirectory(_covers);
+        File.WriteAllBytes(Path.Combine(_covers, game + extension), picture);
+        return game + extension;
     }
 
     /// <summary>
@@ -396,7 +419,90 @@ public sealed class Library : IDisposable
         var changed = Save(integration.Source, found);
         Note($"Refresh: {integration.Source} has {found.Count} game(s) installed, {changed} of them new or changed.");
         if (changed > 0) Changed?.Invoke();
+        _ = GetCovers(integration.Source, found); // not waited for: the games are there, their covers follow
         return new(integration.Source, null);
+    }
+
+    // Gets the covers that the games an integration found still lack, a few at a time. Nobody waits for it: each
+    // cover is announced as it arrives. One that cannot be had is logged, leaves its game without a cover, and is
+    // asked for again by the next refresh. Whatever goes wrong here costs covers and nothing else.
+    async Task GetCovers(string source, IReadOnlyList<FoundGame> found)
+    {
+        try
+        {
+            var lacking = new List<(long Id, FoundGame Game, CoverSource Cover)>();
+            lock (_gate)
+            {
+                if (_disposed) return;
+                var ids = new Dictionary<string, long>(); // the source's games that have no cover, by their key
+                using (var command = Command(
+                    "SELECT source_key, id FROM games WHERE source = $source AND cover IS NULL", ("$source", source)))
+                using (var reader = command.ExecuteReader())
+                {
+                    while (reader.Read()) ids[reader.GetString(0)] = reader.GetInt64(1);
+                }
+                foreach (var game in found)
+                {
+                    // Claimed until it is settled, so that a refresh arriving meanwhile does not ask a second time.
+                    if (game.Cover is { } cover && ids.TryGetValue(game.Key, out var id) && _awaitingCover.Add(id))
+                        lacking.Add((id, game, cover));
+                }
+            }
+
+            // The covers that are on this machine come first: they take no time, and do not wait behind downloads.
+            await Parallel.ForEachAsync(
+                lacking.OrderByDescending(lacks => File.Exists(lacks.Cover.File)),
+                new ParallelOptions { MaxDegreeOfParallelism = CoversAtOnce },
+                async (lacks, _) => await GetCover(lacks.Id, lacks.Game.Name, lacks.Cover).ConfigureAwait(false))
+                .ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            Note($"The covers of the {source} games could not be looked for: {e}");
+        }
+    }
+
+    async Task GetCover(long game, string name, CoverSource cover)
+    {
+        try
+        {
+            var picture = await Picture().ConfigureAwait(false);
+            // Kept under the lock, the file too: once the library is closed, nothing more is written.
+            lock (_gate)
+            {
+                _awaitingCover.Remove(game);
+                if (_disposed) return;
+                Execute("UPDATE games SET cover = $cover WHERE id = $id",
+                    ("$cover", StoreCover(game, cover.File, picture)), ("$id", game));
+            }
+            Changed?.Invoke();
+        }
+        catch (Exception e)
+        {
+            // The claim goes before the line does: when the log says so, the next refresh is free to ask again.
+            lock (_gate)
+            {
+                _awaitingCover.Remove(game);
+                if (!_disposed) Note($"\"{name}\" has no cover yet; the next refresh asks again ({cover.Address}): {e.Message}");
+            }
+        }
+
+        async Task<byte[]> Picture()
+        {
+            // The store's own file first. One that cannot be shown counts as one that is not there: Steam may be
+            // writing it at this moment, and the network has the same picture.
+            try
+            {
+                if (File.Exists(cover.File)) return Pictures.Read(cover.File);
+            }
+            catch (Exception)
+            {
+            }
+            // What the network sends is whatever it sends, and is checked the way a picture the player chose is.
+            var sent = await _fetchCover(cover.Address).ConfigureAwait(false);
+            Pictures.Check(sent);
+            return sent;
+        }
     }
 
     // Adds the games an integration found, or brings them up to date and marks them installed, all or nothing.

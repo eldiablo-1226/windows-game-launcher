@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using GameLauncher.Core;
 using Microsoft.Extensions.Time.Testing;
@@ -15,6 +16,11 @@ public sealed class SteamTests : IDisposable
     readonly FakeTimeProvider _time = new();
     readonly List<Library> _opened = [];
 
+    // The network, as far as the launcher uses one: the bytes of a cover for its address. No test reaches a real
+    // one. Unless a test says otherwise it never answers, so a test that is not about covers sees none arrive.
+    readonly List<Uri> _asked = [];
+    Func<Uri, Task<byte[]>> _network = _ => new TaskCompletionSource<byte[]>().Task;
+
     string Steam => Path.Combine(_root, "Steam");
     string OtherDrive => Path.Combine(_root, "Other drive", "SteamLibrary");
 
@@ -26,7 +32,11 @@ public sealed class SteamTests : IDisposable
 
     Library Open()
     {
-        var library = Library.Open(Path.Combine(_root, "data"), _processes, _time, Steam);
+        var library = Library.Open(Path.Combine(_root, "data"), _processes, _time, Steam, address =>
+        {
+            lock (_asked) _asked.Add(address);
+            return _network(address);
+        });
         _opened.Add(library);
         return library;
     }
@@ -152,6 +162,8 @@ public sealed class SteamTests : IDisposable
     [InlineData("\"AppState\"\n{\n\t\"appid\"\t\t\"990000020\"\n\t\"name\"\t\t\"Paper Co")] // cut off mid-write
     [InlineData("\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0")] // the zeros a power loss leaves behind
     [InlineData("")]
+    // An id that is no number: it would end up in a link for Steam, in a file's path and in a network address.
+    [InlineData("\"AppState\"\n{\n\t\"appid\"\t\t\"99/../20\"\n\t\"name\"\t\t\"Paper Comet\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"app990000020\"\n}")]
     public async Task One_corrupt_app_manifest_skips_only_that_game(string corrupt)
     {
         WriteLibraryFolders(Steam);
@@ -213,6 +225,251 @@ public sealed class SteamTests : IDisposable
 
         Assert.Empty(library.GetGames());
         AssertManualGamesWork(library);
+    }
+
+    // --- Covers. They are looked for once the games are in the library: in Steam's own cache of library pictures
+    // first, and on the network when the cache does not have one.
+
+    // Where the app cache says an app's cover is: a plain name for older apps, and for newer ones a name inside a
+    // folder that is named by a hash.
+    const string PlainCover = "library_600x900.jpg";
+    const string HashedCover = "0123456789abcdef0123456789abcdef01234567/library_capsule.jpg";
+
+    const string CoverAddresses = "https://shared.steamstatic.com/store_item_assets/steam/apps/";
+
+    [Fact]
+    public async Task A_discovered_game_whose_cover_is_in_the_local_cache_gets_a_cover_file_inside_the_data_folder()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, 990000020, "Paper Comet");
+        WriteAppCache((990000010, "Game", PlainCover), (990000020, "Game", HashedCover));
+        var lanternTides = WriteCachedCover(990000010, PlainCover, CoverTests.Png(30, 45, red: 200));
+        var paperComet = WriteCachedCover(990000020, HashedCover, CoverTests.Png(30, 45, green: 200));
+        var library = Open();
+        var changes = 0;
+        library.Changed += () => Interlocked.Increment(ref changes);
+
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+        var games = await WithCovers(library);
+
+        Assert.All(games, game =>
+        {
+            Assert.False(game.CoverIsIcon);
+            Assert.StartsWith(Path.Combine(_root, "data") + Path.DirectorySeparatorChar, game.Cover);
+        });
+        Assert.Equal(lanternTides, File.ReadAllBytes(games[0].Cover!));
+        Assert.Equal(paperComet, File.ReadAllBytes(games[1].Cover!));
+        Assert.Empty(_asked); // what the cache has is not asked of the network
+        // The interface is told of the games, and then of each cover as it arrives.
+        await Eventually(() => Volatile.Read(ref changes) == 3);
+
+        // The covers are the launcher's own copies: they are there without Steam's, and before any refresh.
+        library.Dispose();
+        Directory.Delete(Path.Combine(Steam, "appcache"), recursive: true);
+        Assert.Equal(games, Open().GetGames());
+        Assert.Equal(lanternTides, File.ReadAllBytes(games[0].Cover!));
+    }
+
+    [Fact]
+    public async Task With_the_cache_file_missing_the_cover_is_fetched_from_the_network_source()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, 990000020, "Paper Comet");
+        // Paper Comet is not in the app cache at all: its cover is asked for by the name covers have always had.
+        WriteAppCache((990000010, "Game", HashedCover));
+        var pictures = new Dictionary<string, byte[]>
+        {
+            [CoverAddresses + "990000010/" + HashedCover] = CoverTests.Png(30, 45, red: 200),
+            [CoverAddresses + "990000020/" + PlainCover] = CoverTests.Png(30, 45, green: 200),
+        };
+        var answers = new TaskCompletionSource(); // the network is slow: it answers when the test lets it
+        _network = async address =>
+        {
+            await answers.Task;
+            return pictures[address.AbsoluteUri];
+        };
+        var library = Open();
+
+        // Finding the games does not wait for their covers.
+        Assert.Equal(SteamRefreshed, await library.Refresh().WaitAsync(TimeSpan.FromSeconds(15)));
+        Assert.Equal(["Lantern Tides", "Paper Comet"], Names(library));
+        Assert.All(library.GetGames(), game => Assert.Null(game.Cover));
+
+        answers.SetResult();
+        var games = await WithCovers(library);
+
+        Assert.Equal(pictures.Values, games.Select(game => File.ReadAllBytes(game.Cover!)));
+        Assert.All(games, game => Assert.StartsWith(Path.Combine(_root, "data") + Path.DirectorySeparatorChar, game.Cover));
+        Assert.Equal(pictures.Keys.Order(), Asked().Order());
+
+        // A game that has its cover is not asked about again.
+        await library.Refresh();
+        await Task.Delay(200);
+        Assert.Equal(2, Asked().Count);
+    }
+
+    [Theory]
+    [InlineData("the network fails")]
+    [InlineData("what arrives is not a picture")]
+    public async Task With_the_cache_file_missing_and_the_network_failing_discovery_still_succeeds_the_game_has_no_cover_and_the_next_refresh_tries_again(string what)
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        _network = what == "the network fails"
+            ? _ => Task.FromException<byte[]>(new HttpRequestException("Response status code does not indicate success: 404 (Not Found)."))
+            : _ => Task.FromResult("<html><head><title>404 Not Found</title></head></html>"u8.ToArray());
+        var library = Open();
+        var changes = 0;
+        library.Changed += () => Interlocked.Increment(ref changes);
+
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+        await Eventually(() => LogOf(library).Contains("\"Lantern Tides\" has no cover")); // tried, and given up
+
+        var game = Assert.Single(library.GetGames());
+        Assert.Equal("Lantern Tides", game.Name);
+        Assert.Null(game.Cover);
+        Assert.False(Directory.Exists(Path.Combine(_root, "data", "covers"))); // nothing of what arrived was kept
+        Assert.Equal(1, Volatile.Read(ref changes)); // the game was announced; no cover was
+
+        // The next refresh tries again, and this time the network has it.
+        var picture = CoverTests.Png(30, 45);
+        _network = _ => Task.FromResult(picture);
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+
+        Assert.Equal(picture, File.ReadAllBytes((await WithCovers(library)).Single().Cover!));
+        Assert.Equal(2, Asked().Count);
+    }
+
+    [Fact]
+    public async Task A_cached_cover_that_cannot_be_shown_is_fetched_from_the_network_instead()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteAppCache((990000010, "Game", PlainCover));
+        WriteCachedCover(990000010, PlainCover, "Steam was still writing this."u8.ToArray());
+        var picture = CoverTests.Png(30, 45);
+        _network = _ => Task.FromResult(picture);
+        var library = Open();
+
+        await library.Refresh();
+
+        Assert.Equal(picture, File.ReadAllBytes((await WithCovers(library)).Single().Cover!));
+        Assert.Equal([CoverAddresses + "990000010/" + PlainCover], Asked());
+    }
+
+    [Theory]
+    [InlineData("../../../../outside.jpg")]
+    [InlineData(@"..\..\outside.jpg")]
+    [InlineData("0123456789abcdef0123456789abcdef01234567/../../990000020/library_600x900.jpg")]
+    [InlineData("//elsewhere.example/library_600x900.jpg")]
+    [InlineData("library_600x900.jpg?size=2")]
+    [InlineData("library_600x900.exe")]
+    [InlineData("")]
+    public async Task A_cover_path_of_no_known_shape_in_the_app_cache_is_not_followed(string path)
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteAppCache((990000010, "Game", path));
+        // A file where the path would lead from the cache folder, when it leads anywhere on this disk: it must not
+        // be picked up. (A path that starts with two slashes names another computer, and is left alone here too.)
+        try
+        {
+            if (!Path.IsPathRooted(path)) WriteCachedCover(990000010, path, CoverTests.Png(30, 45, red: 200));
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or NotSupportedException or UnauthorizedAccessException)
+        {
+        }
+        var picture = CoverTests.Png(30, 45);
+        _network = _ => Task.FromResult(picture);
+        var library = Open();
+
+        await library.Refresh();
+
+        // The cover goes by the plain name instead, in the cache and on the network.
+        Assert.Equal(picture, File.ReadAllBytes((await WithCovers(library)).Single().Cover!));
+        Assert.Equal([CoverAddresses + "990000010/" + PlainCover], Asked());
+    }
+
+    [Fact]
+    public async Task Covers_are_fetched_a_few_at_a_time()
+    {
+        WriteLibraryFolders(Steam);
+        for (var id = 990000010; id <= 990000160; id += 10) WriteManifest(Steam, id, $"Game {id}");
+        var picture = CoverTests.Png(30, 45);
+        int atOnce = 0, most = 0;
+        _network = async _ =>
+        {
+            var now = Interlocked.Increment(ref atOnce);
+            int seen;
+            while ((seen = Volatile.Read(ref most)) < now) Interlocked.CompareExchange(ref most, now, seen);
+            await Task.Delay(50);
+            Interlocked.Decrement(ref atOnce);
+            return picture;
+        };
+        var library = Open();
+
+        await library.Refresh();
+        Assert.Equal(16, (await WithCovers(library)).Count);
+
+        Assert.InRange(most, 2, 4); // more than one at a time, and never a crowd
+        Assert.Equal(16, Asked().Distinct().Count());
+    }
+
+    [Fact]
+    public async Task A_cover_in_the_cache_does_not_wait_behind_covers_from_the_network()
+    {
+        WriteLibraryFolders(Steam);
+        for (var id = 990000010; id <= 990000080; id += 10) WriteManifest(Steam, id, $"Game {id}");
+        WriteManifest(Steam, 990000090, "Lantern Tides"); // the last one found, and the only one Steam has a picture of
+        WriteAppCache((990000090, "Game", PlainCover));
+        var picture = WriteCachedCover(990000090, PlainCover, CoverTests.Png(30, 45));
+        var library = Open(); // the network of this test never answers
+
+        await library.Refresh();
+
+        Game LanternTides() => library.GetGames().Single(game => game.Name == "Lantern Tides");
+        await Eventually(() => LanternTides().Cover is not null);
+        Assert.Equal(picture, File.ReadAllBytes(LanternTides().Cover!));
+    }
+
+    // The addresses the network was asked for so far.
+    List<string> Asked()
+    {
+        lock (_asked) return [.. _asked.Select(address => address.AbsoluteUri)];
+    }
+
+    // Covers arrive after the refresh that found their games has returned. Waits, in real time, for something
+    // that is on its way.
+    static async Task Eventually(Func<bool> there)
+    {
+        for (var waited = Stopwatch.StartNew(); !there(); await Task.Delay(10))
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(15), "What the test waited for never came.");
+    }
+
+    // The games of the library, once every one of them has its cover.
+    static async Task<IReadOnlyList<Game>> WithCovers(Library library)
+    {
+        await Eventually(() => library.GetGames().All(game => game.Cover is not null));
+        return library.GetGames();
+    }
+
+    // The log so far. The library may be writing a line at this very moment.
+    static string LogOf(Library library)
+    {
+        var file = Assert.Single(Directory.GetFiles(library.LogFolder));
+        using var reader = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+        return reader.ReadToEnd();
+    }
+
+    // A picture in Steam's own cache of library pictures, at the path the app cache gives for the app.
+    byte[] WriteCachedCover(int id, string path, byte[] picture)
+    {
+        var file = Path.Combine(Steam, "appcache", "librarycache", id.ToString(), path);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllBytes(file, picture);
+        return picture;
     }
 
     // --- Launching. Steam starts the game, so all the launcher sees of it is processes coming and going in the
@@ -498,17 +755,25 @@ public sealed class SteamTests : IDisposable
 
     static string Escaped(string text) => text.Replace(@"\", @"\\").Replace("\"", "\\\"");
 
+    void WriteAppCache(params (int Id, string Type)[] apps) =>
+        WriteAppCache([.. apps.Select(app => (app.Id, app.Type, (string?)null))]);
+
     // Steam's app cache, a binary file: per app an id, the size of the rest, 60 bytes of bookkeeping and then
-    // key-value data whose keys are numbers into one table of strings at the end of the file.
-    void WriteAppCache(params (int Id, string Type)[] apps)
+    // key-value data whose keys are numbers into one table of strings at the end of the file. An app that has a
+    // vertical cover has the path of its picture there, per language.
+    void WriteAppCache(params (int Id, string Type, string? Cover)[] apps)
     {
-        string[] keys = ["appinfo", "appid", "common", "name", "type", "gameid"];
+        string[] keys =
+        [
+            "appinfo", "appid", "common", "name", "type", "gameid",
+            "library_assets_full", "library_capsule", "image", "english", "image2x", "library_hero",
+        ];
         static byte[] Text(string text) => Encoding.UTF8.GetBytes(text + "\0");
 
         var entries = new MemoryStream();
         using (var writer = new BinaryWriter(entries, Encoding.UTF8, leaveOpen: true))
         {
-            foreach (var (id, type) in apps)
+            foreach (var (id, type, cover) in apps)
             {
                 var entry = new MemoryStream();
                 using (var data = new BinaryWriter(entry, Encoding.UTF8, leaveOpen: true))
@@ -520,6 +785,24 @@ public sealed class SteamTests : IDisposable
                     data.Write((byte)1); data.Write(3); data.Write(Text("What the store calls it")); // "name" "..."
                     data.Write((byte)1); data.Write(4); data.Write(Text(type)); // "type" "..."
                     data.Write((byte)7); data.Write(5); data.Write((ulong)id); // "gameid" <64-bit number>
+                    if (cover is not null)
+                    {
+                        data.Write((byte)0); data.Write(6); // "library_assets_full" {
+                        data.Write((byte)0); data.Write(11); // "library_hero" {
+                        data.Write((byte)0); data.Write(8); // "image" {
+                        data.Write((byte)1); data.Write(9); data.Write(Text("library_hero.jpg")); // "english" "..."
+                        data.Write((byte)8); // }
+                        data.Write((byte)8); // }
+                        data.Write((byte)0); data.Write(7); // "library_capsule" {
+                        data.Write((byte)0); data.Write(8); // "image" {
+                        data.Write((byte)1); data.Write(9); data.Write(Text(cover)); // "english" "..."
+                        data.Write((byte)8); // }
+                        data.Write((byte)0); data.Write(10); // "image2x" {
+                        data.Write((byte)1); data.Write(9); data.Write(Text("twice_the_size.jpg")); // "english" "..."
+                        data.Write((byte)8); // }
+                        data.Write((byte)8); // }
+                        data.Write((byte)8); // }
+                    }
                     data.Write((byte)8); // }
                     data.Write((byte)8); // }
                     data.Write((byte)8); // the end of the app's data

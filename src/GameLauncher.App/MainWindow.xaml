@@ -68,10 +68,11 @@
                             <StackPanel Width="150" Margin="4" Spacing="6" AutomationProperties.Name="{x:Bind Name}">
                                 <!-- A neutral card, and on it one of three: a cover that fills it, cropped around
                                      its middle; the icon of the game at its own size, never stretched to the
-                                     card; or the name of a game that has neither. The text of a tile comes first
-                                     and its picture in a later phase, so a tile that is scrolled past quickly
-                                     never decodes one. The card's stroke lies on top of them all: as a border of
-                                     the card itself it would keep the card from rounding the cover's corners. -->
+                                     card; or the name of a game that has neither, or whose picture cannot be
+                                     shown. The text of a tile comes first and its picture in a later phase, so
+                                     a tile that is scrolled past quickly never decodes one. The card's stroke
+                                     lies on top of them all: as a border of the card itself it would keep the
+                                     card from rounding the cover's corners. -->
                                 <Grid Width="150" Height="225" CornerRadius="6"
                                       Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                                     <TextBlock Text="{x:Bind Name}" Margin="12"
@@ -80,11 +81,11 @@
                                                TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                                Style="{StaticResource SubtitleTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <Image x:Phase="1" Stretch="UniformToFill"
+                                    <Image x:Phase="1" Stretch="UniformToFill" ImageFailed="Cover_ImageFailed"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"
                                            Source="{x:Bind local:LibraryViewModel.CoverPicture(Cover, CoverIsIcon)}" />
                                     <Viewbox MaxWidth="96" MaxHeight="96" StretchDirection="DownOnly">
-                                        <Image x:Phase="1" Stretch="None"
+                                        <Image x:Phase="1" Stretch="None" ImageFailed="Cover_ImageFailed"
                                                Source="{x:Bind local:LibraryViewModel.IconPicture(Cover, CoverIsIcon)}" />
                                     </Viewbox>
                                     <Border CornerRadius="6" BorderThickness="1"
