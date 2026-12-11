@@ -1,0 +1,98 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+windows
+
+## Stack
+
+A native Windows 11 desktop application: WinUI 3 (Windows App SDK 2.7.x) with C# on .NET 10 LTS, unpackaged, self-contained, x64. The author chose this stack and a prototype validated it (branch `prototype/winui-shell`).
+
+Impeccable 4.1.3 recognizes only `web`, `ios`, `android` and `adaptive`. `windows` is recorded because it is true; the tool falls back to its web guidance, which applies here only where it fits WinUI.
+
+## Users
+
+The primary user is the author: a PC player on Windows 11 with a large library — hundreds to thousands of games across several stores plus standalone executables — sitting at a desktop with mouse and keyboard. Their job is to find a game and be playing it within seconds, to see how much they have played, and to keep a large collection in order.
+
+Once the project is public, the same product serves other PC players with similar libraries, and its code serves open-source contributors.
+
+## Product Purpose
+
+GameLauncher is one library for all of a player's PC games on Windows 11. It finds installed Steam games on its own, accepts any other game by its executable, starts games, and records the time played.
+
+Success is measured, not felt:
+
+- the window is on screen within 1 second, and never later than 2, with 5,000 games in the library;
+- scrolling that library never stutters;
+- a failing store integration shows a notice and leaves everything else working;
+- the library, favorites and hours survive a crash or power loss.
+
+## Positioning
+
+The author's reference points are Playnite and One Game Launcher. GameLauncher sets out to differ from them in three ways, in this order:
+
+1. **Native Fluent.** It is built on WinUI 3 and is meant to look and behave like part of Windows 11. The author named this the main thing.
+2. **Stability by construction.** Integrations are built in and each runs behind an error boundary; there are no third-party plugins running inside the application; storage is transactional.
+3. **A small, open codebase.** MIT-licensed, all behaviour testable without the interface, few dependencies.
+
+## Operating Context
+
+- Windows 11 desktop, mouse and keyboard. No controller or fullscreen mode.
+- The player opens the launcher, finds a game by search, sort or a view, and double-clicks it; the launcher minimizes and stays out of the way until the game ends.
+- Steam games are started through the Steam client, so the overlay, cloud saves and updates keep working.
+- Libraries run to thousands of games.
+- The interface is in English or Russian, chosen in settings independently of the Windows display language.
+- Everything is local: no account, no telemetry, data under the user's local application data folder. The only network access is downloading a missing Steam cover.
+
+## Capabilities and Constraints
+
+Version 1, specified in `.scratch/launcher-v1/spec.md`:
+
+- Sources: installed Steam games, read from local files, and manually added executables.
+- A cover grid with a left navigation pane; search, three sort orders, and views for favorites, recent, hidden and each source.
+- Favorites and hidden games; uninstalled Steam games stay in the library as not installed.
+- Time played, counted for games started from the launcher.
+- Single click selects, double-click launches, right-click opens the actions menu. There is no separate game page.
+
+Constraints:
+
+- Windows 11 only, x64 only, one instance at a time, no tray icon, no start with Windows.
+- No public plugin interface, no custom themes, no scripting.
+- Other stores, external metadata services, achievements, cloud sync, installers and auto-update are out of scope for v1.
+
+Terminology: Library, Game, Source, Integration, Session, Cover, Favorite, Hidden, Installed — defined in the spec.
+
+Undecided:
+
+- The public product name.
+- Whether hours already played in Steam can be imported from local files.
+- The order of stores after v1 is planned as Epic, GOG, Xbox, but not committed.
+
+## Brand Commitments
+
+- **Name.** `GameLauncher` is a working name; the public name is undecided.
+- **Identity.** There is no logo and no identity asset yet.
+- **Voice.** Interface text is neutral and brief, in the manner of Windows system applications.
+- **Binding visual constraint, stated by the author.** Pure Windows Fluent Design: native controls, the Mica backdrop, the system's light or dark theme and accent colour, and no custom themes.
+
+## Evidence on Hand
+
+- A throwaway prototype with three main-screen layouts and their screenshots, on branch `prototype/winui-shell` under `prototype/winui-shell/shots/`. The author chose variant A: left navigation and a cover grid.
+- Measurements from that prototype on the author's machine: 260–310 ms to first frame on warm starts, no frame over 33 ms in a fast-scroll test of a 5,000-cover library.
+- The v1 spec and fifteen implementation tickets under `.scratch/launcher-v1/`.
+
+Not on hand, and not to be invented: users other than the author, testimonials, comparisons or benchmarks against other launchers, a logo, and real cover art in the repository — the prototype's covers are generated placeholders.
+
+## Product Principles
+
+1. **Part of Windows, not a skin on it.** Where a native control or system behaviour exists, use it rather than invent one.
+2. **The library is never at risk.** No feature may endanger the player's games, favorites or hours, and a failure in one part stays in that part.
+3. **Fast at five thousand.** Every decision is judged at the size of a large library, not a demo.
+4. **Out of the way.** The job is to get the player into a game; the launcher asks for as few steps and as little attention as it can.
+5. **Small enough to maintain alone.** Fewer features and fewer dependencies win; what v1 does not need waits.
+
+## Accessibility & Inclusion
+
+Every action is reachable by keyboard, and every control has a name a screen reader can announce. No formal standard has been set. The interface ships in English and Russian.
