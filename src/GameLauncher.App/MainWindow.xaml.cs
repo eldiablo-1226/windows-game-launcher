@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using GameLauncher.Core;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -37,6 +38,12 @@ public sealed partial class MainWindow : Window
         var dialog = new AddGameDialog(file.Path, Library.SuggestName(file.Path)) { XamlRoot = Content.XamlRoot };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
             ViewModel.AddGame(file.Path, dialog.GameName);
+    }
+
+    void OpenLogFolder_Click(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(ViewModel.LogFolder); // the player may have deleted it
+        Process.Start(new ProcessStartInfo(ViewModel.LogFolder) { UseShellExecute = true })?.Dispose();
     }
 
     void Games_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)

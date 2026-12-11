@@ -38,6 +38,11 @@
                 </Grid>
 
                 <StackPanel Grid.Row="1" Margin="0,0,24,0" Spacing="4">
+                    <InfoBar x:Uid="CrashedBar" Severity="Warning" IsOpen="{x:Bind ViewModel.PreviousRunCrashed}">
+                        <InfoBar.ActionButton>
+                            <HyperlinkButton x:Uid="OpenLogFolderLink" Click="OpenLogFolder_Click" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
                     <InfoBar x:Uid="AlreadyInLibraryBar" Severity="Warning"
                              IsOpen="{x:Bind ViewModel.AlreadyInLibrary, Mode=TwoWay}" />
                     <InfoBar x:Name="LaunchFailedBar" Severity="Error" />

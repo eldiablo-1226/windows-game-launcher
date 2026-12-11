@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using GameLauncher.Core;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.ApplicationModel.Resources;
 
@@ -7,17 +9,72 @@ namespace GameLauncher.App;
 
 public partial class App : Application
 {
+    static readonly string DataFolder = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GameLauncher");
+
+    Mutex? _oneInstance; // exists for as long as this process does
     Window? _window;
 
-    public App() => InitializeComponent();
+    public App()
+    {
+        InitializeComponent();
+
+        // An exception nobody handled is written to a crash log, and the next start says so. It takes four hooks
+        // to see them all. The framework reports the ones thrown from its own callbacks (events, overrides):
+        UnhandledException += (_, e) => Library.RecordCrash(DataFolder, e.Exception);
+        // .NET reports the ones on background threads, the session timer among them:
+        AppDomain.CurrentDomain.UnhandledException +=
+            (_, e) => Library.RecordCrash(DataFolder, (Exception)e.ExceptionObject);
+        // A task nobody waited for does not end the process, and is noticed only when it is garbage collected:
+        TaskScheduler.UnobservedTaskException += (_, e) => Library.RecordCrash(DataFolder, e.Exception);
+        // And nothing reports the ones thrown from work queued to the interface thread, which is where the rest
+        // of an async handler runs after an await: the process just ends. So the queue is entered through a
+        // context that records them first.
+        SynchronizationContext.SetSynchronizationContext(new InterfaceThread(DispatcherQueue.GetForCurrentThread()));
+    }
+
+    /// <summary>
+    /// Queues work to the interface thread; an exception it throws is recorded before the process ends. Go through
+    /// <see cref="SynchronizationContext.Post"/>, never <see cref="DispatcherQueue.TryEnqueue(DispatcherQueueHandler)"/>.
+    /// </summary>
+    sealed class InterfaceThread(DispatcherQueue queue) : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback work, object? state) =>
+            queue.TryEnqueue(() =>
+            {
+                try
+                {
+                    work(state);
+                }
+                catch (Exception e) when (Record(e))
+                {
+                }
+            });
+
+        public override SynchronizationContext CreateCopy() => this;
+
+        // Recorded from the filter, and never caught: the exception goes on to end the process as it would have.
+        static bool Record(Exception exception)
+        {
+            Library.RecordCrash(DataFolder, exception);
+            return false;
+        }
+    }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        _oneInstance = new Mutex(false, "GameLauncher.OneInstance", out var first);
+        if (!first)
+        {
+            ShowRunningInstance();
+            Exit();
+            return;
+        }
+
         Library library;
         try
         {
-            library = Library.Open(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GameLauncher"));
+            library = Library.Open(DataFolder);
         }
         catch (LibraryTooNewException)
         {
@@ -32,8 +89,57 @@ public partial class App : Application
         _window = new MainWindow(viewModel);
         _window.Closed += (_, _) => viewModel.Close();
         _window.Activate();
+        CrashIfAsked();
+    }
+
+    // A second start hands over to the window of the first. Windows lets it: a process the user has just started
+    // may choose the foreground window.
+    // ponytail: a first instance that has no window yet, or is on its way out, is left alone and nothing shows up.
+    // Wait for its window here if that is ever noticed.
+    static void ShowRunningInstance()
+    {
+        using var me = Process.GetCurrentProcess();
+        foreach (var other in Process.GetProcessesByName(me.ProcessName))
+        {
+            var window = other.MainWindowHandle;
+            if (other.Id == me.Id || window == 0) continue;
+            if (IsIconic(window)) ShowWindow(window, 9 /* SW_RESTORE */);
+            SetForegroundWindow(window);
+        }
+    }
+
+    // Not offered anywhere in the interface: started with one of these arguments, the launcher throws an exception
+    // that nothing handles, to check by hand that a crash is recorded. One argument per hook in the constructor.
+    static void CrashIfAsked()
+    {
+        var crash = new InvalidOperationException("Crash forced from the command line.");
+        switch (Environment.GetCommandLineArgs().Last())
+        {
+            case "--crash": // a callback of the framework
+                throw crash;
+            case "--crash-thread": // a background thread, as the session timer is
+                ThreadPool.QueueUserWorkItem(_ => throw crash);
+                break;
+            case "--crash-task": // a failed task nobody waits for
+                Task.FromException(crash);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                break;
+            case "--crash-queued": // work queued to the interface thread, as the rest of an async handler is
+                SynchronizationContext.Current!.Post(_ => throw crash, null);
+                break;
+        }
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int MessageBoxW(nint owner, string text, string caption, uint type);
+
+    [DllImport("user32.dll")]
+    static extern bool IsIconic(nint window);
+
+    [DllImport("user32.dll")]
+    static extern bool ShowWindow(nint window, int command);
+
+    [DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(nint window);
 }

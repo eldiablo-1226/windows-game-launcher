@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using GameLauncher.Core;
-using Microsoft.UI.Dispatching;
 using Microsoft.Windows.ApplicationModel.Resources;
 
 namespace GameLauncher.App;
@@ -11,14 +10,14 @@ public sealed partial class LibraryViewModel : ObservableObject
     static readonly ResourceLoader Strings = new();
 
     readonly Library _library;
-    readonly DispatcherQueue _interfaceThread = DispatcherQueue.GetForCurrentThread();
+    readonly SynchronizationContext _interfaceThread = SynchronizationContext.Current!;
     bool _closed;
 
     public LibraryViewModel(Library library)
     {
         _library = library;
         Games = new(library.GetGames());
-        library.Changed += () => _interfaceThread.TryEnqueue(Refresh); // a session ends on a background thread
+        library.Changed += () => _interfaceThread.Post(_ => Refresh(), null); // a session ends on a background thread
     }
 
     public ObservableCollection<Game> Games { get; }
@@ -29,6 +28,11 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Set when the last add was refused because the executable is already in the library.</summary>
     [ObservableProperty]
     public partial bool AlreadyInLibrary { get; set; }
+
+    /// <summary>True when the launcher crashed since it last started properly.</summary>
+    public bool PreviousRunCrashed => _library.PreviousRunCrashed;
+
+    public string LogFolder => _library.LogFolder;
 
     /// <summary>The line under a tile's name.</summary>
     public static string TimePlayedText(TimeSpan time) =>

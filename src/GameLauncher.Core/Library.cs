@@ -62,6 +62,13 @@ public sealed class Library : IDisposable
     // How often an open session's last-seen time is written: a crash loses at most this much of it.
     static readonly TimeSpan LastSeenInterval = TimeSpan.FromSeconds(60);
 
+    /// <summary>How many log files are kept. Writing one more deletes the oldest.</summary>
+    public const int LogFilesKept = 10;
+
+    // An empty file in the data folder, and not a row in the database: a crash must be recordable when the
+    // database is the thing that failed.
+    const string CrashMarker = "crashed";
+
     // ponytail: one connection behind one lock, held for every use of _db: timers and process exits arrive on
     // other threads. Give readers their own connection if a query ever has to wait noticeably.
     readonly Lock _gate = new();
@@ -76,6 +83,7 @@ public sealed class Library : IDisposable
     {
         _processes = processes;
         _time = time;
+        LogFolder = LogFolderIn(dataFolder);
         Directory.CreateDirectory(dataFolder);
         _db = new SqliteConnection(new SqliteConnectionStringBuilder
         {
@@ -89,7 +97,15 @@ public sealed class Library : IDisposable
             Migrate(dataFolder);
             // A session still open here was cut short by a crash or by closing the launcher: it ends at its
             // last-seen time.
-            Execute("UPDATE sessions SET closed = 1 WHERE closed = 0");
+            var cutShort = Execute("UPDATE sessions SET closed = 1 WHERE closed = 0");
+
+            // Taken down only now, so that an open that fails leaves the crash for the next one to report.
+            var marker = Path.Combine(dataFolder, CrashMarker);
+            PreviousRunCrashed = File.Exists(marker);
+            File.Delete(marker);
+
+            Note($"Library opened: schema version {Migrations.Length}, {cutShort} session(s) left open by the " +
+                $"previous run, crash recorded since the last open: {PreviousRunCrashed}.");
         }
         catch
         {
@@ -102,6 +118,32 @@ public sealed class Library : IDisposable
     /// <exception cref="LibraryTooNewException">The library was written by a newer version of the launcher.</exception>
     public static Library Open(string dataFolder, IProcessAdapter? processes = null, TimeProvider? time = null) =>
         new(dataFolder, processes ?? new WindowsProcesses(), time ?? TimeProvider.System);
+
+    /// <summary>
+    /// Writes <paramref name="exception"/> to a crash log under <paramref name="dataFolder"/> and sets the marker
+    /// that the next <see cref="Open"/> reports. Needs no open library and does not fail when the files cannot
+    /// be written: it is called while the launcher is already going down.
+    /// </summary>
+    public static void RecordCrash(string dataFolder, Exception exception, TimeProvider? time = null)
+    {
+        Log.Crash(LogFolderIn(dataFolder), (time ?? TimeProvider.System).GetLocalNow(), exception);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(dataFolder, CrashMarker), []);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Nobody is left to tell.
+        }
+    }
+
+    /// <summary>The folder of the launcher's log files, crash logs included.</summary>
+    public string LogFolder { get; }
+
+    /// <summary>
+    /// True when a crash was recorded since the library was last opened. Each crash is reported by one open only.
+    /// </summary>
+    public bool PreviousRunCrashed { get; }
 
     /// <summary>Raised after a session ends and the times of its game have changed. May come from any thread.</summary>
     public event Action? Changed;
@@ -169,6 +211,7 @@ public sealed class Library : IDisposable
 
         var failure = Start(game, executable);
         if (failure is not null) lock (_gate) _running.Remove(game.Id);
+        Note(failure is null ? $"Launched \"{game.Name}\"." : $"Could not launch \"{game.Name}\": {failure}.");
         return failure;
     }
 
@@ -205,7 +248,9 @@ public sealed class Library : IDisposable
                     _timers.Remove(timer);
                     _running.Remove(game.Id);
                 }
-                if (Seen(session, exited: true)) Changed?.Invoke();
+                if (!Seen(session, exited: true)) return;
+                Note($"\"{game.Name}\" exited.");
+                Changed?.Invoke();
             },
             TaskContinuationOptions.ExecuteSynchronously);
         return null;
@@ -246,6 +291,10 @@ public sealed class Library : IDisposable
 
     long Now() => _time.GetUtcNow().ToUnixTimeMilliseconds();
 
+    static string LogFolderIn(string dataFolder) => Path.Combine(dataFolder, "logs");
+
+    void Note(string message) => Log.Line(LogFolder, _time.GetLocalNow(), message);
+
     void Migrate(string dataFolder)
     {
         // Checked before anything is written, so a newer launcher's database stays exactly as it was.
@@ -263,6 +312,8 @@ public sealed class Library : IDisposable
             var copy = Path.Combine(dataFolder, $"library.v{version}.db");
             File.Delete(copy); // left by an earlier, failed attempt at this same migration
             Execute("VACUUM INTO $copy", ("$copy", copy));
+            Note($"Migrating the library from schema version {version} to {Migrations.Length}. " +
+                $"The library as it was is kept in {Path.GetFileName(copy)}.");
         }
 
         for (; version < Migrations.Length; version++)
