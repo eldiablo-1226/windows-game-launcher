@@ -100,6 +100,7 @@ public sealed class LibraryTests : IDisposable
         var game = Assert.Single(library.GetGames());
         Assert.Equal("Hollow", game.Name);
         Assert.Equal(TimeSpan.Zero, game.TimePlayed);
+        Assert.Null(game.Cover);
         Assert.Equal(AddGameFailure.AlreadyInLibrary, library.AddManualGame(@"C:\Games\Hollow\hollow.exe", "Again").Failure);
         var copy = Path.Combine(_dataFolder, "library.v1.db");
         Assert.Equal(1L, Sql(copy, "PRAGMA user_version"));

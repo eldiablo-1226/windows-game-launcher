@@ -7,7 +7,12 @@ namespace GameLauncher.Core;
 /// <summary>One entry in the library.</summary>
 /// <param name="TimePlayed">The sum of the game's sessions.</param>
 /// <param name="LastPlayed">When the latest session started; null for a game that was never launched.</param>
-public sealed record Game(long Id, string Name, TimeSpan TimePlayed, DateTimeOffset? LastPlayed);
+/// <param name="Cover">The file of the game's cover, inside the data folder; null for a game that has none.</param>
+/// <param name="CoverIsIcon">
+/// True when the cover is the icon of the game's executable: small and square, where other covers are portraits.
+/// </param>
+public sealed record Game(
+    long Id, string Name, TimeSpan TimePlayed, DateTimeOffset? LastPlayed, string? Cover, bool CoverIsIcon);
 
 /// <summary>Why a game could not be added.</summary>
 public enum AddGameFailure
@@ -108,6 +113,11 @@ public sealed class Library : IDisposable
         ALTER TABLE games ADD COLUMN install_folder TEXT;
         ALTER TABLE games ADD COLUMN installed INTEGER NOT NULL DEFAULT 1
         """,
+        // A cover is a file in the covers folder, kept here by its name alone.
+        """
+        ALTER TABLE games ADD COLUMN cover TEXT;
+        ALTER TABLE games ADD COLUMN cover_is_icon INTEGER NOT NULL DEFAULT 0
+        """,
     ];
 
     // How often an open session's last-seen time is written: a crash loses at most this much of it.
@@ -139,6 +149,7 @@ public sealed class Library : IDisposable
     readonly SqliteConnection _db;
     readonly IProcessAdapter _processes;
     readonly TimeProvider _time;
+    readonly string _covers; // the folder of the cover files
     readonly HashSet<ITimer> _timers = []; // one per open session
     readonly HashSet<long> _running = []; // the games whose process this library started and has not seen exit
     bool _disposed;
@@ -149,6 +160,7 @@ public sealed class Library : IDisposable
         _time = time;
         Integrations = [new SteamIntegration(steamFolder)];
         LogFolder = LogFolderIn(dataFolder);
+        _covers = Path.Combine(dataFolder, "covers");
         Directory.CreateDirectory(dataFolder);
         _db = new SqliteConnection(new SqliteConnectionStringBuilder
         {
@@ -245,7 +257,7 @@ public sealed class Library : IDisposable
         {
             using var command = Command(
                 """
-                SELECT g.id, g.name, COALESCE(SUM(s.last_seen - s.started), 0), MAX(s.started)
+                SELECT g.id, g.name, COALESCE(SUM(s.last_seen - s.started), 0), MAX(s.started), g.cover, g.cover_is_icon
                 FROM games g LEFT JOIN sessions s ON s.game_id = g.id
                 GROUP BY g.id ORDER BY g.id
                 """);
@@ -257,17 +269,25 @@ public sealed class Library : IDisposable
                     reader.GetInt64(0),
                     reader.GetString(1),
                     TimeSpan.FromMilliseconds(reader.GetInt64(2)),
-                    reader.IsDBNull(3) ? null : DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(3))));
+                    reader.IsDBNull(3) ? null : DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(3)),
+                    reader.IsDBNull(4) ? null : Path.Combine(_covers, reader.GetString(4)),
+                    reader.GetBoolean(5)));
             }
             return games;
         }
     }
 
-    public AddGameResult AddManualGame(string executablePath, string name)
+    /// <summary>
+    /// Adds a game by its executable. Its cover is <paramref name="coverImage"/>, copied into the data folder; or,
+    /// with no image or one that cannot be shown, the icon of the executable; or, with no icon either, nothing.
+    /// A cover that could not be made never keeps the game from being added: the log says why.
+    /// </summary>
+    public AddGameResult AddManualGame(string executablePath, string name, string? coverImage = null)
     {
         // The source key is the path as Windows compares it: absolute and case-insensitive (SQLite's NOCASE
         // folds ASCII only).
         var path = Path.GetFullPath(executablePath);
+        long added;
         lock (_gate)
         {
             var id = Scalar(
@@ -277,9 +297,65 @@ public sealed class Library : IDisposable
                 RETURNING id
                 """,
                 ("$key", path.ToUpperInvariant()), ("$name", name), ("$path", path));
-            return id is long added
-                ? new(new Game(added, name, TimeSpan.Zero, null), null)
-                : new(null, AddGameFailure.AlreadyInLibrary);
+            if (id is null) return new(null, AddGameFailure.AlreadyInLibrary);
+            added = (long)id;
+        }
+
+        // Outside the lock: decoding a large picture takes a moment, and running games write their sessions.
+        var (cover, isIcon) = SaveCover(added, name, path, coverImage);
+        if (cover is not null)
+        {
+            lock (_gate)
+            {
+                Execute("UPDATE games SET cover = $cover, cover_is_icon = $icon WHERE id = $id",
+                    ("$cover", cover), ("$icon", isIcon), ("$id", added));
+            }
+        }
+        return new(new Game(added, name, TimeSpan.Zero, null, cover is null ? null : Path.Combine(_covers, cover), isIcon), null);
+    }
+
+    // Makes the cover file of a game added by hand and returns its name; null when the game is left without a
+    // cover. The picture and the executable are files nobody vouches for: whatever is wrong with either costs
+    // that cover and nothing else.
+    // ponytail: the picture is kept as it was chosen, however large, and decoded at tile size every time its tile
+    // comes into view. Store a copy scaled to the largest tile if big pictures ever slow the grid down.
+    (string? File, bool IsIcon) SaveCover(long game, string name, string executable, string? image)
+    {
+        if (image is not null)
+        {
+            try
+            {
+                // The extension is for whoever looks into the folder: Windows tells the format by the content.
+                var extension = Path.GetExtension(image).ToLowerInvariant();
+                if (!extension.Skip(1).All(char.IsAsciiLetterOrDigit)) extension = "";
+                return (Save(game + extension, Pictures.Read(image)), false);
+            }
+            catch (Exception e)
+            {
+                Note($"The picture chosen as the cover of \"{name}\" was not used ({image}): {e.Message}");
+            }
+        }
+
+        try
+        {
+            if (Pictures.LargestIcon(executable) is { } icon)
+            {
+                Pictures.Check(icon);
+                return (Save($"{game}.ico", icon), true);
+            }
+            Note($"\"{name}\" has no cover: its executable has no icon ({executable}).");
+        }
+        catch (Exception e)
+        {
+            Note($"\"{name}\" has no cover: the icon of its executable could not be read ({executable}): {e.Message}");
+        }
+        return (null, false);
+
+        string Save(string file, byte[] picture)
+        {
+            Directory.CreateDirectory(_covers);
+            File.WriteAllBytes(Path.Combine(_covers, file), picture);
+            return file;
         }
     }
 

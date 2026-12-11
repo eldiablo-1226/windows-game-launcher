@@ -13,6 +13,12 @@
   <data name="AddGameDialog.PrimaryButtonText" xml:space="preserve"><value>Add</value></data>
   <data name="AddGameDialog.CloseButtonText" xml:space="preserve"><value>Cancel</value></data>
   <data name="AddGameNameBox.Header" xml:space="preserve"><value>Name</value></data>
+  <data name="AddGameCoverHeader.Text" xml:space="preserve"><value>Cover</value></data>
+  <data name="ChooseCoverButton.Content" xml:space="preserve"><value>Choose image</value></data>
+  <data name="RemoveCoverButton.Content" xml:space="preserve"><value>Remove</value></data>
+  <data name="AddGameCoverHint.Text" xml:space="preserve"><value>Without an image, the game's icon is used.</value></data>
+  <data name="CoverUnreadableBar.Message" xml:space="preserve"><value>This file cannot be shown as a cover.</value></data>
+  <data name="CoverPreview.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Cover preview</value></data>
   <data name="PlayMenuItem.Text" xml:space="preserve"><value>Play</value></data>
   <data name="TimePlayed_Never" xml:space="preserve"><value>Not played yet</value></data>
   <data name="TimePlayed_UnderAMinute" xml:space="preserve"><value>Less than a minute</value></data>

@@ -2,6 +2,9 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GameLauncher.Core;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Windows.ApplicationModel.Resources;
 
 namespace GameLauncher.App;
@@ -54,9 +57,39 @@ public sealed partial class LibraryViewModel : ObservableObject
         : time < TimeSpan.FromHours(1) ? string.Format(Strings.GetString("TimePlayed_Minutes"), time.Minutes)
         : string.Format(Strings.GetString("TimePlayed_Hours"), (int)time.TotalHours, time.Minutes);
 
-    public void AddGame(string executablePath, string name)
+    // What a tile shows on its card is one of three: a cover that fills it, an icon in its middle, or the name
+    // of a game that has neither. The grid asks for the pictures each time a tile comes into view, which makes
+    // one bitmap per tile on screen and none for the rest of the library.
+
+    /// <summary>The picture of a tile that its cover fills; null when the cover is an icon, or there is none.</summary>
+    public static ImageSource? CoverPicture(string? cover, bool isIcon) =>
+        cover is null || isIcon ? null : Picture(cover, 225);
+
+    /// <summary>
+    /// The picture of a tile whose cover is the icon of the game; null for any other tile. An icon is 256 pixels
+    /// at most and is decoded as it is: the tile shows it at its own size, and scales it down only.
+    /// </summary>
+    public static ImageSource? IconPicture(string? cover, bool isIcon) =>
+        cover is not null && isIcon ? new BitmapImage(new Uri(cover)) : null;
+
+    /// <summary>Whether a tile shows the name of its game where a cover would be.</summary>
+    public static Visibility NameInPlaceOfCover(string? cover) =>
+        cover is null ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>
+    /// A picture file as a bitmap that is decoded at the size it is shown at, not the size of the file: a picture
+    /// that fills a frame of this height, in the units of the layout. The width follows from the picture's shape.
+    /// </summary>
+    public static ImageSource Picture(string file, int height)
     {
-        var result = _library.AddManualGame(executablePath, name);
+        var picture = new BitmapImage { DecodePixelType = DecodePixelType.Logical, DecodePixelHeight = height };
+        picture.UriSource = new Uri(file); // the size has to be set before the source
+        return picture;
+    }
+
+    public void AddGame(string executablePath, string name, string? coverImage)
+    {
+        var result = _library.AddManualGame(executablePath, name, coverImage);
         if (result.Game is { } game) Games.Add(game);
         AlreadyInLibrary = result.Failure == AddGameFailure.AlreadyInLibrary;
     }

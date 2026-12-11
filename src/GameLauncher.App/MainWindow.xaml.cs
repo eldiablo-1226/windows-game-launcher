@@ -35,9 +35,9 @@ public sealed partial class MainWindow : Window
         var file = await picker.PickSingleFileAsync();
         if (file is null) return;
 
-        var dialog = new AddGameDialog(file.Path, Library.SuggestName(file.Path)) { XamlRoot = Content.XamlRoot };
+        var dialog = new AddGameDialog(AppWindow.Id, file.Path, Library.SuggestName(file.Path)) { XamlRoot = Content.XamlRoot };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-            ViewModel.AddGame(file.Path, dialog.GameName);
+            ViewModel.AddGame(file.Path, dialog.GameName, dialog.CoverImage);
     }
 
     void OpenLogFolder_Click(object sender, RoutedEventArgs e)
