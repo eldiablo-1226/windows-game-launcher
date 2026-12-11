@@ -34,7 +34,10 @@
 
                 <Grid Padding="0,0,24,0">
                     <TextBlock x:Uid="LibraryTitle" Style="{StaticResource TitleTextBlockStyle}" />
-                    <Button x:Uid="AddGameButton" HorizontalAlignment="Right" Click="AddGame_Click" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <Button x:Uid="RefreshButton" Command="{x:Bind ViewModel.RefreshCommand}" />
+                        <Button x:Uid="AddGameButton" Click="AddGame_Click" />
+                    </StackPanel>
                 </Grid>
 
                 <StackPanel Grid.Row="1" Margin="0,0,24,0" Spacing="4">
@@ -45,6 +48,8 @@
                     </InfoBar>
                     <InfoBar x:Uid="AlreadyInLibraryBar" Severity="Warning"
                              IsOpen="{x:Bind ViewModel.AlreadyInLibrary, Mode=TwoWay}" />
+                    <InfoBar Severity="Warning" Message="{x:Bind ViewModel.RefreshFailures, Mode=OneWay}"
+                             IsOpen="{x:Bind ViewModel.RefreshFailed, Mode=TwoWay}" />
                     <InfoBar x:Name="LaunchFailedBar" Severity="Error" />
                 </StackPanel>
 

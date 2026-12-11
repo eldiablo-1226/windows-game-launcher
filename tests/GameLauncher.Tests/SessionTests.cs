@@ -182,7 +182,7 @@ public sealed class SessionTests : IDisposable
         Assert.Null(game.LastPlayed);
     }
 
-    sealed class FakeProcesses : IProcessAdapter
+    internal sealed class FakeProcesses : IProcessAdapter
     {
         readonly Dictionary<string, TaskCompletionSource> _running = [];
 

@@ -1,0 +1,350 @@
+using System.Text;
+using GameLauncher.Core;
+using Microsoft.Extensions.Time.Testing;
+
+namespace GameLauncher.Tests;
+
+// Steam here is a folder tree that the tests write themselves, laid out the way a real installation is. Every id
+// and name in it is made up, except the one entry the launcher knows by its id.
+public sealed class SteamTests : IDisposable
+{
+    const int CommonRedistributables = 228980;
+
+    readonly string _root = Directory.CreateTempSubdirectory("GameLauncherTests").FullName;
+    readonly SessionTests.FakeProcesses _processes = new();
+    readonly FakeTimeProvider _time = new();
+    readonly List<Library> _opened = [];
+
+    string Steam => Path.Combine(_root, "Steam");
+    string OtherDrive => Path.Combine(_root, "Other drive", "SteamLibrary");
+
+    public void Dispose()
+    {
+        foreach (var library in _opened) library.Dispose();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    Library Open()
+    {
+        var library = Library.Open(Path.Combine(_root, "data"), _processes, _time, Steam);
+        _opened.Add(library);
+        return library;
+    }
+
+    static readonly RefreshResult[] SteamRefreshed = [new("Steam", null)];
+
+    static IEnumerable<string> Names(Library library) => library.GetGames().Select(game => game.Name);
+
+    [Fact]
+    public async Task Games_in_two_library_folders_under_different_roots_are_both_found()
+    {
+        WriteLibraryFolders(Steam, OtherDrive);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(OtherDrive, 990000020, "Сад \"Полдень\": Remastered");
+        var library = Open();
+
+        var results = await library.Refresh();
+
+        Assert.Equal(SteamRefreshed, results);
+        Assert.Equal(["Lantern Tides", "Сад \"Полдень\": Remastered"], Names(library));
+
+        // They are part of the library from then on: there when it is opened again, before any refresh.
+        library.Dispose();
+        Assert.Equal(["Lantern Tides", "Сад \"Полдень\": Remastered"], Names(Open()));
+    }
+
+    [Fact]
+    public async Task A_game_seen_again_is_brought_up_to_date_and_not_added_twice()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides (Early Access)");
+        var library = Open();
+        await library.Refresh();
+        var first = library.GetGames().Single();
+
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        await library.Refresh();
+
+        var again = library.GetGames().Single();
+        Assert.Equal("Lantern Tides", again.Name);
+        Assert.Equal(first.Id, again.Id);
+    }
+
+    [Fact]
+    public async Task The_library_reports_a_change_when_a_refresh_finds_something_new_and_not_when_it_finds_the_same()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        var library = Open();
+        var changes = 0;
+        library.Changed += () => Interlocked.Increment(ref changes);
+
+        await library.Refresh();
+        Assert.Equal(1, changes);
+
+        await library.Refresh();
+        Assert.Equal(1, changes);
+
+        WriteManifest(Steam, 990000020, "Paper Comet");
+        await library.Refresh();
+        Assert.Equal(2, changes);
+    }
+
+    [Fact]
+    public async Task A_partially_installed_app_is_not_returned()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides", stateFlags: 4); // fully installed
+        WriteManifest(Steam, 990000020, "Paper Comet", stateFlags: 4 | 2); // fully installed, an update is waiting
+        WriteManifest(Steam, 990000030, "Quiet Meridian", stateFlags: 2); // queued: nothing usable on disk yet
+        WriteManifest(Steam, 990000040, "Moss and Gears", stateFlags: 1024 | 2); // being downloaded
+        WriteManifest(Steam, 990000050, "Salt Atlas", stateFlags: 512 | 2); // download paused
+        var library = Open();
+
+        await library.Refresh();
+
+        Assert.Equal(["Lantern Tides", "Paper Comet"], Names(library).Order());
+    }
+
+    [Fact]
+    public async Task A_redistributable_or_runtime_entry_is_not_returned()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, CommonRedistributables, "Steamworks Common Redistributables");
+        WriteManifest(Steam, 990000030, "Tin Runtime 3.0");
+        WriteManifest(Steam, 990000040, "Lantern Tides Soundtrack");
+        WriteManifest(Steam, 990000050, "Pixel Easel");
+        // Only Steam's app cache knows what kind of thing an app is; a manifest does not say.
+        WriteAppCache(
+            (990000010, "Game"),
+            (CommonRedistributables, "Tool"),
+            (990000030, "Tool"),
+            (990000040, "Music"),
+            (990000050, "Application"), // software is listed, as Steam's own library lists it
+            (990000090, "Tool")); // known to Steam, not installed
+        var library = Open();
+
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+
+        Assert.Equal(["Lantern Tides", "Pixel Easel"], Names(library).Order());
+    }
+
+    [Fact]
+    public async Task Without_a_readable_app_cache_the_common_redistributables_are_still_not_returned()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, CommonRedistributables, "Steamworks Common Redistributables");
+        WriteManifest(Steam, 990000030, "Tin Runtime 3.0");
+        Directory.CreateDirectory(Path.Combine(Steam, "appcache"));
+        File.WriteAllText(Path.Combine(Steam, "appcache", "appinfo.vdf"), "A layout no launcher has seen yet.");
+        var library = Open();
+
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+
+        // What nothing says is a tool is listed rather than lost; the log says why.
+        Assert.Equal(["Lantern Tides", "Tin Runtime 3.0"], Names(library).Order());
+        Assert.Contains("app cache", File.ReadAllText(Assert.Single(Directory.GetFiles(library.LogFolder))));
+    }
+
+    [Theory]
+    [InlineData("\"AppState\"\n{\n\t\"appid\"\t\t\"990000020\"\n\t\"name\"\t\t\"Paper Co")] // cut off mid-write
+    [InlineData("\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0")] // the zeros a power loss leaves behind
+    [InlineData("")]
+    public async Task One_corrupt_app_manifest_skips_only_that_game(string corrupt)
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, 990000020, "Paper Comet");
+        WriteManifest(Steam, 990000030, "Quiet Meridian");
+        File.WriteAllText(Path.Combine(Steam, "steamapps", "appmanifest_990000020.acf"), corrupt);
+        var library = Open();
+
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+
+        Assert.Equal(["Lantern Tides", "Quiet Meridian"], Names(library).Order());
+        Assert.Contains("appmanifest_990000020.acf", File.ReadAllText(Assert.Single(Directory.GetFiles(library.LogFolder))));
+    }
+
+    [Fact]
+    public async Task A_corrupt_library_folders_file_fails_the_Steam_integration_with_a_reason_while_manual_games_still_query_add_and_launch()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        var library = Open();
+        await library.Refresh();
+
+        File.WriteAllText(Path.Combine(Steam, "steamapps", "libraryfolders.vdf"), "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Prog");
+        var results = await library.Refresh();
+
+        Assert.Equal([new RefreshResult("Steam", RefreshFailure.FilesUnreadable)], results);
+        Assert.Equal(["Lantern Tides"], Names(library)); // what was in the library is as it was
+        AssertManualGamesWork(library);
+    }
+
+    [Fact]
+    public async Task An_integration_that_exceeds_the_timeout_is_reported_as_failed_and_the_refresh_still_returns()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        var library = Open();
+        using var stuck = new Stuck();
+        library.Integrations.Add(stuck);
+        var steamAnswered = new TaskCompletionSource();
+        library.Changed += () => steamAnswered.TrySetResult();
+
+        var refresh = library.Refresh();
+        await steamAnswered.Task.WaitAsync(TimeSpan.FromSeconds(30)); // only the stuck one is still out
+        Assert.False(refresh.IsCompleted);
+        _time.Advance(Library.IntegrationTimeout);
+        var results = await refresh;
+
+        Assert.Equal([new("Steam", null), new("Stuck", RefreshFailure.TimedOut)], results);
+        Assert.Equal(["Lantern Tides"], Names(library));
+    }
+
+    [Fact]
+    public async Task With_no_Steam_folder_at_all_the_refresh_succeeds_and_the_library_works()
+    {
+        var library = Open(); // nothing was written: the Steam folder does not exist
+
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+
+        Assert.Empty(library.GetGames());
+        AssertManualGamesWork(library);
+    }
+
+    // A manual game can be added, is returned by a query, and launches with its time recorded.
+    void AssertManualGamesWork(Library library)
+    {
+        var before = Names(library).ToList();
+        var executable = Path.Combine(_root, "Hollow", "hollow.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(executable)!);
+        File.WriteAllText(executable, "not a real executable");
+
+        var hollow = library.AddManualGame(executable, "Hollow").Game!;
+        Assert.Equal([.. before, "Hollow"], Names(library));
+
+        Assert.Null(library.Launch(hollow));
+        for (var minute = 0; minute < 10; minute++) _time.Advance(TimeSpan.FromMinutes(1));
+        _processes.End(executable);
+        Assert.Equal(TimeSpan.FromMinutes(10), library.GetGames().Single(game => game.Id == hollow.Id).TimePlayed);
+    }
+
+    // An integration that never answers: the one thing no folder tree can stand in for.
+    sealed class Stuck : IIntegration, IDisposable
+    {
+        readonly ManualResetEventSlim _released = new();
+
+        public string Source => "Stuck";
+
+        public IReadOnlyList<FoundGame> FindGames(Action<string> note)
+        {
+            _released.Wait();
+            return [];
+        }
+
+        public void Dispose() => _released.Set();
+    }
+
+    // Steam's list of its library folders. The Steam folder itself is the first entry, as Steam has it.
+    void WriteLibraryFolders(params string[] libraries)
+    {
+        var entries = libraries.Select((library, number) => $$"""
+            	"{{number}}"
+            	{
+            		"path"		"{{Escaped(library)}}"
+            		"label"		""
+            		"contentid"		"1234567890123456789"
+            		"apps"
+            		{
+            			"990000010"		"1024"
+            		}
+            	}
+            """);
+        Directory.CreateDirectory(Path.Combine(Steam, "steamapps"));
+        File.WriteAllText(Path.Combine(Steam, "steamapps", "libraryfolders.vdf"), $$"""
+            "libraryfolders"
+            {
+            {{string.Join(Environment.NewLine, entries)}}
+            }
+            """);
+    }
+
+    // The manifest Steam keeps for an app in one of its library folders. State 4 is "fully installed".
+    static void WriteManifest(string library, int id, string name, int stateFlags = 4)
+    {
+        Directory.CreateDirectory(Path.Combine(library, "steamapps", "common", $"app{id}"));
+        File.WriteAllText(Path.Combine(library, "steamapps", $"appmanifest_{id}.acf"), $$"""
+            "AppState"
+            {
+            	"appid"		"{{id}}"
+            	"Universe"		"1"
+            	"LauncherPath"		"{{Escaped(@"C:\Program Files (x86)\Steam\steam.exe")}}"
+            	"name"		"{{Escaped(name)}}"
+            	"StateFlags"		"{{stateFlags}}"
+            	"installdir"		"app{{id}}"
+            	"SizeOnDisk"		"1024"
+            	"buildid"		"1"
+            	"InstalledDepots"
+            	{
+            		"{{id + 1}}"
+            		{
+            			"manifest"		"1234567890123456789"
+            			"size"		"1024"
+            		}
+            	}
+            	"UserConfig"
+            	{
+            		"language"		"english"
+            	}
+            }
+            """);
+    }
+
+    static string Escaped(string text) => text.Replace(@"\", @"\\").Replace("\"", "\\\"");
+
+    // Steam's app cache, a binary file: per app an id, the size of the rest, 60 bytes of bookkeeping and then
+    // key-value data whose keys are numbers into one table of strings at the end of the file.
+    void WriteAppCache(params (int Id, string Type)[] apps)
+    {
+        string[] keys = ["appinfo", "appid", "common", "name", "type", "gameid"];
+        static byte[] Text(string text) => Encoding.UTF8.GetBytes(text + "\0");
+
+        var entries = new MemoryStream();
+        using (var writer = new BinaryWriter(entries, Encoding.UTF8, leaveOpen: true))
+        {
+            foreach (var (id, type) in apps)
+            {
+                var entry = new MemoryStream();
+                using (var data = new BinaryWriter(entry, Encoding.UTF8, leaveOpen: true))
+                {
+                    data.Write(new byte[60]);
+                    data.Write((byte)0); data.Write(0); // "appinfo" {
+                    data.Write((byte)2); data.Write(1); data.Write(id); // "appid" <number>
+                    data.Write((byte)0); data.Write(2); // "common" {
+                    data.Write((byte)1); data.Write(3); data.Write(Text("What the store calls it")); // "name" "..."
+                    data.Write((byte)1); data.Write(4); data.Write(Text(type)); // "type" "..."
+                    data.Write((byte)7); data.Write(5); data.Write((ulong)id); // "gameid" <64-bit number>
+                    data.Write((byte)8); // }
+                    data.Write((byte)8); // }
+                    data.Write((byte)8); // the end of the app's data
+                }
+                writer.Write(id);
+                writer.Write((int)entry.Length);
+                writer.Write(entry.ToArray());
+            }
+            writer.Write(0); // no more apps
+        }
+
+        Directory.CreateDirectory(Path.Combine(Steam, "appcache"));
+        using var file = new BinaryWriter(File.Create(Path.Combine(Steam, "appcache", "appinfo.vdf")));
+        file.Write(0x07564429); // the layout Steam has written since 2024
+        file.Write(1); // universe: public
+        file.Write(16L + entries.Length); // where the table of strings starts
+        file.Write(entries.ToArray());
+        file.Write(keys.Length);
+        foreach (var key in keys) file.Write(Text(key));
+    }
+}

@@ -11,4 +11,9 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- For one test only: an integration that is too slow cannot be made out of files, so the test adds its own. -->
+    <InternalsVisibleTo Include="GameLauncher.Tests" />
+  </ItemGroup>
+
 </Project>

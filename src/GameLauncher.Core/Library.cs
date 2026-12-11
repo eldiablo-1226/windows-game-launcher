@@ -26,6 +26,39 @@ public enum LaunchFailure
     AlreadyRunning,
 }
 
+/// <summary>Why a source's games could not be refreshed.</summary>
+public enum RefreshFailure
+{
+    /// <summary>The store's own files are damaged or could not be read.</summary>
+    FilesUnreadable,
+
+    /// <summary>The integration did not answer in time.</summary>
+    TimedOut,
+
+    /// <summary>The integration failed in a way nobody foresaw. The log has the details.</summary>
+    Error,
+}
+
+/// <summary>How the refresh of one source went. No failure means its installed games are in the library.</summary>
+public sealed record RefreshResult(string Source, RefreshFailure? Failure);
+
+/// <summary>A game as its integration found it: installed, and known by the store's own key for it.</summary>
+sealed record FoundGame(string Key, string Name, string InstallFolder);
+
+/// <summary>
+/// The internal contract of a store integration: say which games of your source are installed right now. The
+/// library asks on a background thread and behind an error boundary, so an integration may throw and may be slow;
+/// either costs only its own source's refresh. Integrations are built in: this is not a plugin interface.
+/// </summary>
+interface IIntegration
+{
+    /// <summary>The source of its games, as stored with them: the store's name.</summary>
+    string Source { get; }
+
+    /// <param name="note">Writes a line to the launcher's log: what was skipped, and why.</param>
+    IReadOnlyList<FoundGame> FindGames(Action<string> note);
+}
+
 /// <summary>The library was written by a newer version of the launcher. It is left untouched.</summary>
 public sealed class LibraryTooNewException(long found, int supported)
     : Exception($"The library has schema version {found}; this version of the launcher supports up to {supported}.");
@@ -67,10 +100,18 @@ public sealed class Library : IDisposable
         ) STRICT;
         CREATE INDEX sessions_game ON sessions (game_id)
         """,
+        // For the games an integration finds. A manual game has no install folder and is always installed.
+        """
+        ALTER TABLE games ADD COLUMN install_folder TEXT;
+        ALTER TABLE games ADD COLUMN installed INTEGER NOT NULL DEFAULT 1
+        """,
     ];
 
     // How often an open session's last-seen time is written: a crash loses at most this much of it.
     static readonly TimeSpan LastSeenInterval = TimeSpan.FromSeconds(60);
+
+    // Provisional: how long a refresh waits for one integration.
+    internal static readonly TimeSpan IntegrationTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>How many log files are kept. Writing one more deletes the oldest.</summary>
     public const int LogFilesKept = 10;
@@ -89,10 +130,11 @@ public sealed class Library : IDisposable
     readonly HashSet<long> _running = []; // the games whose process this library started and has not seen exit
     bool _disposed;
 
-    Library(string dataFolder, IProcessAdapter processes, TimeProvider time)
+    Library(string dataFolder, IProcessAdapter processes, TimeProvider time, string? steamFolder)
     {
         _processes = processes;
         _time = time;
+        Integrations = [new SteamIntegration(steamFolder)];
         LogFolder = LogFolderIn(dataFolder);
         Directory.CreateDirectory(dataFolder);
         _db = new SqliteConnection(new SqliteConnectionStringBuilder
@@ -125,14 +167,19 @@ public sealed class Library : IDisposable
     }
 
     /// <summary>Opens the library stored in <paramref name="dataFolder"/>, creating it when missing.</summary>
+    /// <param name="steamFolder">
+    /// Where Steam is installed. Null, as the launcher passes it, means: ask the registry. A folder without Steam in
+    /// it means there is no Steam.
+    /// </param>
     /// <exception cref="LibraryTooNewException">The library was written by a newer version of the launcher.</exception>
     /// <exception cref="LibraryUnreadableException">The library file is damaged, or the disk refused.</exception>
-    public static Library Open(string dataFolder, IProcessAdapter? processes = null, TimeProvider? time = null)
+    public static Library Open(
+        string dataFolder, IProcessAdapter? processes = null, TimeProvider? time = null, string? steamFolder = null)
     {
         time ??= TimeProvider.System;
         try
         {
-            return new(dataFolder, processes ?? new WindowsProcesses(), time);
+            return new(dataFolder, processes ?? new WindowsProcesses(), time, steamFolder);
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -169,8 +216,15 @@ public sealed class Library : IDisposable
     /// </summary>
     public bool PreviousRunCrashed { get; }
 
-    /// <summary>Raised after a session ends and the times of its game have changed. May come from any thread.</summary>
+    /// <summary>
+    /// Raised after a session ends and the times of its game have changed, and after a refresh that added or
+    /// changed games. May come from any thread.
+    /// </summary>
     public event Action? Changed;
+
+    // The integrations a refresh asks. Visible to the tests for the one case no folder tree can stand in for: an
+    // integration that is too slow.
+    internal List<IIntegration> Integrations { get; }
 
     public IReadOnlyList<Game> GetGames()
     {
@@ -213,6 +267,71 @@ public sealed class Library : IDisposable
             return id is long added
                 ? new(new Game(added, name, TimeSpan.Zero, null), null)
                 : new(null, AddGameFailure.AlreadyInLibrary);
+        }
+    }
+
+    /// <summary>
+    /// Asks every integration which games it has installed now, and adds them to the library or brings them up to
+    /// date. The asking happens in the background. An integration that fails or takes too long never makes this
+    /// throw: it is reported for its source and logged, and everything already in the library stays as it was.
+    /// </summary>
+    public async Task<IReadOnlyList<RefreshResult>> Refresh() =>
+        // Every integration is started, and its time limit set, before the first one is waited for.
+        await Task.WhenAll(Integrations.Select(Ask)).ConfigureAwait(false);
+
+    // The error boundary around one integration.
+    async Task<RefreshResult> Ask(IIntegration integration)
+    {
+        var answer = Task.Run(() => integration.FindGames(Note));
+        IReadOnlyList<FoundGame> found;
+        try
+        {
+            found = await answer.WaitAsync(IntegrationTimeout, _time).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            var failure = e switch
+            {
+                TimeoutException => RefreshFailure.TimedOut,
+                InvalidDataException or IOException or UnauthorizedAccessException => RefreshFailure.FilesUnreadable,
+                _ => RefreshFailure.Error,
+            };
+            // ponytail: an integration that ran out of time is no longer waited for, but nothing stops it either.
+            // It ends when it ends and its answer is dropped; so is its exception, which would otherwise be
+            // recorded as a crash. Give integrations a process of their own if they ever come from third parties.
+            _ = answer.ContinueWith(late => late.Exception, TaskContinuationOptions.OnlyOnFaulted);
+            Note($"Refresh: {integration.Source} failed ({failure}); its games are left as they were. {e}");
+            return new(integration.Source, failure);
+        }
+
+        var changed = Save(integration.Source, found);
+        Note($"Refresh: {integration.Source} has {found.Count} game(s) installed, {changed} of them new or changed.");
+        if (changed > 0) Changed?.Invoke();
+        return new(integration.Source, null);
+    }
+
+    // Adds the games an integration found, or brings them up to date and marks them installed, all or nothing.
+    // Returns how many were new or changed.
+    int Save(string source, IReadOnlyList<FoundGame> found)
+    {
+        lock (_gate)
+        {
+            if (_disposed) return 0; // the launcher was closed while the integration was still looking
+            using var transaction = _db.BeginTransaction();
+            var changed = 0;
+            foreach (var game in found)
+            {
+                changed += Execute(
+                    """
+                    INSERT INTO games (source, source_key, name, install_folder) VALUES ($source, $key, $name, $folder)
+                    ON CONFLICT (source, source_key) DO UPDATE
+                    SET name = excluded.name, install_folder = excluded.install_folder, installed = 1
+                    WHERE name <> excluded.name OR install_folder IS NOT excluded.install_folder OR installed = 0
+                    """,
+                    ("$source", source), ("$key", game.Key), ("$name", game.Name), ("$folder", game.InstallFolder));
+            }
+            transaction.Commit();
+            return changed;
         }
     }
 

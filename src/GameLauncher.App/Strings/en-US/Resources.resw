@@ -28,4 +28,8 @@
 
 Data folder: {0}
 Logs: {1}</value></data>
+  <data name="RefreshButton.Content" xml:space="preserve"><value>Refresh</value></data>
+  <data name="RefreshFailed_FilesUnreadable" xml:space="preserve"><value>Could not refresh {0} games: the files of {0} could not be read. The library is as it was; the details are in the log folder.</value></data>
+  <data name="RefreshFailed_TimedOut" xml:space="preserve"><value>Could not refresh {0} games: reading them took too long. The library is as it was.</value></data>
+  <data name="RefreshFailed_Error" xml:space="preserve"><value>Could not refresh {0} games: an unexpected error occurred. The library is as it was; the details are in the log folder.</value></data>
 </root>

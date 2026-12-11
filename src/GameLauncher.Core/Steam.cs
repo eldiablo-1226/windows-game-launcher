@@ -1,0 +1,229 @@
+using System.Text;
+using Microsoft.Win32;
+
+namespace GameLauncher.Core;
+
+/// <summary>
+/// Finds the installed Steam games by reading Steam's own files. Local files only: no account, no network, and
+/// nothing is ever written.
+/// </summary>
+/// <param name="folder">Where Steam is installed; null to ask the registry.</param>
+sealed class SteamIntegration(string? folder) : IIntegration
+{
+    // Bit 4 of an app's state flags. Other bits may be set with it: an update that is waiting (2) does not make a
+    // game any less installed. Without it the app is queued, downloading or half removed.
+    const int FullyInstalled = 4;
+
+    // "Steamworks Common Redistributables", which comes along with almost any game. Known by its id, so that it
+    // stays out of the library even when the app cache cannot be read.
+    const string CommonRedistributables = "228980";
+
+    // What Steam's app cache calls the things that are not played: tools (redistributables, runtimes,
+    // compatibility tools, SDKs, dedicated servers), soundtracks, videos and the like. Games, demos and software
+    // are listed, as Steam's own library lists them.
+    static readonly HashSet<string> NotPlayed = new(StringComparer.OrdinalIgnoreCase) { "tool", "config", "music", "video", "dlc" };
+
+    public string Source => "Steam";
+
+    public IReadOnlyList<FoundGame> FindGames(Action<string> note)
+    {
+        // No Steam is not a failure: there are just no Steam games.
+        var steam = folder ?? FromRegistry();
+        var libraryFolders = steam is null ? null : Path.Combine(steam, "steamapps", "libraryfolders.vdf");
+        if (!File.Exists(libraryFolders)) return [];
+
+        // An unreadable list of library folders fails the whole integration: half a list would look like half the
+        // games having gone. Each folder is a numbered block with a "path", the Steam folder itself being the first
+        // (the layout since 2021; a Steam client that still runs has it).
+        var libraries = Vdf.Block(Vdf.Parse(ReadText(libraryFolders)), "libraryfolders").Values
+            .OfType<Dictionary<string, object>>().Select(library => Vdf.Text(library, "path"));
+
+        var installed = new Dictionary<string, FoundGame>();
+        foreach (var library in libraries)
+        {
+            var apps = Path.Combine(library, "steamapps");
+            if (!Directory.Exists(apps))
+            {
+                note($"Steam library folder \"{library}\" is not there (a drive that is not connected?). Skipped.");
+                continue;
+            }
+            foreach (var manifest in Directory.EnumerateFiles(apps, "appmanifest_*.acf"))
+            {
+                try
+                {
+                    var app = Vdf.Block(Vdf.Parse(ReadText(manifest)), "AppState");
+                    if (!int.TryParse(Vdf.Text(app, "StateFlags"), out var state))
+                        throw new InvalidDataException("\"StateFlags\" is not a number.");
+                    if ((state & FullyInstalled) == 0) continue;
+                    var id = Vdf.Text(app, "appid");
+                    installed.TryAdd(id, new(id, Vdf.Text(app, "name"),
+                        Path.GetFullPath(Path.Combine(apps, "common", Vdf.Text(app, "installdir")))));
+                }
+                catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+                {
+                    // One unreadable manifest costs one game, not the library.
+                    note($"Skipped the Steam app manifest \"{manifest}\": {e.Message}");
+                }
+            }
+        }
+
+        var kinds = AppKinds(steam!, installed.Keys, note);
+        return [.. installed.Values.Where(app =>
+            app.Key != CommonRedistributables && !(kinds.TryGetValue(app.Key, out var kind) && NotPlayed.Contains(kind)))];
+    }
+
+    // The folder Steam's client last ran from, else the one its installer recorded.
+    static string? FromRegistry() =>
+        Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string
+        ?? Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath", null) as string;
+
+    // Steam may be writing the file at this very moment; reading it must not depend on that.
+    static FileStream Open(string file) =>
+        new(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+    static string ReadText(string file)
+    {
+        using var reader = new StreamReader(Open(file));
+        return reader.ReadToEnd();
+    }
+
+    // What kind of thing each of these apps is ("Game", "Tool", "Application", ...). A manifest does not say; the
+    // only local record is Steam's app cache, a binary file with no published format.
+    // ponytail: reads the one layout Steam has written since 2024. With any other layout, or any surprise inside
+    // it, the kinds are simply not known: every installed app is then listed, tools included, and the log says so.
+    // Teach it the new layout when Steam changes it.
+    static Dictionary<string, string> AppKinds(string steam, ICollection<string> ids, Action<string> note)
+    {
+        var kinds = new Dictionary<string, string>();
+        var file = Path.Combine(steam, "appcache", "appinfo.vdf");
+        if (!File.Exists(file)) return kinds;
+        try
+        {
+            byte[] data;
+            using (var stream = Open(file))
+            {
+                data = new byte[stream.Length];
+                stream.ReadExactly(data);
+            }
+            if (BitConverter.ToUInt32(data, 0) != 0x07564429) throw new InvalidDataException("a layout this launcher does not know.");
+
+            // After the 16-byte header come the apps, and after them one table of strings: every key in an app's
+            // data is a number into it.
+            var keys = Encoding.UTF8.GetString(data.AsSpan(checked((int)BitConverter.ToInt64(data, 8) + 4))).Split('\0');
+            // Per app: its id, the size of the rest, 60 bytes of bookkeeping, then its key-value data. Id 0 ends.
+            for (var at = 16; BitConverter.ToUInt32(data, at) is var id and not 0;)
+            {
+                var size = BitConverter.ToInt32(data, at + 4);
+                if (size < 60) throw new InvalidDataException("an app entry of an impossible size.");
+                var read = at + 68;
+                if (ids.Contains(id.ToString()) && Find(data, ref read, keys, ["appinfo", "common", "type"]) is { } kind)
+                    kinds[id.ToString()] = kind;
+                at += 8 + size;
+            }
+        }
+        // Whatever goes wrong in a file nobody documents, the answer is the same: carry on without it.
+        catch (Exception e)
+        {
+            note($"Steam's app cache could not be read, so tools may be listed as games: {e.Message}");
+        }
+        return kinds;
+    }
+
+    // Walks one block of the app cache's binary key-value data, from `at` to the block's end, and returns the text
+    // found at `path` when the block has it.
+    static string? Find(ReadOnlySpan<byte> data, ref int at, string[] keys, ReadOnlySpan<string> path)
+    {
+        string? found = null;
+        while (data[at++] is var kind and not 8) // 8 ends a block
+        {
+            var wanted = path.Length > 0 && keys[BitConverter.ToInt32(data[at..])] == path[0];
+            at += 4;
+            switch (kind)
+            {
+                case 0: // a block inside this one
+                    var inside = Find(data, ref at, keys, wanted ? path[1..] : []);
+                    found ??= inside;
+                    break;
+                case 1: // text, ended by a zero byte
+                    var length = data[at..].IndexOf((byte)0);
+                    if (length < 0) throw new InvalidDataException("text that never ends.");
+                    if (wanted && path.Length == 1) found = Encoding.UTF8.GetString(data.Slice(at, length));
+                    at += length + 1;
+                    break;
+                case 2: // a 32-bit number
+                    at += 4;
+                    break;
+                case 7: // a 64-bit number
+                    at += 8;
+                    break;
+                default:
+                    throw new InvalidDataException($"a value of unknown kind {kind}.");
+            }
+        }
+        return found;
+    }
+}
+
+/// <summary>
+/// Valve's key-value text format, as far as Steam's own files use it: quoted words in pairs, where the second of
+/// a pair is either a word or a block of pairs in braces. Keys are compared without regard to case, as Steam
+/// compares them. Anything else in the text is a reason to refuse it.
+/// </summary>
+static class Vdf
+{
+    /// <exception cref="InvalidDataException">The text is not in the format.</exception>
+    public static Dictionary<string, object> Parse(string text)
+    {
+        var at = 0;
+        return Block(text, ref at, nested: false);
+    }
+
+    /// <summary>The block stored under <paramref name="key"/>.</summary>
+    public static Dictionary<string, object> Block(Dictionary<string, object> block, string key) =>
+        block.GetValueOrDefault(key) as Dictionary<string, object> ?? throw new InvalidDataException($"No \"{key}\" block.");
+
+    /// <summary>The word stored under <paramref name="key"/>.</summary>
+    public static string Text(Dictionary<string, object> block, string key) =>
+        block.GetValueOrDefault(key) as string ?? throw new InvalidDataException($"No \"{key}\" value.");
+
+    static Dictionary<string, object> Block(string text, ref int at, bool nested)
+    {
+        var block = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        while (true)
+        {
+            var (kind, key) = Next(text, ref at);
+            if (kind is '}' or '\0')
+            {
+                if ((kind == '}') != nested) throw new InvalidDataException(nested ? "A block is never closed." : "A } without its {.");
+                return block;
+            }
+            var (valueKind, value) = Next(text, ref at);
+            if (kind != '"' || valueKind is '}' or '\0') throw new InvalidDataException("A key without a value.");
+            block[key] = valueKind == '{' ? Block(text, ref at, nested: true) : value;
+        }
+    }
+
+    // The next token: a brace, a quoted word ('"', with its text unescaped), or '\0' at the end of the text.
+    static (char Kind, string Word) Next(string text, ref int at)
+    {
+        while (at < text.Length && char.IsWhiteSpace(text[at])) at++;
+        if (at == text.Length) return ('\0', "");
+        var first = text[at++];
+        if (first is '{' or '}') return (first, "");
+        if (first != '"') throw new InvalidDataException($"Unexpected character at position {at - 1}.");
+
+        var word = new StringBuilder();
+        for (; at < text.Length; at++)
+        {
+            var c = text[at];
+            if (c == '"')
+            {
+                at++;
+                return ('"', word.ToString());
+            }
+            if (c == '\\' && ++at < text.Length) c = text[at] switch { 'n' => '\n', 't' => '\t', var other => other };
+            word.Append(c);
+        }
+        throw new InvalidDataException("A quoted word is never closed.");
+    }
+}
