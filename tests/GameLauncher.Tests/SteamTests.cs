@@ -215,6 +215,199 @@ public sealed class SteamTests : IDisposable
         AssertManualGamesWork(library);
     }
 
+    // --- Launching. Steam starts the game, so all the launcher sees of it is processes coming and going in the
+    // game's install folder.
+
+    [Fact]
+    public async Task Launching_a_Steam_game_asks_Steam_to_run_its_app_id()
+    {
+        var (library, game) = await OpenWithLanternTides();
+
+        Assert.Null(library.Launch(game));
+
+        Assert.Equal(["steam://rungameid/990000010"], _processes.Opened);
+        Assert.Empty(_processes.Started); // nothing is started directly: that is Steam's part
+    }
+
+    [Fact]
+    public async Task A_Steam_game_whose_process_appears_after_20_seconds_and_runs_45_minutes_has_a_45_minute_session()
+    {
+        var (library, game) = await OpenWithLanternTides();
+        var changes = 0;
+        library.Changed += () => changes++;
+
+        library.Launch(game);
+        Pass(TimeSpan.FromSeconds(20));
+        Assert.Null(library.GetGames().Single().LastPlayed); // waiting for Steam is not playing
+        var appeared = _time.GetUtcNow();
+        _processes.Running.Add(InLanternTides(@"bin\lantern.exe"));
+        Pass(TimeSpan.FromMinutes(45));
+        _processes.Running.Clear();
+        Pass(TimeSpan.FromMinutes(1));
+
+        var played = library.GetGames().Single();
+        Assert.Equal(TimeSpan.FromMinutes(45), played.TimePlayed);
+        // The session starts when the process is noticed, a few seconds after it appeared, not when Steam was asked.
+        Assert.InRange(played.LastPlayed!.Value, appeared, appeared + TimeSpan.FromSeconds(5));
+        Assert.Equal(1, changes);
+
+        library.Dispose();
+        Assert.Equal(TimeSpan.FromMinutes(45), Open().GetGames().Single().TimePlayed);
+    }
+
+    [Fact]
+    public async Task A_process_that_exits_and_is_replaced_by_another_from_the_same_folder_within_the_grace_period_stays_one_session()
+    {
+        var (library, game) = await OpenWithLanternTides();
+        var gap = Library.SteamGrace - TimeSpan.FromSeconds(3);
+        library.Launch(game);
+        Pass(TimeSpan.FromSeconds(10));
+        var appeared = _time.GetUtcNow();
+
+        // The game's own launcher runs for half a minute; the game it starts shows up a little after it has left.
+        _processes.Running.Add(InLanternTides("launcher.exe"));
+        Pass(TimeSpan.FromSeconds(30));
+        _processes.Running.Clear();
+        Pass(gap);
+        _processes.Running.Add(InLanternTides(@"bin\lantern.exe"));
+        Pass(TimeSpan.FromMinutes(30) - TimeSpan.FromSeconds(30) - gap);
+        _processes.Running.Clear();
+        Pass(TimeSpan.FromMinutes(1));
+
+        // One session, from the launcher's start to the game's end. Two sessions would leave the gap out of the
+        // time played and move "last played" to the second one.
+        var played = library.GetGames().Single();
+        Assert.Equal(TimeSpan.FromMinutes(30), played.TimePlayed);
+        Assert.InRange(played.LastPlayed!.Value, appeared, appeared + TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task A_Steam_game_whose_process_does_not_appear_within_the_wait_records_nothing_and_reports_no_failure()
+    {
+        var (library, game) = await OpenWithLanternTides();
+        var changes = 0;
+        library.Changed += () => changes++;
+
+        Assert.Null(library.Launch(game));
+        Pass(Library.SteamWait + TimeSpan.FromSeconds(30));
+
+        // Too late to belong to that launch: nobody is waiting for it any more.
+        _processes.Running.Add(InLanternTides("lantern.exe"));
+        Pass(TimeSpan.FromMinutes(5));
+
+        var unplayed = library.GetGames().Single();
+        Assert.Equal(TimeSpan.Zero, unplayed.TimePlayed);
+        Assert.Null(unplayed.LastPlayed);
+        Assert.Equal(0, changes);
+    }
+
+    [Fact]
+    public async Task Only_a_process_inside_the_install_folder_is_the_game_however_its_path_is_cased()
+    {
+        var (library, game) = await OpenWithLanternTides();
+        var common = Path.Combine(Steam, "steamapps", "common");
+        _processes.Running.Add(Path.Combine(Steam, "steam.exe"));
+        _processes.Running.Add(Path.Combine(common, "app990000010 2", "lantern.exe")); // "Game 2" is not inside "Game"
+        _processes.Running.Add(Path.Combine(common, "app990000010.exe"));
+
+        library.Launch(game);
+        Pass(Library.SteamWait + TimeSpan.FromSeconds(30));
+        Assert.Null(library.GetGames().Single().LastPlayed);
+
+        // Windows does not care how a path is cased, and Steam and a process need not spell it the same way.
+        _processes.Running.Add(InLanternTides("lantern.exe").ToUpperInvariant());
+        library.Launch(game);
+        Pass(TimeSpan.FromMinutes(10));
+        _processes.Running.Clear();
+        Pass(TimeSpan.FromMinutes(1));
+
+        Assert.Equal(TimeSpan.FromMinutes(10), library.GetGames().Single().TimePlayed);
+    }
+
+    [Fact]
+    public async Task Launching_a_Steam_game_again_while_it_is_awaited_or_running_is_refused_and_records_one_session()
+    {
+        var (library, game) = await OpenWithLanternTides();
+
+        Assert.Null(library.Launch(game));
+        Pass(TimeSpan.FromSeconds(10));
+        Assert.Equal(LaunchFailure.AlreadyRunning, library.Launch(game)); // Steam is still starting it
+        _processes.Running.Add(InLanternTides("lantern.exe"));
+        Pass(TimeSpan.FromMinutes(10));
+        var startedAt = library.GetGames().Single().LastPlayed;
+        Assert.NotNull(startedAt);
+        Assert.Equal(LaunchFailure.AlreadyRunning, library.Launch(game)); // its session is on
+        Pass(TimeSpan.FromMinutes(20));
+        _processes.Running.Clear();
+        Pass(TimeSpan.FromMinutes(1));
+
+        Assert.Single(_processes.Opened);
+        var played = library.GetGames().Single();
+        Assert.Equal(TimeSpan.FromMinutes(30), played.TimePlayed);
+        Assert.Equal(startedAt, played.LastPlayed); // a second session would have started later
+
+        // Once its session has ended, it can be launched again.
+        Assert.Null(library.Launch(game));
+        Assert.Equal(2, _processes.Opened.Count);
+    }
+
+    [Fact]
+    public async Task A_Steam_session_cut_short_by_a_crash_is_closed_at_its_last_recorded_minute_on_the_next_open()
+    {
+        var (crashed, game) = await OpenWithLanternTides();
+        _processes.Running.Add(InLanternTides("lantern.exe"));
+        crashed.Launch(game);
+        Pass(TimeSpan.FromSeconds(10)); // by now the process has been noticed
+        Pass(new TimeSpan(0, 5, 30));
+
+        var reopened = Open(); // the first library was never closed, as after a crash
+
+        Assert.Equal(TimeSpan.FromMinutes(5), reopened.GetGames().Single().TimePlayed);
+
+        // Closed for good: the crashed library is still watching in this test, and no longer moves the session.
+        Pass(TimeSpan.FromMinutes(3));
+        _processes.Running.Clear();
+        Pass(TimeSpan.FromMinutes(1));
+        Assert.Equal(TimeSpan.FromMinutes(5), reopened.GetGames().Single().TimePlayed);
+    }
+
+    [Fact]
+    public async Task A_Steam_game_that_Windows_cannot_hand_to_Steam_returns_a_failure_reason_and_records_nothing()
+    {
+        var (library, game) = await OpenWithLanternTides();
+        _processes.RefuseToStart = true; // Steam was removed after the game was found
+
+        Assert.Equal(LaunchFailure.CouldNotOpenSteam, library.Launch(game));
+
+        _processes.Running.Add(InLanternTides("lantern.exe"));
+        Pass(TimeSpan.FromMinutes(5));
+        Assert.Null(library.GetGames().Single().LastPlayed);
+
+        // The failed launch does not stand in the way of the next one.
+        _processes.RefuseToStart = false;
+        Assert.Null(library.Launch(game));
+    }
+
+    // A library whose one game is the Steam game Lantern Tides, found by a refresh as it is for real.
+    async Task<(Library Library, Game Game)> OpenWithLanternTides()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        var library = Open();
+        await library.Refresh();
+        return (library, library.GetGames().Single());
+    }
+
+    // The path of an executable inside the folder Lantern Tides is installed in.
+    string InLanternTides(string file) => Path.Combine(Steam, "steamapps", "common", "app990000010", file);
+
+    // Time passes second by second, as it does for real. The launcher looks at the running processes every few
+    // seconds, and one jump of the fake clock would run all those looks with the clock already at the end of it.
+    void Pass(TimeSpan time)
+    {
+        for (var second = 0; second < time.TotalSeconds; second++) _time.Advance(TimeSpan.FromSeconds(1));
+    }
+
     // A manual game can be added, is returned by a query, and launches with its time recorded.
     void AssertManualGamesWork(Library library)
     {

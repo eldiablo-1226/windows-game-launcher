@@ -24,6 +24,9 @@ public enum LaunchFailure
     ExecutableMissing,
     CouldNotStart,
     AlreadyRunning,
+
+    /// <summary>Windows could not hand the game to Steam: nothing answers Steam's links.</summary>
+    CouldNotOpenSteam,
 }
 
 /// <summary>Why a source's games could not be refreshed.</summary>
@@ -109,6 +112,16 @@ public sealed class Library : IDisposable
 
     // How often an open session's last-seen time is written: a crash loses at most this much of it.
     static readonly TimeSpan LastSeenInterval = TimeSpan.FromSeconds(60);
+
+    // Provisional, until checked against real games. How long a game that Steam was asked to run has to show a
+    // process from its install folder, and how long it may then be without one before its session ends: a game's
+    // own launcher exits before the game it started is up.
+    internal static readonly TimeSpan SteamWait = TimeSpan.FromMinutes(2);
+    internal static readonly TimeSpan SteamGrace = TimeSpan.FromSeconds(10);
+
+    // How often the running processes are looked at for a game that Steam was asked to run. A session's start
+    // and end are each noticed up to this much late, which evens out in its length.
+    static readonly TimeSpan ProcessCheckInterval = TimeSpan.FromSeconds(5);
 
     // Provisional: how long a refresh waits for one integration.
     internal static readonly TimeSpan IntegrationTimeout = TimeSpan.FromSeconds(30);
@@ -336,26 +349,150 @@ public sealed class Library : IDisposable
     }
 
     /// <summary>
-    /// Starts the game in the folder of its executable and records the session until its process exits.
-    /// Returns null when the game started, otherwise the reason it did not; a failed launch records nothing.
+    /// Starts the game and records its session. A game added by hand is started in the folder of its executable,
+    /// and its session lasts until that process exits. A Steam game is started by Steam, and its session lasts
+    /// while a process from its install folder is running; when none appears, nothing is recorded.
+    /// Returns null when the game was started, or Steam was asked to start it; otherwise the reason it was not.
+    /// A failed launch records nothing.
     /// </summary>
     // ponytail: starting the process blocks the caller, which is the interface thread. Make this a background
     // call if a slow start ever freezes the window.
     public LaunchFailure? Launch(Game game)
     {
-        string? executable;
+        string? source = null, key = null, executable = null, installFolder = null;
         lock (_gate)
         {
-            // A game that is still running is not started again: its two sessions would overlap and both count.
-            // Claimed before the process starts, so a second request arriving during a slow start is refused too.
+            // A game that is still running, or that Steam is still starting, is not started again: its two
+            // sessions would overlap and both count. Claimed before the process starts, so a second request
+            // arriving during a slow start is refused too.
             if (!_running.Add(game.Id)) return LaunchFailure.AlreadyRunning;
-            executable = Scalar("SELECT executable FROM games WHERE id = $id", ("$id", game.Id)) as string;
+            using var command = Command(
+                "SELECT source, source_key, executable, install_folder FROM games WHERE id = $id", ("$id", game.Id));
+            using var reader = command.ExecuteReader();
+            if (reader.Read())
+            {
+                (source, key) = (reader.GetString(0), reader.GetString(1));
+                (executable, installFolder) = (reader[2] as string, reader[3] as string);
+            }
         }
 
-        var failure = Start(game, executable);
+        var failure = source == "Steam" ? StartThroughSteam(game, key!, installFolder) : Start(game, executable);
         if (failure is not null) lock (_gate) _running.Remove(game.Id);
         Note(failure is null ? $"Launched \"{game.Name}\"." : $"Could not launch \"{game.Name}\": {failure}.");
         return failure;
+    }
+
+    // Steam starts the game, not the launcher, so there is no process of the launcher's own to wait for. The
+    // session is read off the processes whose executable lies in the game's install folder: it starts when the
+    // first one is seen, and ends once none has been seen for the grace period.
+    // ponytail: every look lists all running processes. Watch the ones found and list again only when they
+    // exit, if the looks ever cost a game frames.
+    LaunchFailure? StartThroughSteam(Game game, string appId, string? installFolder)
+    {
+        try
+        {
+            _processes.Open($"steam://rungameid/{appId}");
+        }
+        catch (Win32Exception)
+        {
+            return LaunchFailure.CouldNotOpenSteam;
+        }
+
+        // With the separator at its end, "Game" is not the start of "Game 2\game.exe".
+        var inside = installFolder is null
+            ? null
+            : Path.TrimEndingDirectorySeparator(installFolder) + Path.DirectorySeparatorChar;
+        var asked = Now();
+        var looking = new Lock(); // one look at a time; what follows is only touched under it
+        long? session = null; // open once a process was seen
+        long started = 0, written = 0; // when that was, and when the session's last-seen time was last written
+        long? gone = null; // when the game was first found without a process, while it still is
+        ITimer? timer = null;
+        lock (_gate)
+        {
+            timer = _time.CreateTimer(_ => Look(), null, ProcessCheckInterval, ProcessCheckInterval);
+            _timers.Add(timer);
+        }
+        return null;
+
+        void Look()
+        {
+            lock (looking)
+            {
+                if (timer is null) return; // a look that was already on its way when the watch ended
+                // Windows compares paths without regard to case, and neither Steam nor a process promises to
+                // spell a folder the way the other does.
+                var found = _processes.RunningExecutables()
+                    .Where(path => inside is not null && path.StartsWith(inside, StringComparison.OrdinalIgnoreCase))
+                    .Select(Path.GetFileName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                var now = Now();
+
+                // Whether the period that began at "since" is over. The periods are whole numbers of looks, and
+                // a look comes a few milliseconds early or late: half a look of slack keeps those milliseconds
+                // from adding a whole look to a period.
+                bool Over(TimeSpan period, long since) =>
+                    now - since >= (period - ProcessCheckInterval / 2).TotalMilliseconds;
+
+                if (session is null)
+                {
+                    if (found.Count > 0)
+                    {
+                        lock (_gate)
+                        {
+                            if (_disposed) return;
+                            session = (long)Scalar(
+                                "INSERT INTO sessions (game_id, started, last_seen) VALUES ($game, $now, $now) RETURNING id",
+                                ("$game", game.Id), ("$now", now))!;
+                        }
+                        started = written = now;
+                        Note($"\"{game.Name}\" is running ({string.Join(", ", found)}): its first process was seen " +
+                            $"{Seconds(now - asked)} s after Steam was asked. The session has started.");
+                    }
+                    else if (Over(SteamWait, asked))
+                    {
+                        Stop();
+                        Note($"\"{game.Name}\" did not start: no process from {installFolder} was seen within " +
+                            $"{Seconds(now - asked)} s of asking Steam. Nothing was recorded.");
+                    }
+                }
+                else if (found.Count > 0)
+                {
+                    if (gone is { } since)
+                    {
+                        Note($"\"{game.Name}\" was without a process for about {Seconds(now - since)} s and has one " +
+                            $"again ({string.Join(", ", found)}). The session goes on.");
+                        gone = null;
+                    }
+                    if (Over(LastSeenInterval, written))
+                    {
+                        Seen(session.Value, exited: false, now);
+                        written = now;
+                    }
+                }
+                else if (Over(SteamGrace, gone ??= now))
+                {
+                    Stop();
+                    // The session ends where the game was first found gone, not where the grace period ran out.
+                    if (!Seen(session.Value, exited: true, gone)) return;
+                    Note($"\"{game.Name}\" exited: no process from its install folder for {Seconds(now - gone.Value)} s. " +
+                        $"The session lasted {Seconds(gone.Value - started)} s.");
+                    Changed?.Invoke();
+                }
+            }
+        }
+
+        void Stop()
+        {
+            lock (_gate)
+            {
+                timer.Dispose();
+                _timers.Remove(timer);
+                _running.Remove(game.Id);
+            }
+            timer = null;
+        }
+
+        static long Seconds(double milliseconds) => (long)Math.Round(milliseconds / 1000);
     }
 
     LaunchFailure? Start(Game game, string? executable)
@@ -420,15 +557,16 @@ public sealed class Library : IDisposable
         }
     }
 
-    // Writes "now" as the session's last-seen time and closes it once its process has exited. A session that is
-    // already closed never changes again. False when there was nothing left to write to.
-    bool Seen(long session, bool exited)
+    // Writes the session's last-seen time, which is now unless the caller knows better, and closes it once the
+    // game has exited. A session that is already closed never changes again. False when there was nothing left
+    // to write to.
+    bool Seen(long session, bool exited, long? at = null)
     {
         lock (_gate)
         {
             return !_disposed && Execute(
                 "UPDATE sessions SET last_seen = $now, closed = $closed WHERE id = $id AND closed = 0",
-                ("$now", Now()), ("$closed", exited), ("$id", session)) == 1;
+                ("$now", at ?? Now()), ("$closed", exited), ("$id", session)) == 1;
         }
     }
 

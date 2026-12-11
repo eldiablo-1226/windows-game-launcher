@@ -187,7 +187,11 @@ public sealed class SessionTests : IDisposable
         readonly Dictionary<string, TaskCompletionSource> _running = [];
 
         public List<(string Executable, string WorkingFolder)> Started { get; } = [];
+        public List<string> Opened { get; } = [];
         public bool RefuseToStart { get; set; }
+
+        /// <summary>The executables of the processes a store started, for the launcher to find: the test's to fill.</summary>
+        public List<string> Running { get; } = [];
 
         public Task Start(string executable, string workingFolder)
         {
@@ -195,6 +199,14 @@ public sealed class SessionTests : IDisposable
             Started.Add((executable, workingFolder));
             return (_running[executable] = new()).Task;
         }
+
+        public void Open(string link)
+        {
+            if (RefuseToStart) throw new Win32Exception(1155); // ERROR_NO_ASSOCIATION
+            Opened.Add(link);
+        }
+
+        public IReadOnlyList<string> RunningExecutables() => [.. Running];
 
         public void End(string executable) => _running[executable].SetResult();
     }

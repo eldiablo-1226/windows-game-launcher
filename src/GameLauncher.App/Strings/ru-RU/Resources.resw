@@ -21,6 +21,7 @@
   <data name="LaunchFailed_ExecutableMissing" xml:space="preserve"><value>Не удалось запустить «{0}»: исполняемый файл не найден.</value></data>
   <data name="LaunchFailed_CouldNotStart" xml:space="preserve"><value>Не удалось запустить «{0}»: Windows не смогла выполнить исполняемый файл.</value></data>
   <data name="LaunchFailed_AlreadyRunning" xml:space="preserve"><value>Не удалось запустить «{0}»: игра уже запущена.</value></data>
+  <data name="LaunchFailed_CouldNotOpenSteam" xml:space="preserve"><value>Не удалось запустить «{0}»: Windows не смогла открыть Steam.</value></data>
   <data name="CrashedBar.Message" xml:space="preserve"><value>В прошлый раз GameLauncher завершился аварийно. Подробности — в папке журналов.</value></data>
   <data name="OpenLogFolderLink.Content" xml:space="preserve"><value>Открыть папку журналов</value></data>
   <data name="LibraryTooNew" xml:space="preserve"><value>Эта библиотека сохранена более новой версией GameLauncher. Обновите GameLauncher, чтобы открыть её. Ничего не изменено.</value></data>
