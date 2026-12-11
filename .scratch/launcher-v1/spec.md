@@ -275,9 +275,12 @@ Three things behind the interface are substitutable, and only these three: the *
 - A true cold start after a reboot has not been measured.
 - Whether Steam's local files hold per-game hours and last-played time for the current user, and which user to read when several have signed in. If they do not, the baseline is zero and import waits for the Web API work.
 - The layout of Steam's local cover cache and the address scheme of its image CDN.
-- A reliable rule for recognizing non-game Steam entries.
 - Whether trimming is safe with this stack and how far it reduces the published size.
 - The Steam session heuristics (wait and grace periods, matching by install folder) against real games, including ones with their own launchers or anti-cheat wrappers.
+
+**Verified since this spec was written:**
+
+- The rule for recognizing non-game Steam entries, checked against a real installation on 2026-12-11: a fully installed app is skipped when its id is 228980 (Steamworks Common Redistributables) or when Steam's app cache gives its type as tool, config, music, video or dlc; everything else is listed. The rule and what it rests on are in the Comments of ticket 04 (`.scratch/launcher-v1/issues/04-steam-discovery.md`).
 
 **Known ceiling.** A manual game whose executable starts another process and exits will record a short session. The upgrade path is to track by folder, as for Steam games.
 
