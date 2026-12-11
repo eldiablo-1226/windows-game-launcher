@@ -17,9 +17,11 @@ namespace GameLauncher.Core;
 /// Whether the game can be started now. A game its store no longer has installed stays in the library, with its
 /// sessions and its cover, and is installed again when the store has it again. A game added by hand always is.
 /// </param>
+/// <param name="Favorite">Set by the player. Kept whatever happens to the game in its store.</param>
+/// <param name="Hidden">Set by the player: the game is in the hidden view only. Kept like <paramref name="Favorite"/>.</param>
 public sealed record Game(
     long Id, string Name, TimeSpan TimePlayed, DateTimeOffset? LastPlayed, string? Cover, bool CoverIsIcon,
-    bool Installed);
+    bool Installed, bool Favorite, bool Hidden);
 
 /// <summary>The order a query returns games in. Games that tie come in the order of their names.</summary>
 public enum SortOrder
@@ -32,6 +34,31 @@ public enum SortOrder
 
     /// <summary>The game played longest first; games never played last.</summary>
     TimePlayed,
+}
+
+/// <summary>
+/// Which games of the library a query looks at. A hidden game is in <see cref="Hidden"/> and in no other view; within
+/// every view, games that are not installed are left out unless the query asks for them.
+/// </summary>
+public enum View
+{
+    /// <summary>Every game that is not hidden.</summary>
+    All,
+
+    /// <summary>The favorites.</summary>
+    Favorites,
+
+    /// <summary>The games that were played, the most recent first, whatever order the query asks for.</summary>
+    Recent,
+
+    /// <summary>The hidden games, and only those.</summary>
+    Hidden,
+
+    /// <summary>The games Steam found.</summary>
+    Steam,
+
+    /// <summary>The games the player added by hand.</summary>
+    Manual,
 }
 
 /// <summary>The language of the interface, as the player chose it.</summary>
@@ -189,6 +216,11 @@ public sealed class Library : IDisposable
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
         ) STRICT
+        """,
+        // What the player set on a game. Nothing a refresh writes touches these.
+        """
+        ALTER TABLE games ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE games ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0
         """,
     ];
 
@@ -431,25 +463,33 @@ public sealed class Library : IDisposable
         CultureInfo.InvariantCulture, CompareOptions.NumericOrdering);
 
     /// <summary>
-    /// The games whose name has <paramref name="search"/> somewhere in it, whatever the case of the letters, in
-    /// the order asked for. An empty search, or one of nothing but spaces, is every game. Games that are not installed
-    /// are left out unless <paramref name="includeNotInstalled"/> asks for them.
+    /// The games of <paramref name="view"/> whose name has <paramref name="search"/> somewhere in it, whatever the
+    /// case of the letters, in the order asked for (the recent view has its own). An empty search, or one of nothing
+    /// but spaces, is every game. Games that are not installed are left out unless
+    /// <paramref name="includeNotInstalled"/> asks for them.
     /// </summary>
-    public IReadOnlyList<Game> GetGames(string search = "", SortOrder sort = SortOrder.Name, bool includeNotInstalled = false)
+    public IReadOnlyList<Game> GetGames(
+        string search = "", SortOrder sort = SortOrder.Name, bool includeNotInstalled = false, View view = View.All)
     {
         search = search.Trim();
+        if (view == View.Recent) sort = SortOrder.LastPlayed;
         var games = new List<Game>();
         lock (_gate)
         {
+            // A source's view is named as its games' source is stored: "Steam", "Manual".
             using var command = Command(
                 """
                 SELECT g.id, g.name, COALESCE(SUM(s.last_seen - s.started), 0), MAX(s.started), g.cover, g.cover_is_icon,
-                       g.installed
+                       g.installed, g.favorite, g.hidden
                 FROM games g LEFT JOIN sessions s ON s.game_id = g.id
-                WHERE g.installed = 1 OR $all
+                WHERE (g.installed = 1 OR $all) AND g.hidden = $hidden AND (g.favorite = 1 OR NOT $favorites)
+                  AND (g.source = $source OR $source IS NULL)
                 GROUP BY g.id
+                HAVING MAX(s.started) IS NOT NULL OR NOT $recent
                 """,
-                ("$all", includeNotInstalled));
+                ("$all", includeNotInstalled), ("$hidden", view == View.Hidden), ("$favorites", view == View.Favorites),
+                ("$recent", view == View.Recent),
+                ("$source", view is View.Steam or View.Manual ? view.ToString() : DBNull.Value));
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -464,7 +504,9 @@ public sealed class Library : IDisposable
                     reader.IsDBNull(3) ? null : DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(3)),
                     reader.IsDBNull(4) ? null : Path.Combine(_covers, reader.GetString(4)),
                     reader.GetBoolean(5),
-                    reader.GetBoolean(6)));
+                    reader.GetBoolean(6),
+                    reader.GetBoolean(7),
+                    reader.GetBoolean(8)));
             }
         }
 
@@ -517,7 +559,25 @@ public sealed class Library : IDisposable
                     ("$cover", cover), ("$icon", isIcon), ("$id", added));
             }
         }
-        return new(new Game(added, name, TimeSpan.Zero, null, cover is null ? null : Path.Combine(_covers, cover), isIcon, true), null);
+        return new(new Game(added, name, TimeSpan.Zero, null, cover is null ? null : Path.Combine(_covers, cover), isIcon, true, false, false), null);
+    }
+
+    /// <summary>
+    /// Makes the game a favorite, or no longer one. The flag stays through every refresh, while the game is not
+    /// installed, and when it is installed again.
+    /// </summary>
+    public void SetFavorite(Game game, bool favorite) => SetFlag(game, "favorite", favorite);
+
+    /// <summary>
+    /// Hides the game, which then shows in the hidden view only, or brings it back to the others. Kept as
+    /// <see cref="SetFavorite"/> keeps its flag.
+    /// </summary>
+    public void SetHidden(Game game, bool hidden) => SetFlag(game, "hidden", hidden);
+
+    void SetFlag(Game game, string flag, bool on)
+    {
+        lock (_gate) Execute($"UPDATE games SET {flag} = $on WHERE id = $id", ("$on", on), ("$id", game.Id));
+        Note($"\"{game.Name}\": {flag} {(on ? "set" : "cleared")}.");
     }
 
     // Makes the cover file of a game added by hand and returns its name; null when the game is left without a

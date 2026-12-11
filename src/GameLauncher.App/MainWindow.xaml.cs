@@ -15,7 +15,7 @@ namespace GameLauncher.App;
 public sealed partial class MainWindow : Window
 {
     readonly ResourceLoader _strings = new();
-    bool _playWhenMenuCloses;
+    Action<Game>? _afterMenu; // what the item chosen in a tile's menu does, once the menu has closed
 
     public LibraryViewModel ViewModel { get; }
 
@@ -26,19 +26,32 @@ public sealed partial class MainWindow : Window
         Title = _strings.GetString("AppTitle/Text");
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
+        ViewTitle.Text = (string)LibraryItem.Content;
         // The settings take the place of the library while their item in the navigation pane is the selected one.
+        // Any other item is a view of the library.
         Navigation.SelectionChanged += (_, e) =>
         {
             if (e.IsSettingsSelected) ViewModel.ShowSteamFolder();
+            else if (e.SelectedItemContainer is { Tag: string view } item)
+            {
+                ViewModel.View = Enum.Parse<View>(view);
+                ViewTitle.Text = (string)item.Content;
+                SortBox.Visibility = ViewModel.View == View.Recent ? Visibility.Collapsed : Visibility.Visible;
+            }
             SettingsView.Visibility = e.IsSettingsSelected ? Visibility.Visible : Visibility.Collapsed;
             LibraryView.Visibility = e.IsSettingsSelected ? Visibility.Collapsed : Visibility.Visible;
         };
         // What a search finds is shown from its start, wherever the grid was scrolled to before: at once, in the
-        // same frame as the tiles. And it is shown: a search typed over the settings leads back to the library.
+        // same frame as the tiles. And it is shown: a search typed over the settings leads back to the view that
+        // was shown before them.
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(ViewModel.Search)) return;
-            Navigation.SelectedItem = LibraryItem;
+            if (Navigation.SelectedItem == Navigation.SettingsItem)
+            {
+                Navigation.SelectedItem = Navigation.MenuItems.OfType<NavigationViewItem>()
+                    .First(item => item.Tag as string == ViewModel.View.ToString());
+            }
             ScrollerOf(GamesGrid)?.ChangeView(null, 0, null, disableAnimation: true);
         };
     }
@@ -94,25 +107,52 @@ public sealed partial class MainWindow : Window
     }
 
     // The menu opens only over a tile and selects it first, as Explorer does: its commands act on the selection.
+    // The keyboard opens it too (the menu key, Shift+F10), over the focused tile.
     void Games_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
         if (TileAt(e.OriginalSource) is not { } tile) return;
         e.Handled = true;
-        ViewModel.Selected = (Game)tile.Content;
+        var game = (Game)tile.Content;
+        ViewModel.Selected = game;
+        PlayItem.IsEnabled = game.Installed;
+        AddFavoriteItem.Visibility = game.Favorite ? Visibility.Collapsed : Visibility.Visible;
+        RemoveFavoriteItem.Visibility = game.Favorite ? Visibility.Visible : Visibility.Collapsed;
+        HideItem.Visibility = game.Hidden ? Visibility.Collapsed : Visibility.Visible;
+        UnhideItem.Visibility = game.Hidden ? Visibility.Visible : Visibility.Collapsed;
         var options = new FlyoutShowOptions();
         if (e.TryGetPosition(tile, out var point)) options.Position = point;
         FlyoutBase.GetAttachedFlyout(GamesGrid).ShowAt(tile, options);
     }
 
-    void Play_Click(object sender, RoutedEventArgs e) => _playWhenMenuCloses = true;
+    void Play_Click(object sender, RoutedEventArgs e) => _afterMenu = Launch;
 
-    // Play launches once its menu has closed. Launching minimizes the window, and a window minimized under a
-    // flyout that is still open keeps the flyout's popup: invisible, but swallowing clicks where the menu was.
+    void AddFavorite_Click(object sender, RoutedEventArgs e) => _afterMenu = game => Organize(() => ViewModel.SetFavorite(game, true));
+
+    void RemoveFavorite_Click(object sender, RoutedEventArgs e) => _afterMenu = game => Organize(() => ViewModel.SetFavorite(game, false));
+
+    void Hide_Click(object sender, RoutedEventArgs e) => _afterMenu = game => Organize(() => ViewModel.SetHidden(game, true));
+
+    void Unhide_Click(object sender, RoutedEventArgs e) => _afterMenu = game => Organize(() => ViewModel.SetHidden(game, false));
+
+    // A chosen item acts once its menu has closed, and after the menu is done giving the focus back to the tile it
+    // was opened on: the focus a change sets is the last word. Launching minimizes the window, and a window
+    // minimized under a flyout that is still open keeps the flyout's popup: invisible, but swallowing clicks where
+    // the menu was.
     void TileMenu_Closed(object? sender, object e)
     {
-        if (!_playWhenMenuCloses) return;
-        _playWhenMenuCloses = false;
-        if (ViewModel.Selected is { } game) Launch(game);
+        var action = _afterMenu;
+        _afterMenu = null;
+        if (action is not null && ViewModel.Selected is { } game) DispatcherQueue.TryEnqueue(() => action(game));
+    }
+
+    // After a change from a tile's menu the keyboard goes on from the selected tile: the game's own, made anew
+    // because its record changed, or the neighbour that took its place when it left the view.
+    void Organize(Action change)
+    {
+        change();
+        GamesGrid.UpdateLayout();
+        if (ViewModel.Selected is { } game && GamesGrid.ContainerFromItem(game) is GridViewItem tile)
+            tile.Focus(FocusState.Programmatic);
     }
 
     void Launch(Game game)

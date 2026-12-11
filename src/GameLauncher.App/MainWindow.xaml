@@ -19,11 +19,35 @@
                        Style="{StaticResource CaptionTextBlockStyle}" />
         </Grid>
 
-        <!-- Its own Settings item, in the footer, shows the settings in place of the library. -->
+        <!-- An item's tag is the name of the view it shows, one of Core's View. Its own Settings item, in the footer,
+             shows the settings in place of the library. The icons are the system's. -->
         <NavigationView x:Name="Navigation" Grid.Row="1" PaneDisplayMode="Left" OpenPaneLength="240"
                         IsBackButtonVisible="Collapsed">
             <NavigationView.MenuItems>
-                <NavigationViewItem x:Name="LibraryItem" x:Uid="LibraryNavItem" Icon="Library" IsSelected="True" />
+                <NavigationViewItem x:Name="LibraryItem" x:Uid="LibraryNavItem" Tag="All" Icon="Library" IsSelected="True" />
+                <NavigationViewItem x:Uid="FavoritesNavItem" Tag="Favorites" Icon="Favorite" />
+                <NavigationViewItem x:Uid="RecentNavItem" Tag="Recent">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE823;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItemHeader x:Uid="SourcesHeader" />
+                <NavigationViewItem x:Uid="SteamNavItem" Tag="Steam">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE7FC;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Uid="ManualNavItem" Tag="Manual">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8E5;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItemSeparator />
+                <NavigationViewItem x:Uid="HiddenNavItem" Tag="Hidden">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xED1A;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
             </NavigationView.MenuItems>
             <!-- Bound to the text itself, which changes with every keystroke: the box's TextChanged event is
                  held back for a moment, for boxes that look their suggestions up. The shortcut gets no tooltip: it
@@ -45,19 +69,32 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <Grid Padding="0,0,24,0">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <TextBlock x:Uid="LibraryTitle" Style="{StaticResource TitleTextBlockStyle}" />
+                    <Grid Padding="0,0,24,0" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <!-- The name of the view, as its item in the navigation pane has it, and the count right after
+                             it. Where the window is too narrow for them and the commands, the name is cut short; the
+                             count and the commands stay whole. -->
+                        <Grid HorizontalAlignment="Left" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="ViewTitle" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="NoWrap"
+                                       TextTrimming="CharacterEllipsis" />
                             <!-- On the baseline of the title. -->
-                            <TextBlock Text="{x:Bind ViewModel.CountText, Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,5"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                            <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.CountText, Mode=OneWay}" VerticalAlignment="Bottom"
+                                       Margin="0,0,0,5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                             <!-- Its label is its content, on and off alike: it says what the switch does. -->
                             <ToggleSwitch x:Uid="ShowNotInstalledSwitch" MinWidth="0" VerticalAlignment="Center"
                                           IsOn="{x:Bind ViewModel.ShowNotInstalled, Mode=TwoWay}" />
-                            <!-- The items are in the order of Core's SortOrder. -->
-                            <ComboBox x:Uid="SortBox" SelectedIndex="0" SelectionChanged="Sort_SelectionChanged">
+                            <!-- The items are in the order of Core's SortOrder. Not shown in the recent view, which has
+                                 an order of its own. -->
+                            <ComboBox x:Name="SortBox" x:Uid="SortBox" SelectedIndex="0" SelectionChanged="Sort_SelectionChanged">
                                 <ComboBoxItem x:Uid="SortByName" />
                                 <ComboBoxItem x:Uid="SortByLastPlayed" />
                                 <ComboBoxItem x:Uid="SortByTimePlayed" />
@@ -86,14 +123,30 @@
                               ContextRequested="Games_ContextRequested">
                         <!-- Attached rather than set as the context flyout, which the framework would open by itself. -->
                         <FlyoutBase.AttachedFlyout>
+                            <!-- Of each pair, the item that says what will happen to the game is shown. -->
                             <MenuFlyout Closed="TileMenu_Closed">
-                                <MenuFlyoutItem x:Uid="PlayMenuItem" Icon="Play" Click="Play_Click" />
+                                <MenuFlyoutItem x:Name="PlayItem" x:Uid="PlayMenuItem" Icon="Play" Click="Play_Click" />
+                                <MenuFlyoutSeparator />
+                                <MenuFlyoutItem x:Name="AddFavoriteItem" x:Uid="AddFavoriteMenuItem" Icon="Favorite"
+                                                Click="AddFavorite_Click" />
+                                <MenuFlyoutItem x:Name="RemoveFavoriteItem" x:Uid="RemoveFavoriteMenuItem" Icon="UnFavorite"
+                                                Click="RemoveFavorite_Click" />
+                                <MenuFlyoutItem x:Name="HideItem" x:Uid="HideMenuItem" Click="Hide_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xED1A;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem x:Name="UnhideItem" x:Uid="UnhideMenuItem" Click="Unhide_Click">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE7B3;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
                             </MenuFlyout>
                         </FlyoutBase.AttachedFlyout>
                         <GridView.ItemTemplate>
                             <DataTemplate x:DataType="core:Game">
                                 <StackPanel Width="150" Margin="4" Spacing="6"
-                                            AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, Installed)}">
+                                            AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, Installed, Favorite)}">
                                     <!-- A neutral card, and on it one of three: a cover that fills it, cropped around
                                          its middle; the icon of the game at its own size, never stretched to the
                                          card; or the name of a game that has neither, or whose picture cannot be
@@ -101,7 +154,9 @@
                                          a tile that is scrolled past quickly never decodes one. The card's stroke
                                          lies on top of them all: as a border of the card itself it would keep the
                                          card from rounding the cover's corners. A game that is not installed has
-                                         its card dimmed and a label over it, which is not dimmed. -->
+                                         its card dimmed and a label over it, which is not dimmed. A favorite has the
+                                         system's filled star in a corner, on a plate that keeps it apart from the
+                                         cover. -->
                                     <Grid Width="150" Height="225">
                                         <Grid CornerRadius="6" Opacity="{x:Bind local:LibraryViewModel.CardOpacity(Installed)}"
                                               Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
@@ -128,6 +183,13 @@
                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
                                             <TextBlock Text="{x:Bind local:LibraryViewModel.NotInstalledText}"
                                                        Style="{StaticResource CaptionTextBlockStyle}" />
+                                        </Border>
+                                        <Border Visibility="{x:Bind Favorite}" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                Margin="6" Padding="5" CornerRadius="4" BorderThickness="1"
+                                                Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                                            <FontIcon Glyph="&#xE735;" FontSize="14"
+                                                      Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                         </Border>
                                     </Grid>
                                     <StackPanel>

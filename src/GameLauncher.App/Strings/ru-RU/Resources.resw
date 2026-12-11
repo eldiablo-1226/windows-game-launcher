@@ -6,7 +6,12 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="AppTitle.Text" xml:space="preserve"><value>GameLauncher</value></data>
   <data name="LibraryNavItem.Content" xml:space="preserve"><value>Библиотека</value></data>
-  <data name="LibraryTitle.Text" xml:space="preserve"><value>Библиотека</value></data>
+  <data name="FavoritesNavItem.Content" xml:space="preserve"><value>Избранное</value></data>
+  <data name="RecentNavItem.Content" xml:space="preserve"><value>Недавние</value></data>
+  <data name="SourcesHeader.Content" xml:space="preserve"><value>Источники</value></data>
+  <data name="SteamNavItem.Content" xml:space="preserve"><value>Steam</value></data>
+  <data name="ManualNavItem.Content" xml:space="preserve"><value>Добавленные вручную</value></data>
+  <data name="HiddenNavItem.Content" xml:space="preserve"><value>Скрытые</value></data>
   <data name="AddGameButton.Content" xml:space="preserve"><value>Добавить игру</value></data>
   <data name="AlreadyInLibraryBar.Message" xml:space="preserve"><value>Эта игра уже есть в библиотеке.</value></data>
   <data name="AddGameDialog.Title" xml:space="preserve"><value>Добавить игру</value></data>
@@ -20,6 +25,10 @@
   <data name="CoverUnreadableBar.Message" xml:space="preserve"><value>Этот файл нельзя показать как обложку.</value></data>
   <data name="CoverPreview.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Предпросмотр обложки</value></data>
   <data name="PlayMenuItem.Text" xml:space="preserve"><value>Играть</value></data>
+  <data name="AddFavoriteMenuItem.Text" xml:space="preserve"><value>Добавить в избранное</value></data>
+  <data name="RemoveFavoriteMenuItem.Text" xml:space="preserve"><value>Убрать из избранного</value></data>
+  <data name="HideMenuItem.Text" xml:space="preserve"><value>Скрыть</value></data>
+  <data name="UnhideMenuItem.Text" xml:space="preserve"><value>Показать</value></data>
   <data name="TimePlayed_Never" xml:space="preserve"><value>Ещё не запускалась</value></data>
   <data name="TimePlayed_UnderAMinute" xml:space="preserve"><value>Меньше минуты</value></data>
   <data name="TimePlayed_Minutes" xml:space="preserve"><value>{0} мин</value></data>
@@ -31,6 +40,7 @@
   <data name="LaunchFailed_NotInstalled" xml:space="preserve"><value>Не удалось запустить «{0}»: игра не установлена. Установите её в Steam и нажмите «Обновить».</value></data>
   <data name="NotInstalled" xml:space="preserve"><value>Не установлена</value></data>
   <data name="TileName_NotInstalled" xml:space="preserve"><value>{0}, не установлена</value></data>
+  <data name="TileName_Favorite" xml:space="preserve"><value>{0}, в избранном</value></data>
   <data name="ShowNotInstalledSwitch.OnContent" xml:space="preserve"><value>Показывать неустановленные</value></data>
   <data name="ShowNotInstalledSwitch.OffContent" xml:space="preserve"><value>Показывать неустановленные</value></data>
   <data name="ShowNotInstalledSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Показывать неустановленные игры</value></data>

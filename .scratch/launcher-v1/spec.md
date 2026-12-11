@@ -181,7 +181,7 @@ Three things behind the interface are substitutable, and only these three: the *
 
 - An integration is an internal contract: given its configuration, return the games it currently sees. There is no public plugin interface.
 - Each integration runs behind an error boundary: an exception or a timeout (provisionally 30 seconds) marks that integration as failed for this refresh with a reason, is logged, and leaves the rest of the library untouched. Out-of-process isolation is reserved for third-party plugins, should they ever exist.
-- Refresh runs in the background at start and on demand. Reconciliation rule: a game seen is inserted or updated and marked installed; a previously known game of that source not seen is marked not installed and never deleted.
+- Refresh runs in the background at start and on demand. Reconciliation rule: a game seen is inserted or updated and marked installed; a previously known game of that source not seen is marked not installed and never deleted. Where the integration could not look (no Steam found, a library folder that is not there, a game Steam is updating, a manifest that cannot be read) a game keeps its state instead: the exceptions are recorded in the Comments of `issues/05-keep-uninstalled-steam-games.md`.
 
 **Steam integration**
 

@@ -1069,7 +1069,7 @@ public sealed class SteamTests : IDisposable
     }
 
     // What Steam leaves of an app it uninstalled: neither its manifest nor its folder.
-    static void Uninstall(string library, int id)
+    internal static void Uninstall(string library, int id)
     {
         File.Delete(Path.Combine(library, "steamapps", $"appmanifest_{id}.acf"));
         Directory.Delete(Path.Combine(library, "steamapps", "common", $"app{id}"), recursive: true);
@@ -1140,7 +1140,7 @@ public sealed class SteamTests : IDisposable
     // Steam's list of its library folders. The Steam folder itself is the first entry, as Steam has it.
     void WriteLibraryFolders(params string[] libraries) => WriteLibraryFoldersOf(Steam, libraries);
 
-    static void WriteLibraryFoldersOf(string steam, params string[] libraries)
+    internal static void WriteLibraryFoldersOf(string steam, params string[] libraries)
     {
         var entries = libraries.Select((library, number) => $$"""
             	"{{number}}"
@@ -1164,7 +1164,7 @@ public sealed class SteamTests : IDisposable
     }
 
     // The manifest Steam keeps for an app in one of its library folders. State 4 is "fully installed".
-    static void WriteManifest(string library, int id, string name, int stateFlags = 4)
+    internal static void WriteManifest(string library, int id, string name, int stateFlags = 4)
     {
         Directory.CreateDirectory(Path.Combine(library, "steamapps", "common", $"app{id}"));
         File.WriteAllText(Path.Combine(library, "steamapps", $"appmanifest_{id}.acf"), $$"""

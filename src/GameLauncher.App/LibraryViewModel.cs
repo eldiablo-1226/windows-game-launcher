@@ -50,6 +50,10 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial Game? Selected { get; set; }
 
+    /// <summary>The view the grid shows. The search, the order and the not-installed switch work inside it.</summary>
+    [ObservableProperty]
+    public partial View View { get; set; }
+
     /// <summary>What the player typed into the search box. The view follows every keystroke.</summary>
     [ObservableProperty]
     public partial string Search { get; set; } = "";
@@ -150,8 +154,11 @@ public sealed partial class LibraryViewModel : ObservableObject
     public static string NotInstalledText { get; } = Strings.GetString("NotInstalled");
 
     /// <summary>The name of a tile for a screen reader.</summary>
-    public static string TileName(string name, bool installed) =>
-        installed ? name : string.Format(Strings.GetString("TileName_NotInstalled"), name);
+    public static string TileName(string name, bool installed, bool favorite)
+    {
+        if (favorite) name = string.Format(Strings.GetString("TileName_Favorite"), name);
+        return installed ? name : string.Format(Strings.GetString("TileName_NotInstalled"), name);
+    }
 
     /// <summary>
     /// A picture file as a bitmap that is decoded at the size it is shown at, not the size of the file: a picture
@@ -172,6 +179,27 @@ public sealed partial class LibraryViewModel : ObservableObject
     }
 
     public LaunchFailure? Launch(Game game) => _library.Launch(game);
+
+    public void SetFavorite(Game game, bool favorite)
+    {
+        _library.SetFavorite(game, favorite);
+        ShowChangesAfter(game);
+    }
+
+    public void SetHidden(Game game, bool hidden)
+    {
+        _library.SetHidden(game, hidden);
+        ShowChangesAfter(game);
+    }
+
+    // A game the player's change takes out of the view hands the selection to the tile that takes its place, or to
+    // the one before it when it was the last: the keyboard keeps its place in the grid.
+    void ShowChangesAfter(Game game)
+    {
+        var at = Games.Select(shown => shown.Id).ToList().IndexOf(game.Id);
+        ShowChanges();
+        if (Selected is null && at >= 0 && Games.Count > 0) Selected = Games[Math.Min(at, Games.Count - 1)];
+    }
 
     /// <summary>
     /// Looks in the background for the games that are installed now: at start, and when the player asks. New games
@@ -230,13 +258,18 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     partial void OnShowNotInstalledChanged(bool value) => ShowChanges();
 
-    // A new order moves every tile, so the grid is given a new list and starts from its top. The selected game
-    // stays selected.
-    partial void OnSortChanged(SortOrder value)
+    partial void OnSortChanged(SortOrder value) => ShowAnew();
+
+    partial void OnViewChanged(View value) => ShowAnew();
+
+    // A new order or another view moves or replaces most tiles, so the grid is given a new list and starts from its
+    // top. The selected game stays selected while it is there.
+    void ShowAnew()
     {
         var selected = Selected?.Id;
-        Games = new(_library.GetGames(Search, Sort, ShowNotInstalled));
+        Games = new(_library.GetGames(Search, Sort, ShowNotInstalled, View));
         Selected = Games.FirstOrDefault(game => game.Id == selected);
+        CountText = Count();
     }
 
     string Count() => string.Format(Strings.GetString("GameCount"), Games.Count);
@@ -252,7 +285,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         Volatile.Write(ref _changesQueued, 0); // before the look: a change that comes during it queues the next
         if (_closed) return; // queued before the window closed
         var selected = Selected?.Id;
-        var games = _library.GetGames(Search, Sort, ShowNotInstalled);
+        var games = _library.GetGames(Search, Sort, ShowNotInstalled, View);
 
         var stay = games.Select(game => game.Id).ToHashSet();
         for (var i = Games.Count - 1; i >= 0; i--)
