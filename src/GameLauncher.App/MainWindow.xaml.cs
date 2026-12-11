@@ -26,14 +26,30 @@ public sealed partial class MainWindow : Window
         Title = _strings.GetString("AppTitle/Text");
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
+        // The settings take the place of the library while their item in the navigation pane is the selected one.
+        Navigation.SelectionChanged += (_, e) =>
+        {
+            if (e.IsSettingsSelected) ViewModel.ShowSteamFolder();
+            SettingsView.Visibility = e.IsSettingsSelected ? Visibility.Visible : Visibility.Collapsed;
+            LibraryView.Visibility = e.IsSettingsSelected ? Visibility.Collapsed : Visibility.Visible;
+        };
         // What a search finds is shown from its start, wherever the grid was scrolled to before: at once, in the
-        // same frame as the tiles.
+        // same frame as the tiles. And it is shown: a search typed over the settings leads back to the library.
         ViewModel.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(ViewModel.Search))
-                ScrollerOf(GamesGrid)?.ChangeView(null, 0, null, disableAnimation: true);
+            if (e.PropertyName != nameof(ViewModel.Search)) return;
+            Navigation.SelectedItem = LibraryItem;
+            ScrollerOf(GamesGrid)?.ChangeView(null, 0, null, disableAnimation: true);
         };
     }
+
+    async void ChooseSteamFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (await new FolderPicker(AppWindow.Id).PickSingleFolderAsync() is { } folder)
+            await ViewModel.SetSteamFolder(folder.Path);
+    }
+
+    async void ResetSteamFolder_Click(object sender, RoutedEventArgs e) => await ViewModel.SetSteamFolder(null);
 
     async void AddGame_Click(object sender, RoutedEventArgs e)
     {

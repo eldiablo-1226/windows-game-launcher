@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -6,6 +7,7 @@ using GameLauncher.Core;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.ApplicationModel.Resources;
+using Microsoft.Windows.Globalization;
 
 namespace GameLauncher.App;
 
@@ -23,22 +25,49 @@ public partial class App : Application
         ? "GameLauncher.OneInstance"
         : "GameLauncher.OneInstance." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(DataFolder.ToUpperInvariant())));
 
+    readonly Library _library;
     Mutex? _oneInstance; // exists for as long as this process does
     Window? _window;
 
     public App()
     {
-        InitializeComponent();
-
-        // An exception nobody handled is written to a crash log, and the next start says so. It takes four hooks
+        // An exception nobody handled is written to a crash log, and the next start says so. It takes five hooks
         // to see them all. The framework reports the ones thrown from its own callbacks (events, overrides):
         UnhandledException += (_, e) => RecordCrash(e.Exception);
         // .NET reports the ones on background threads, the session timer among them:
         AppDomain.CurrentDomain.UnhandledException += (_, e) => RecordCrash((Exception)e.ExceptionObject);
         // A task nobody waited for does not end the process, and is noticed only when it is garbage collected:
         TaskScheduler.UnobservedTaskException += (_, e) => RecordCrash(e.Exception);
-        // And nothing reports the ones thrown from work queued to the interface thread, which is where the rest
-        // of an async handler runs after an await: the process just ends. So the queue is entered through a
+
+        // The language the player chose is kept in the library, and has to be in force before the first resource
+        // is loaded: so the library is opened here, ahead of the framework reading App.xaml. Windows keeps the
+        // choice of an app without a package for this run only, which is why every start makes it again. With
+        // nothing chosen the resources go by the display language of Windows.
+        // Nothing reports what is thrown this early, in the constructor: the process just ends. So it is recorded
+        // here.
+        try
+        {
+            if (Environment.GetCommandLineArgs().Contains("--crash-opening"))
+                throw new InvalidOperationException("Crash forced from the command line."); // see CrashIfAsked
+            _library = OpenLibrary();
+            var language = _library.InterfaceLanguage switch
+            {
+                InterfaceLanguage.English => "en-US",
+                InterfaceLanguage.Russian => "ru-RU",
+                _ => null,
+            };
+            if (language is not null) ApplicationLanguages.PrimaryLanguageOverride = language;
+        }
+        catch (Exception e)
+        {
+            RecordCrash(e);
+            throw;
+        }
+
+        InitializeComponent();
+
+        // Nor does anything report the ones thrown from work queued to the interface thread, which is where the
+        // rest of an async handler runs after an await: the process just ends. So the queue is entered through a
         // context that records them first.
         SynchronizationContext.SetSynchronizationContext(new InterfaceThread(DispatcherQueue.GetForCurrentThread()));
     }
@@ -76,42 +105,44 @@ public partial class App : Application
         }
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    // Opens the library, or ends the process: when this launcher is the second one for its data folder, and when
+    // the folder or the library in it is refused. A refusal is said in a plain message box: there is no window to
+    // show an information bar in yet, and none is worth opening without a library. It is said in the language of
+    // Windows, the language the player chose being in the library that did not open. No refusal is a crash.
+    Library OpenLibrary()
     {
-        // A refusal is said in a plain message box: there is no window to show an information bar in yet, and none
-        // is worth opening without a library. No refusal is a crash.
         if (DataFolder is null)
         {
             Refuse(string.Format(
                 new ResourceLoader().GetString($"DataFolderRefused_{DataFolderChosen.Refusal}"), Library.OwnDataFolder));
-            return;
         }
 
         _oneInstance = new Mutex(false, InstanceName, out var first);
         if (!first)
         {
             ShowRunningInstance();
-            Exit();
-            return;
+            Environment.Exit(0);
         }
 
-        Library library;
         try
         {
-            library = Library.Open(DataFolder);
+            return Library.Open(DataFolder);
         }
         catch (LibraryTooNewException)
         {
             Refuse(new ResourceLoader().GetString("LibraryTooNew"));
-            return;
+            throw;
         }
         catch (LibraryUnreadableException e)
         {
             Refuse(string.Format(new ResourceLoader().GetString("LibraryUnreadable"), DataFolder, e.LogFolder));
-            return;
+            throw;
         }
+    }
 
-        var viewModel = new LibraryViewModel(library);
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        var viewModel = new LibraryViewModel(_library);
         _window = new MainWindow(viewModel);
         _window.Closed += (_, _) => viewModel.Close();
         // How a second start tells this window from that of a launcher with another data folder.
@@ -120,10 +151,12 @@ public partial class App : Application
         CrashIfAsked();
     }
 
-    void Refuse(string message)
+    // Ends the process: what follows a call is there for the compiler, which does not know that.
+    [DoesNotReturn]
+    static void Refuse(string message)
     {
         MessageBoxW(0, message, new ResourceLoader().GetString("AppTitle/Text"), 0x10 /* MB_ICONERROR */);
-        Exit();
+        Environment.Exit(0);
     }
 
     // A second start hands over to the window of the first. Windows lets it: a process the user has just started
@@ -143,7 +176,8 @@ public partial class App : Application
     }
 
     // Not offered anywhere in the interface: started with one of these arguments, the launcher throws an exception
-    // that nothing handles, to check by hand that a crash is recorded. One argument per hook in the constructor.
+    // that nothing handles, to check by hand that a crash is recorded. One argument per hook in the constructor;
+    // the fifth, "--crash-opening", is thrown there, before the library is opened.
     static void CrashIfAsked()
     {
         var crash = new InvalidOperationException("Crash forced from the command line.");

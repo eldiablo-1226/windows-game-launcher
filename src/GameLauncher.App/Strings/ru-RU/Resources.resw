@@ -53,4 +53,26 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="SortByName.Content" xml:space="preserve"><value>По названию</value></data>
   <data name="SortByLastPlayed.Content" xml:space="preserve"><value>По последнему запуску</value></data>
   <data name="SortByTimePlayed.Content" xml:space="preserve"><value>По времени в игре</value></data>
+  <data name="SettingsTitle.Text" xml:space="preserve"><value>Параметры</value></data>
+  <data name="SteamFolderHeader.Text" xml:space="preserve"><value>Папка Steam</value></data>
+  <data name="SteamFolder_Detected" xml:space="preserve"><value>Найдена автоматически: {0}</value></data>
+  <data name="SteamFolder_NotDetected" xml:space="preserve"><value>Steam не обнаружен. Если он установлен, выберите его папку.</value></data>
+  <data name="SteamFolder_Chosen" xml:space="preserve"><value>Выбрана вами: {0}</value></data>
+  <data name="ChooseSteamFolderButton.Content" xml:space="preserve"><value>Выбрать папку</value></data>
+  <data name="ChooseSteamFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Выбрать папку Steam</value></data>
+  <data name="ResetSteamFolderButton.Content" xml:space="preserve"><value>Сбросить</value></data>
+  <data name="ResetSteamFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Вернуться к папке Steam, найденной автоматически</value></data>
+  <data name="SteamFolderLacksSteamBar.Message" xml:space="preserve"><value>В выбранной папке Steam не найден, поэтому игры Steam не обновляются. Выберите папку, в которую установлен Steam: ту, где лежит steam.exe.</value></data>
+  <data name="LanguageHeader.Text" xml:space="preserve"><value>Язык интерфейса</value></data>
+  <data name="LanguageHint.Text" xml:space="preserve"><value>Вступит в силу после перезапуска GameLauncher.</value></data>
+  <data name="LanguageBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Язык интерфейса</value></data>
+  <data name="LanguageSystem.Content" xml:space="preserve"><value>Как в Windows</value></data>
+  <data name="LanguageEnglish.Content" xml:space="preserve"><value>English</value></data>
+  <data name="LanguageRussian.Content" xml:space="preserve"><value>Русский</value></data>
+  <data name="LogsHeader.Text" xml:space="preserve"><value>Журналы</value></data>
+  <data name="LogsHint.Text" xml:space="preserve"><value>Что делал GameLauncher и что пошло не так. Файлы остаются на этом компьютере.</value></data>
+  <data name="OpenLogFolderButton.Content" xml:space="preserve"><value>Открыть папку журналов</value></data>
+  <data name="AboutHeader.Text" xml:space="preserve"><value>О программе</value></data>
+  <data name="AboutName.Text" xml:space="preserve"><value>GameLauncher</value></data>
+  <data name="Version" xml:space="preserve"><value>Версия {0}</value></data>
 </root>

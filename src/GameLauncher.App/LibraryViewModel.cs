@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GameLauncher.Core;
@@ -24,6 +25,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         // The library as it was last saved is on screen at once...
         Games = new(library.GetGames());
         CountText = Count();
+        ShowSteamFolder();
         // ...and is brought up to date when something changes it. That comes from a background thread: a session
         // ending, a refresh finding games, a cover arriving. Covers arrive in bursts, and one look at the library
         // shows all that has changed: while a look is waiting for the interface thread, no second one is queued.
@@ -64,6 +66,36 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Whether <see cref="RefreshFailures"/> is on screen. The player can close it.</summary>
     [ObservableProperty]
     public partial bool RefreshFailed { get; set; }
+
+    /// <summary>
+    /// Where Steam is, for the settings page: the folder that was detected, or that there is none, and under it
+    /// the folder the player chose in its place.
+    /// </summary>
+    [ObservableProperty]
+    public partial string SteamFolderText { get; private set; } = "";
+
+    /// <summary>Whether the player chose the Steam folder, and so can go back to the detected one.</summary>
+    [ObservableProperty]
+    public partial bool SteamFolderChosen { get; private set; }
+
+    /// <summary>Set while the folder the player chose has no Steam in it: nothing is refreshed from it.</summary>
+    [ObservableProperty]
+    public partial bool SteamFolderLacksSteam { get; private set; }
+
+    /// <summary>
+    /// The language of the interface as the settings page offers it, in the order of Core's
+    /// <see cref="InterfaceLanguage"/>. It is read when the launcher starts: a new choice shows after a restart.
+    /// </summary>
+    public int LanguageChoice
+    {
+        get => (int)_library.InterfaceLanguage;
+        set => _library.InterfaceLanguage = (InterfaceLanguage)value;
+    }
+
+    /// <summary>The version this build was given, without the commit it was built from.</summary>
+    public string VersionText { get; } = string.Format(
+        Strings.GetString("Version"),
+        typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0]);
 
     /// <summary>True when the launcher crashed since it last started properly.</summary>
     public bool PreviousRunCrashed => _library.PreviousRunCrashed;
@@ -131,6 +163,35 @@ public sealed partial class LibraryViewModel : ObservableObject
             where result.Failure is not null
             select string.Format(Strings.GetString($"RefreshFailed_{result.Failure}"), result.Source));
         RefreshFailed = RefreshFailures != "";
+    }
+
+    /// <summary>
+    /// Looks for Steam in the folder the player chose, or with null where it is detected again, and refreshes from
+    /// there. The games the folder before had brought stay in the library.
+    /// </summary>
+    public async Task SetSteamFolder(string? folder)
+    {
+        _library.SteamFolderOverride = folder;
+        ShowSteamFolder();
+        // A refresh that is on its way asked the folder of before: this one starts once it is done.
+        if (RefreshCommand.ExecutionTask is { } running) await running;
+        if (!_closed) await RefreshCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>Reads again where Steam is: it may have been installed, or removed, since the last look.</summary>
+    public void ShowSteamFolder()
+    {
+        var (chosen, detected) = (_library.SteamFolderOverride, _library.DetectedSteamFolder);
+        string?[] lines =
+        [
+            detected is not null ? string.Format(Strings.GetString("SteamFolder_Detected"), detected)
+                : chosen is null ? Strings.GetString("SteamFolder_NotDetected")
+                : null,
+            chosen is null ? null : string.Format(Strings.GetString("SteamFolder_Chosen"), chosen),
+        ];
+        SteamFolderText = string.Join(Environment.NewLine, lines.Where(line => line is not null));
+        SteamFolderChosen = chosen is not null;
+        SteamFolderLacksSteam = chosen is not null && !_library.SteamFound;
     }
 
     /// <summary>Closes the library when the window closes.</summary>

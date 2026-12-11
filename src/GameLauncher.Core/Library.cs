@@ -28,6 +28,15 @@ public enum SortOrder
     TimePlayed,
 }
 
+/// <summary>The language of the interface, as the player chose it.</summary>
+public enum InterfaceLanguage
+{
+    /// <summary>The display language of Windows, when the launcher has it; English otherwise.</summary>
+    System,
+    English,
+    Russian,
+}
+
 /// <summary>Why a game could not be added.</summary>
 public enum AddGameFailure
 {
@@ -155,6 +164,13 @@ public sealed class Library : IDisposable
         ALTER TABLE games ADD COLUMN cover TEXT;
         ALTER TABLE games ADD COLUMN cover_is_icon INTEGER NOT NULL DEFAULT 0
         """,
+        // What the player set. A setting that was never touched, or was put back, has no row.
+        """
+        CREATE TABLE settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        ) STRICT
+        """,
     ];
 
     // How often an open session's last-seen time is written: a crash loses at most this much of it.
@@ -191,6 +207,7 @@ public sealed class Library : IDisposable
     readonly TimeProvider _time;
     readonly Func<Uri, Task<byte[]>> _fetchCover;
     readonly string _covers; // the folder of the cover files
+    readonly string? _steamFolderGiven; // what Open was told detection finds; null to ask the registry
     readonly HashSet<ITimer> _timers = []; // one per open session
     readonly HashSet<long> _running = []; // the games whose process this library started and has not seen exit
     readonly HashSet<long> _awaitingCover = []; // the games whose cover is being read or downloaded right now
@@ -203,7 +220,10 @@ public sealed class Library : IDisposable
         _processes = processes;
         _time = time;
         _fetchCover = fetchCover;
-        Integrations = [new SteamIntegration(steamFolder)];
+        _steamFolderGiven = steamFolder;
+        // Asked at each refresh, so that a new setting counts from the next one. A library that was closed
+        // meanwhile has no Steam.
+        Integrations = [new SteamIntegration(() => { lock (_gate) return _disposed ? null : SteamFolder; })];
         LogFolder = LogFolderIn(dataFolder);
         _covers = Path.Combine(dataFolder, "covers");
         Directory.CreateDirectory(dataFolder);
@@ -269,8 +289,8 @@ public sealed class Library : IDisposable
 
     /// <summary>Opens the library stored in <paramref name="dataFolder"/>, creating it when missing.</summary>
     /// <param name="steamFolder">
-    /// Where Steam is installed. Null, as the launcher passes it, means: ask the registry. A folder without Steam in
-    /// it means there is no Steam.
+    /// The folder Steam is detected in. Null, as the launcher passes it, means: ask the registry. A folder without
+    /// Steam in it means there is no Steam. <see cref="SteamFolderOverride"/> goes before either.
     /// </param>
     /// <param name="fetchCover">
     /// Gets the bytes at a network address, for a cover that is not on this machine: the launcher's only use of
@@ -322,6 +342,59 @@ public sealed class Library : IDisposable
     /// True when a crash was recorded since the library was last opened. Each crash is reported by one open only.
     /// </summary>
     public bool PreviousRunCrashed { get; }
+
+    /// <summary>
+    /// The folder the player says Steam is in, for an installation that is not detected or is not the one meant;
+    /// null, as it is until set, to go by <see cref="DetectedSteamFolder"/>. Kept in the library. The next refresh
+    /// asks the folder then in force: setting this starts none, and takes no game out of the library.
+    /// </summary>
+    public string? SteamFolderOverride
+    {
+        get { lock (_gate) return Setting("steam_folder"); }
+        set
+        {
+            lock (_gate) Set("steam_folder", value);
+            Note(value is null ? "Setting: Steam is looked for where it is detected." : $"Setting: Steam is looked for in \"{value}\".");
+        }
+    }
+
+    /// <summary>The folder Windows says Steam is installed in; null when it knows of none.</summary>
+    public string? DetectedSteamFolder => _steamFolderGiven ?? SteamIntegration.FromRegistry();
+
+    /// <summary>
+    /// Whether Steam is in the folder a refresh asks now: the override, else the detected one. False also when
+    /// there is no folder to ask. A refresh of a folder without Steam succeeds and finds nothing, so this is the
+    /// only way to tell "no Steam there" from "Steam with no games".
+    /// </summary>
+    public bool SteamFound
+    {
+        get { lock (_gate) return SteamIntegration.IsIn(SteamFolder); }
+    }
+
+    // Callers hold _gate.
+    string? SteamFolder => Setting("steam_folder") ?? DetectedSteamFolder;
+
+    /// <summary>
+    /// The language the player chose for the interface. Kept in the library, for the interface to read when it
+    /// starts: Core has no texts of its own.
+    /// </summary>
+    public InterfaceLanguage InterfaceLanguage
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return Enum.TryParse<InterfaceLanguage>(Setting("language"), out var language) && Enum.IsDefined(language)
+                    ? language
+                    : InterfaceLanguage.System;
+            }
+        }
+        set
+        {
+            lock (_gate) Set("language", value == InterfaceLanguage.System ? null : value.ToString());
+            Note($"Setting: the interface language is {value}.");
+        }
+    }
 
     /// <summary>
     /// Raised after a session ends and the times of its game have changed, after a refresh that added or changed
@@ -873,6 +946,19 @@ public sealed class Library : IDisposable
             Execute(Migrations[version]);
             Execute($"PRAGMA user_version = {version + 1}");
             transaction.Commit();
+        }
+    }
+
+    string? Setting(string key) => Scalar("SELECT value FROM settings WHERE key = $key", ("$key", key)) as string;
+
+    void Set(string key, string? value)
+    {
+        if (value is null) Execute("DELETE FROM settings WHERE key = $key", ("$key", key));
+        else
+        {
+            Execute(
+                "INSERT INTO settings (key, value) VALUES ($key, $value) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                ("$key", key), ("$value", value));
         }
     }
 

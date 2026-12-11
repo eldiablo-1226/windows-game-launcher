@@ -53,4 +53,26 @@ Own data folder: {0}</value></data>
   <data name="SortByName.Content" xml:space="preserve"><value>By name</value></data>
   <data name="SortByLastPlayed.Content" xml:space="preserve"><value>By last played</value></data>
   <data name="SortByTimePlayed.Content" xml:space="preserve"><value>By time played</value></data>
+  <data name="SettingsTitle.Text" xml:space="preserve"><value>Settings</value></data>
+  <data name="SteamFolderHeader.Text" xml:space="preserve"><value>Steam folder</value></data>
+  <data name="SteamFolder_Detected" xml:space="preserve"><value>Detected: {0}</value></data>
+  <data name="SteamFolder_NotDetected" xml:space="preserve"><value>Steam was not detected. If it is installed, choose its folder.</value></data>
+  <data name="SteamFolder_Chosen" xml:space="preserve"><value>Chosen by you: {0}</value></data>
+  <data name="ChooseSteamFolderButton.Content" xml:space="preserve"><value>Choose folder</value></data>
+  <data name="ChooseSteamFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Choose the Steam folder</value></data>
+  <data name="ResetSteamFolderButton.Content" xml:space="preserve"><value>Reset</value></data>
+  <data name="ResetSteamFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Go back to the detected Steam folder</value></data>
+  <data name="SteamFolderLacksSteamBar.Message" xml:space="preserve"><value>Steam was not found in the chosen folder, so Steam games are not refreshed. Choose the folder Steam is installed in: the one that contains steam.exe.</value></data>
+  <data name="LanguageHeader.Text" xml:space="preserve"><value>Interface language</value></data>
+  <data name="LanguageHint.Text" xml:space="preserve"><value>Takes effect after GameLauncher is restarted.</value></data>
+  <data name="LanguageBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Interface language</value></data>
+  <data name="LanguageSystem.Content" xml:space="preserve"><value>Same as Windows</value></data>
+  <data name="LanguageEnglish.Content" xml:space="preserve"><value>English</value></data>
+  <data name="LanguageRussian.Content" xml:space="preserve"><value>Русский</value></data>
+  <data name="LogsHeader.Text" xml:space="preserve"><value>Logs</value></data>
+  <data name="LogsHint.Text" xml:space="preserve"><value>What GameLauncher did and what went wrong. The files stay on this PC.</value></data>
+  <data name="OpenLogFolderButton.Content" xml:space="preserve"><value>Open the log folder</value></data>
+  <data name="AboutHeader.Text" xml:space="preserve"><value>About</value></data>
+  <data name="AboutName.Text" xml:space="preserve"><value>GameLauncher</value></data>
+  <data name="Version" xml:space="preserve"><value>Version {0}</value></data>
 </root>

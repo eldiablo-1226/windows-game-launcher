@@ -227,6 +227,131 @@ public sealed class SteamTests : IDisposable
         AssertManualGamesWork(library);
     }
 
+    // --- Settings. The Steam the tests hand to Open is the one detection finds; the player may point the launcher
+    // at another.
+
+    // A second Steam, installed where detection does not look. It has one game.
+    string Unusual
+    {
+        get
+        {
+            var steam = Path.Combine(_root, "Unusual place", "Steam");
+            WriteLibraryFoldersOf(steam, steam);
+            WriteManifest(steam, 990000020, "Paper Comet");
+            return steam;
+        }
+    }
+
+    [Fact]
+    public async Task With_an_override_set_Steam_games_are_discovered_from_that_folder_instead_of_the_detected_one()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        var library = Open();
+        Assert.Null(library.SteamFolderOverride);
+
+        library.SteamFolderOverride = Unusual;
+
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+        Assert.Equal(["Paper Comet"], Names(library));
+        // Detection goes on finding what it finds; it is just not asked.
+        Assert.Equal(Unusual, library.SteamFolderOverride);
+        Assert.Equal(Steam, library.DetectedSteamFolder);
+        Assert.True(library.SteamFound);
+    }
+
+    [Fact]
+    public async Task Clearing_the_override_returns_to_detection()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        var library = Open();
+        library.SteamFolderOverride = Unusual;
+        await library.Refresh();
+
+        library.SteamFolderOverride = null;
+
+        Assert.Null(library.SteamFolderOverride);
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+        // The game of the folder that is no longer asked stays in the library: a refresh removes nothing.
+        Assert.Equal(["Lantern Tides", "Paper Comet"], Names(library));
+    }
+
+    [Fact]
+    public async Task Settings_survive_reopening_the_library()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        var library = Open();
+        Assert.Equal(InterfaceLanguage.System, library.InterfaceLanguage);
+        library.SteamFolderOverride = Unusual;
+        library.InterfaceLanguage = InterfaceLanguage.Russian;
+        library.Dispose();
+
+        library = Open();
+
+        Assert.Equal(Unusual, library.SteamFolderOverride);
+        Assert.Equal(InterfaceLanguage.Russian, library.InterfaceLanguage);
+        // Not only remembered: the folder is the one a refresh asks.
+        await library.Refresh();
+        Assert.Equal(["Paper Comet"], Names(library));
+
+        // A setting that was cleared stays cleared.
+        library.SteamFolderOverride = null;
+        library.InterfaceLanguage = InterfaceLanguage.System;
+        library.Dispose();
+        library = Open();
+        Assert.Null(library.SteamFolderOverride);
+        Assert.Equal(InterfaceLanguage.System, library.InterfaceLanguage);
+    }
+
+    [Theory]
+    [InlineData(InterfaceLanguage.English)]
+    [InlineData(InterfaceLanguage.Russian)]
+    [InlineData(InterfaceLanguage.System)]
+    public void The_interface_language_is_the_one_last_chosen(InterfaceLanguage chosen)
+    {
+        var library = Open();
+        library.InterfaceLanguage = InterfaceLanguage.English;
+        library.InterfaceLanguage = InterfaceLanguage.Russian;
+
+        library.InterfaceLanguage = chosen;
+
+        Assert.Equal(chosen, library.InterfaceLanguage);
+    }
+
+    [Fact]
+    public async Task An_override_with_no_Steam_in_it_is_told_apart_and_its_refresh_finds_nothing()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        var library = Open();
+        Assert.True(library.SteamFound);
+
+        // A folder that is there and is not Steam's: one of its library folders, say.
+        library.SteamFolderOverride = Directory.CreateDirectory(Path.Combine(_root, "SteamLibrary", "steamapps")).Parent!.FullName;
+
+        Assert.False(library.SteamFound);
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+        Assert.Empty(library.GetGames());
+
+        // And one that is not there at all.
+        library.SteamFolderOverride = Path.Combine(_root, "Drive that is not connected", "Steam");
+        Assert.False(library.SteamFound);
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+
+        library.SteamFolderOverride = null;
+        Assert.True(library.SteamFound);
+    }
+
+    [Fact]
+    public void With_no_Steam_detected_and_no_override_Steam_is_not_found()
+    {
+        var library = Open(); // nothing was written: the Steam folder does not exist
+
+        Assert.False(library.SteamFound);
+    }
+
     // --- Covers. They are looked for once the games are in the library: in Steam's own cache of library pictures
     // first, and on the network when the cache does not have one.
 
@@ -699,7 +824,9 @@ public sealed class SteamTests : IDisposable
     }
 
     // Steam's list of its library folders. The Steam folder itself is the first entry, as Steam has it.
-    void WriteLibraryFolders(params string[] libraries)
+    void WriteLibraryFolders(params string[] libraries) => WriteLibraryFoldersOf(Steam, libraries);
+
+    static void WriteLibraryFoldersOf(string steam, params string[] libraries)
     {
         var entries = libraries.Select((library, number) => $$"""
             	"{{number}}"
@@ -713,8 +840,8 @@ public sealed class SteamTests : IDisposable
             		}
             	}
             """);
-        Directory.CreateDirectory(Path.Combine(Steam, "steamapps"));
-        File.WriteAllText(Path.Combine(Steam, "steamapps", "libraryfolders.vdf"), $$"""
+        Directory.CreateDirectory(Path.Combine(steam, "steamapps"));
+        File.WriteAllText(Path.Combine(steam, "steamapps", "libraryfolders.vdf"), $$"""
             "libraryfolders"
             {
             {{string.Join(Environment.NewLine, entries)}}

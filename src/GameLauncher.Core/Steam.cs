@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
@@ -8,8 +9,8 @@ namespace GameLauncher.Core;
 /// Finds the installed Steam games by reading Steam's own files. Local files only: no account, no network, and
 /// nothing is ever written.
 /// </summary>
-/// <param name="folder">Where Steam is installed; null to ask the registry.</param>
-sealed class SteamIntegration(string? folder) : IIntegration
+/// <param name="folder">Says, each time it is asked, where Steam is installed; null when it is nowhere.</param>
+sealed class SteamIntegration(Func<string?> folder) : IIntegration
 {
     // Bit 4 of an app's state flags. Other bits may be set with it: an update that is waiting (2) does not make a
     // game any less installed. Without it the app is queued, downloading or half removed.
@@ -29,14 +30,13 @@ sealed class SteamIntegration(string? folder) : IIntegration
     public IReadOnlyList<FoundGame> FindGames(Action<string> note)
     {
         // No Steam is not a failure: there are just no Steam games.
-        var steam = folder ?? FromRegistry();
-        var libraryFolders = steam is null ? null : Path.Combine(steam, "steamapps", "libraryfolders.vdf");
-        if (!File.Exists(libraryFolders)) return [];
+        var steam = folder();
+        if (!IsIn(steam)) return [];
 
         // An unreadable list of library folders fails the whole integration: half a list would look like half the
         // games having gone. Each folder is a numbered block with a "path", the Steam folder itself being the first
         // (the layout since 2021; a Steam client that still runs has it).
-        var libraries = Vdf.Block(Vdf.Parse(ReadText(libraryFolders)), "libraryfolders").Values
+        var libraries = Vdf.Block(Vdf.Parse(ReadText(LibraryFolders(steam))), "libraryfolders").Values
             .OfType<Dictionary<string, object>>().Select(library => Vdf.Text(library, "path"));
 
         var installed = new Dictionary<string, FoundGame>();
@@ -71,12 +71,18 @@ sealed class SteamIntegration(string? folder) : IIntegration
             }
         }
 
-        var known = AppCache(steam!, installed.Keys, note);
+        var known = AppCache(steam, installed.Keys, note);
         return [.. from app in installed.Values
                    let about = known.GetValueOrDefault(app.Key)
                    where app.Key != CommonRedistributables && !(about.Kind is { } kind && NotPlayed.Contains(kind))
-                   select WithCover(app, steam!, about.Cover)];
+                   select WithCover(app, steam, about.Cover)];
     }
+
+    // Steam's list of its library folders, which every installation has.
+    static string LibraryFolders(string steam) => Path.Combine(steam, "steamapps", "libraryfolders.vdf");
+
+    /// <summary>Whether Steam is installed in this folder: whether a refresh would find its files there.</summary>
+    public static bool IsIn([NotNullWhen(true)] string? folder) => folder is not null && File.Exists(LibraryFolders(folder));
 
     // Where the app's vertical cover is: a file in Steam's own cache of library pictures, and the same picture on
     // Valve's public image CDN. The two are laid out alike: under the app's id, the path the app cache gives, which
@@ -100,9 +106,10 @@ sealed class SteamIntegration(string? folder) : IIntegration
     }
 
     // The folder Steam's client last ran from, else the one its installer recorded.
-    static string? FromRegistry() =>
-        Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string
-        ?? Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath", null) as string;
+    public static string? FromRegistry() =>
+        (Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string
+            ?? Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath", null) as string)
+        ?.Replace('/', '\\'); // Steam writes forward slashes there; the settings page shows this path to the player
 
     // Steam may be writing the file at this very moment; reading it must not depend on that.
     static FileStream Open(string file) =>

@@ -19,10 +19,11 @@
                        Style="{StaticResource CaptionTextBlockStyle}" />
         </Grid>
 
-        <NavigationView Grid.Row="1" PaneDisplayMode="Left" OpenPaneLength="240"
-                        IsBackButtonVisible="Collapsed" IsSettingsVisible="False">
+        <!-- Its own Settings item, in the footer, shows the settings in place of the library. -->
+        <NavigationView x:Name="Navigation" Grid.Row="1" PaneDisplayMode="Left" OpenPaneLength="240"
+                        IsBackButtonVisible="Collapsed">
             <NavigationView.MenuItems>
-                <NavigationViewItem x:Uid="LibraryNavItem" Icon="Library" IsSelected="True" />
+                <NavigationViewItem x:Name="LibraryItem" x:Uid="LibraryNavItem" Icon="Library" IsSelected="True" />
             </NavigationView.MenuItems>
             <!-- Bound to the text itself, which changes with every keystroke: the box's TextChanged event is
                  held back for a moment, for boxes that look their suggestions up. The shortcut gets no tooltip: it
@@ -36,94 +37,205 @@
                 </AutoSuggestBox>
             </NavigationView.AutoSuggestBox>
 
-            <Grid Padding="24,16,0,0" RowSpacing="12">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
+            <Grid>
+                <Grid x:Name="LibraryView" Padding="24,16,0,0" RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                <Grid Padding="0,0,24,0">
-                    <StackPanel Orientation="Horizontal" Spacing="12">
-                        <TextBlock x:Uid="LibraryTitle" Style="{StaticResource TitleTextBlockStyle}" />
-                        <!-- On the baseline of the title. -->
-                        <TextBlock Text="{x:Bind ViewModel.CountText, Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,5"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <Grid Padding="0,0,24,0">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock x:Uid="LibraryTitle" Style="{StaticResource TitleTextBlockStyle}" />
+                            <!-- On the baseline of the title. -->
+                            <TextBlock Text="{x:Bind ViewModel.CountText, Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,5"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                            <!-- The items are in the order of Core's SortOrder. -->
+                            <ComboBox x:Uid="SortBox" SelectedIndex="0" SelectionChanged="Sort_SelectionChanged">
+                                <ComboBoxItem x:Uid="SortByName" />
+                                <ComboBoxItem x:Uid="SortByLastPlayed" />
+                                <ComboBoxItem x:Uid="SortByTimePlayed" />
+                            </ComboBox>
+                            <Button x:Uid="RefreshButton" Command="{x:Bind ViewModel.RefreshCommand}" />
+                            <Button x:Uid="AddGameButton" Click="AddGame_Click" />
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Grid.Row="1" Margin="0,0,24,0" Spacing="4">
+                        <InfoBar x:Uid="CrashedBar" Severity="Warning" IsOpen="{x:Bind ViewModel.PreviousRunCrashed}">
+                            <InfoBar.ActionButton>
+                                <HyperlinkButton x:Uid="OpenLogFolderLink" Click="OpenLogFolder_Click" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
+                        <InfoBar x:Uid="AlreadyInLibraryBar" Severity="Warning"
+                                 IsOpen="{x:Bind ViewModel.AlreadyInLibrary, Mode=TwoWay}" />
+                        <InfoBar Severity="Warning" Message="{x:Bind ViewModel.RefreshFailures, Mode=OneWay}"
+                                 IsOpen="{x:Bind ViewModel.RefreshFailed, Mode=TwoWay}" />
+                        <InfoBar x:Name="LaunchFailedBar" Severity="Error" />
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                        <!-- The items are in the order of Core's SortOrder. -->
-                        <ComboBox x:Uid="SortBox" SelectedIndex="0" SelectionChanged="Sort_SelectionChanged">
-                            <ComboBoxItem x:Uid="SortByName" />
-                            <ComboBoxItem x:Uid="SortByLastPlayed" />
-                            <ComboBoxItem x:Uid="SortByTimePlayed" />
-                        </ComboBox>
-                        <Button x:Uid="RefreshButton" Command="{x:Bind ViewModel.RefreshCommand}" />
-                        <Button x:Uid="AddGameButton" Click="AddGame_Click" />
-                    </StackPanel>
+
+                    <GridView x:Name="GamesGrid" Grid.Row="2" Padding="0,0,16,24" ItemsSource="{x:Bind ViewModel.Games, Mode=OneWay}"
+                              SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}"
+                              DoubleTapped="Games_DoubleTapped" PreviewKeyDown="Games_PreviewKeyDown"
+                              ContextRequested="Games_ContextRequested">
+                        <!-- Attached rather than set as the context flyout, which the framework would open by itself. -->
+                        <FlyoutBase.AttachedFlyout>
+                            <MenuFlyout Closed="TileMenu_Closed">
+                                <MenuFlyoutItem x:Uid="PlayMenuItem" Icon="Play" Click="Play_Click" />
+                            </MenuFlyout>
+                        </FlyoutBase.AttachedFlyout>
+                        <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="core:Game">
+                                <StackPanel Width="150" Margin="4" Spacing="6" AutomationProperties.Name="{x:Bind Name}">
+                                    <!-- A neutral card, and on it one of three: a cover that fills it, cropped around
+                                         its middle; the icon of the game at its own size, never stretched to the
+                                         card; or the name of a game that has neither, or whose picture cannot be
+                                         shown. The text of a tile comes first and its picture in a later phase, so
+                                         a tile that is scrolled past quickly never decodes one. The card's stroke
+                                         lies on top of them all: as a border of the card itself it would keep the
+                                         card from rounding the cover's corners. -->
+                                    <Grid Width="150" Height="225" CornerRadius="6"
+                                          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                                        <TextBlock Text="{x:Bind Name}" Margin="12"
+                                                   Visibility="{x:Bind local:LibraryViewModel.NameInPlaceOfCover(Cover)}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                                   Style="{StaticResource SubtitleTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <Image x:Phase="1" Stretch="UniformToFill" ImageFailed="Cover_ImageFailed"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Source="{x:Bind local:LibraryViewModel.CoverPicture(Cover, CoverIsIcon)}" />
+                                        <Viewbox MaxWidth="96" MaxHeight="96" StretchDirection="DownOnly">
+                                            <Image x:Phase="1" Stretch="None" ImageFailed="Cover_ImageFailed"
+                                                   Source="{x:Bind local:LibraryViewModel.IconPicture(Cover, CoverIsIcon)}" />
+                                        </Viewbox>
+                                        <Border CornerRadius="6" BorderThickness="1"
+                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" />
+                                    </Grid>
+                                    <StackPanel>
+                                        <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                                   Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock Text="{x:Bind local:LibraryViewModel.TimePlayedText(TimePlayed)}"
+                                                   Style="{StaticResource CaptionTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
                 </Grid>
 
-                <StackPanel Grid.Row="1" Margin="0,0,24,0" Spacing="4">
-                    <InfoBar x:Uid="CrashedBar" Severity="Warning" IsOpen="{x:Bind ViewModel.PreviousRunCrashed}">
-                        <InfoBar.ActionButton>
-                            <HyperlinkButton x:Uid="OpenLogFolderLink" Click="OpenLogFolder_Click" />
-                        </InfoBar.ActionButton>
-                    </InfoBar>
-                    <InfoBar x:Uid="AlreadyInLibraryBar" Severity="Warning"
-                             IsOpen="{x:Bind ViewModel.AlreadyInLibrary, Mode=TwoWay}" />
-                    <InfoBar Severity="Warning" Message="{x:Bind ViewModel.RefreshFailures, Mode=OneWay}"
-                             IsOpen="{x:Bind ViewModel.RefreshFailed, Mode=TwoWay}" />
-                    <InfoBar x:Name="LaunchFailedBar" Severity="Error" />
-                </StackPanel>
+                <!-- The settings, as Windows 11 lays its own out: one card per setting, with what it is on the left and
+                     the control that changes it on the right. The cards grow with the window up to a width that still
+                     reads as one line. -->
+                <ScrollViewer x:Name="SettingsView" Visibility="Collapsed">
+                    <Grid Padding="24,16,24,24">
+                        <Grid.Resources>
+                            <Style x:Key="Card" TargetType="Grid">
+                                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                                <Setter Property="BorderThickness" Value="1" />
+                                <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+                                <Setter Property="Padding" Value="16,12" />
+                                <Setter Property="MinHeight" Value="68" />
+                                <Setter Property="ColumnSpacing" Value="16" />
+                            </Style>
+                            <Style x:Key="CardHint" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <Setter Property="TextWrapping" Value="Wrap" />
+                            </Style>
+                        </Grid.Resources>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MaxWidth="1000" />
+                        </Grid.ColumnDefinitions>
 
-                <GridView x:Name="GamesGrid" Grid.Row="2" Padding="0,0,16,24" ItemsSource="{x:Bind ViewModel.Games, Mode=OneWay}"
-                          SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}"
-                          DoubleTapped="Games_DoubleTapped" PreviewKeyDown="Games_PreviewKeyDown"
-                          ContextRequested="Games_ContextRequested">
-                    <!-- Attached rather than set as the context flyout, which the framework would open by itself. -->
-                    <FlyoutBase.AttachedFlyout>
-                        <MenuFlyout Closed="TileMenu_Closed">
-                            <MenuFlyoutItem x:Uid="PlayMenuItem" Icon="Play" Click="Play_Click" />
-                        </MenuFlyout>
-                    </FlyoutBase.AttachedFlyout>
-                    <GridView.ItemTemplate>
-                        <DataTemplate x:DataType="core:Game">
-                            <StackPanel Width="150" Margin="4" Spacing="6" AutomationProperties.Name="{x:Bind Name}">
-                                <!-- A neutral card, and on it one of three: a cover that fills it, cropped around
-                                     its middle; the icon of the game at its own size, never stretched to the
-                                     card; or the name of a game that has neither, or whose picture cannot be
-                                     shown. The text of a tile comes first and its picture in a later phase, so
-                                     a tile that is scrolled past quickly never decodes one. The card's stroke
-                                     lies on top of them all: as a border of the card itself it would keep the
-                                     card from rounding the cover's corners. -->
-                                <Grid Width="150" Height="225" CornerRadius="6"
-                                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                                    <TextBlock Text="{x:Bind Name}" Margin="12"
-                                               Visibility="{x:Bind local:LibraryViewModel.NameInPlaceOfCover(Cover)}"
-                                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                                               TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                                               Style="{StaticResource SubtitleTextBlockStyle}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <Image x:Phase="1" Stretch="UniformToFill" ImageFailed="Cover_ImageFailed"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           Source="{x:Bind local:LibraryViewModel.CoverPicture(Cover, CoverIsIcon)}" />
-                                    <Viewbox MaxWidth="96" MaxHeight="96" StretchDirection="DownOnly">
-                                        <Image x:Phase="1" Stretch="None" ImageFailed="Cover_ImageFailed"
-                                               Source="{x:Bind local:LibraryViewModel.IconPicture(Cover, CoverIsIcon)}" />
-                                    </Viewbox>
-                                    <Border CornerRadius="6" BorderThickness="1"
-                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" />
-                                </Grid>
-                                <StackPanel>
-                                    <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                               Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock Text="{x:Bind local:LibraryViewModel.TimePlayedText(TimePlayed)}"
-                                               Style="{StaticResource CaptionTextBlockStyle}"
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Uid="SettingsTitle" Margin="0,0,0,12" Style="{StaticResource TitleTextBlockStyle}"
+                                       AutomationProperties.HeadingLevel="Level1" />
+
+                            <Grid Style="{StaticResource Card}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE8B7;" FontSize="20" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Uid="SteamFolderHeader" />
+                                    <TextBlock Text="{x:Bind ViewModel.SteamFolderText, Mode=OneWay}" IsTextSelectionEnabled="True"
+                                               Style="{StaticResource CardHint}" />
                                 </StackPanel>
-                            </StackPanel>
-                        </DataTemplate>
-                    </GridView.ItemTemplate>
-                </GridView>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Button x:Uid="ChooseSteamFolderButton" Click="ChooseSteamFolder_Click" />
+                                    <Button x:Uid="ResetSteamFolderButton" Click="ResetSteamFolder_Click"
+                                            IsEnabled="{x:Bind ViewModel.SteamFolderChosen, Mode=OneWay}" />
+                                </StackPanel>
+                            </Grid>
+                            <!-- A chosen folder that is not Steam's would otherwise show as nothing but an empty library.
+                                 And what a refresh from the new folder could not do is said here too, where it was asked
+                                 for. Collapsed as well as closed: a closed bar still takes the spacing of the panel. -->
+                            <InfoBar x:Uid="SteamFolderLacksSteamBar" Severity="Warning" IsClosable="False"
+                                     IsOpen="{x:Bind ViewModel.SteamFolderLacksSteam, Mode=OneWay}"
+                                     Visibility="{x:Bind ViewModel.SteamFolderLacksSteam, Mode=OneWay}" />
+                            <InfoBar Severity="Warning" IsClosable="False" Message="{x:Bind ViewModel.RefreshFailures, Mode=OneWay}"
+                                     IsOpen="{x:Bind ViewModel.RefreshFailed, Mode=OneWay}"
+                                     Visibility="{x:Bind ViewModel.RefreshFailed, Mode=OneWay}" />
+
+                            <Grid Style="{StaticResource Card}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xF2B7;" FontSize="20" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Uid="LanguageHeader" />
+                                    <TextBlock x:Uid="LanguageHint" Style="{StaticResource CardHint}" />
+                                </StackPanel>
+                                <!-- The items are in the order of Core's InterfaceLanguage. -->
+                                <ComboBox x:Uid="LanguageBox" Grid.Column="2" MinWidth="180" VerticalAlignment="Center"
+                                          SelectedIndex="{x:Bind ViewModel.LanguageChoice, Mode=TwoWay}">
+                                    <ComboBoxItem x:Uid="LanguageSystem" />
+                                    <ComboBoxItem x:Uid="LanguageEnglish" />
+                                    <ComboBoxItem x:Uid="LanguageRussian" />
+                                </ComboBox>
+                            </Grid>
+
+                            <Grid Style="{StaticResource Card}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE8A5;" FontSize="20" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Uid="LogsHeader" />
+                                    <TextBlock x:Uid="LogsHint" Style="{StaticResource CardHint}" />
+                                </StackPanel>
+                                <HyperlinkButton x:Uid="OpenLogFolderButton" Grid.Column="2" VerticalAlignment="Center"
+                                                 Click="OpenLogFolder_Click" />
+                            </Grid>
+
+                            <TextBlock x:Uid="AboutHeader" Margin="0,20,0,4" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       AutomationProperties.HeadingLevel="Level2" />
+                            <Grid Style="{StaticResource Card}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE946;" FontSize="20" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Uid="AboutName" />
+                                    <TextBlock Text="{x:Bind ViewModel.VersionText}" IsTextSelectionEnabled="True"
+                                               Style="{StaticResource CardHint}" />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
             </Grid>
         </NavigationView>
     </Grid>
