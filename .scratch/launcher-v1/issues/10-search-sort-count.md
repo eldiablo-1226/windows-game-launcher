@@ -155,8 +155,8 @@ one at a time by a script.)
 **Left for a human to check**
 
 - Your own data folder, because of the mistake above: start the launcher as you normally do and see that your
-  library is as you left it. A copy of the folder as it was found, and of the library from before it was touched,
-  is kept outside the repository until you say it can go.
+  library is as you left it. The copy of the folder as it was found, kept outside the repository as a safeguard,
+  was deleted on 2026-12-11 at the player's word.
 - Type in the search box by hand, on your own library. Whether it feels immediate is a judgement; the numbers
   above are from generated keys.
 - The look of it: the count next to the title and the sort selector next to Refresh, in both themes and both
