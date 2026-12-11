@@ -23,6 +23,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         _library = library;
         // The library as it was last saved is on screen at once...
         Games = new(library.GetGames());
+        CountText = Count();
         // ...and is brought up to date when something changes it. That comes from a background thread: a session
         // ending, a refresh finding games, a cover arriving. Covers arrive in bursts, and one look at the library
         // shows all that has changed: while a look is waiting for the interface thread, no second one is queued.
@@ -33,10 +34,24 @@ public sealed partial class LibraryViewModel : ObservableObject
         RefreshCommand.Execute(null);
     }
 
-    public ObservableCollection<Game> Games { get; }
+    /// <summary>The games of the current view: the ones the search finds, in the order chosen.</summary>
+    [ObservableProperty]
+    public partial ObservableCollection<Game> Games { get; private set; }
+
+    /// <summary>How many games the current view has, as the line next to its title.</summary>
+    [ObservableProperty]
+    public partial string CountText { get; private set; }
 
     [ObservableProperty]
     public partial Game? Selected { get; set; }
+
+    /// <summary>What the player typed into the search box. The view follows every keystroke.</summary>
+    [ObservableProperty]
+    public partial string Search { get; set; } = "";
+
+    // ponytail: the order is not remembered between runs; the spec keeps two settings and this is neither.
+    [ObservableProperty]
+    public partial SortOrder Sort { get; set; }
 
     /// <summary>Set when the last add was refused because the executable is already in the library.</summary>
     [ObservableProperty]
@@ -95,7 +110,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     public void AddGame(string executablePath, string name, string? coverImage)
     {
         var result = _library.AddManualGame(executablePath, name, coverImage);
-        if (result.Game is { } game) Games.Add(game);
+        if (result.Game is not null) ShowChanges(); // at its place in the order, if the search finds it
         AlreadyInLibrary = result.Failure == AddGameFailure.AlreadyInLibrary;
     }
 
@@ -125,18 +140,57 @@ public sealed partial class LibraryViewModel : ObservableObject
         _library.Dispose();
     }
 
-    // Brings the tiles up to date in place, so the grid keeps its scroll position and its selection.
+    partial void OnSearchChanged(string value) => ShowChanges();
+
+    // A new order moves every tile, so the grid is given a new list and starts from its top. The selected game
+    // stays selected.
+    partial void OnSortChanged(SortOrder value)
+    {
+        var selected = Selected?.Id;
+        Games = new(_library.GetGames(Search, Sort));
+        Selected = Games.FirstOrDefault(game => game.Id == selected);
+    }
+
+    string Count() => string.Format(Strings.GetString("GameCount"), Games.Count);
+
+    // Brings the tiles up to date in place: the grid is told of each game that went, came or changed, and of
+    // nothing else. A game that stays keeps its tile, its picture and its selection, and the grid its scroll
+    // position.
+    // ponytail: a game that moves up the order (it was just played) costs two steps; one that moves down it (a
+    // game Steam renamed) costs two for every game it passes. Find the longest run that kept its order first, if
+    // that ever shows.
     void ShowChanges()
     {
         Volatile.Write(ref _changesQueued, 0); // before the look: a change that comes during it queues the next
         if (_closed) return; // queued before the window closed
         var selected = Selected?.Id;
-        var games = _library.GetGames();
+        var games = _library.GetGames(Search, Sort);
+
+        var stay = games.Select(game => game.Id).ToHashSet();
+        for (var i = Games.Count - 1; i >= 0; i--)
+        {
+            if (!stay.Contains(Games[i].Id)) Games.RemoveAt(i);
+        }
+        var shown = Games.Select(game => game.Id).ToHashSet();
         for (var i = 0; i < games.Count; i++)
         {
-            if (i == Games.Count) Games.Add(games[i]);
-            else if (Games[i] != games[i]) Games[i] = games[i];
+            var game = games[i];
+            if (i < Games.Count && Games[i].Id == game.Id)
+            {
+                if (Games[i] != game) Games[i] = game;
+                continue;
+            }
+            // Shown further down: taken out there and put in here. Not Move, which the grid answers by making
+            // every tile anew.
+            if (shown.Contains(game.Id))
+            {
+                var from = i + 1;
+                while (Games[from].Id != game.Id) from++;
+                Games.RemoveAt(from);
+            }
+            Games.Insert(i, game);
         }
         Selected = Games.FirstOrDefault(game => game.Id == selected);
+        CountText = Count();
     }
 }

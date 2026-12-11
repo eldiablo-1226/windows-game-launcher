@@ -674,7 +674,7 @@ public sealed class SteamTests : IDisposable
         File.WriteAllText(executable, "not a real executable");
 
         var hollow = library.AddManualGame(executable, "Hollow").Game!;
-        Assert.Equal([.. before, "Hollow"], Names(library));
+        Assert.Equal(before.Append("Hollow").Order(), Names(library).Order());
 
         Assert.Null(library.Launch(hollow));
         for (var minute = 0; minute < 10; minute++) _time.Advance(TimeSpan.FromMinutes(1));

@@ -39,4 +39,11 @@
   <data name="RefreshFailed_FilesUnreadable" xml:space="preserve"><value>Не удалось обновить игры {0}: файлы {0} не читаются. Библиотека осталась прежней; подробности — в папке журналов.</value></data>
   <data name="RefreshFailed_TimedOut" xml:space="preserve"><value>Не удалось обновить игры {0}: чтение заняло слишком много времени. Библиотека осталась прежней.</value></data>
   <data name="RefreshFailed_Error" xml:space="preserve"><value>Не удалось обновить игры {0}: произошла непредвиденная ошибка. Библиотека осталась прежней; подробности — в папке журналов.</value></data>
+  <data name="SearchBox.PlaceholderText" xml:space="preserve"><value>Поиск</value></data>
+  <data name="SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Поиск игр</value></data>
+  <data name="GameCount" xml:space="preserve"><value>Игр: {0:N0}</value></data>
+  <data name="SortBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Сортировка</value></data>
+  <data name="SortByName.Content" xml:space="preserve"><value>По названию</value></data>
+  <data name="SortByLastPlayed.Content" xml:space="preserve"><value>По последнему запуску</value></data>
+  <data name="SortByTimePlayed.Content" xml:space="preserve"><value>По времени в игре</value></data>
 </root>

@@ -26,6 +26,13 @@ public sealed partial class MainWindow : Window
         Title = _strings.GetString("AppTitle/Text");
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
+        // What a search finds is shown from its start, wherever the grid was scrolled to before: at once, in the
+        // same frame as the tiles.
+        ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ViewModel.Search))
+                ScrollerOf(GamesGrid)?.ChangeView(null, 0, null, disableAnimation: true);
+        };
     }
 
     async void AddGame_Click(object sender, RoutedEventArgs e)
@@ -39,6 +46,16 @@ public sealed partial class MainWindow : Window
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
             ViewModel.AddGame(file.Path, dialog.GameName, dialog.CoverImage);
     }
+
+    // Ctrl+F, from anywhere in the window.
+    void SearchShortcut_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
+    {
+        SearchBox.Focus(FocusState.Keyboard);
+        e.Handled = true;
+    }
+
+    void Sort_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        ViewModel.Sort = (SortOrder)((ComboBox)sender).SelectedIndex;
 
     void OpenLogFolder_Click(object sender, RoutedEventArgs e)
     {
@@ -109,6 +126,17 @@ public sealed partial class MainWindow : Window
                 return;
             }
         }
+    }
+
+    // The scroller inside a list's template; null until the template has been applied.
+    static ScrollViewer? ScrollerOf(DependencyObject element)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+        {
+            var child = VisualTreeHelper.GetChild(element, i);
+            if ((child as ScrollViewer ?? ScrollerOf(child)) is { } scroller) return scroller;
+        }
+        return null;
     }
 
     static GridViewItem? TileAt(object source)

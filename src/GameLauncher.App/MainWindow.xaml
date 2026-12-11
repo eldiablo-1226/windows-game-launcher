@@ -24,6 +24,17 @@
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Uid="LibraryNavItem" Icon="Library" IsSelected="True" />
             </NavigationView.MenuItems>
+            <!-- Bound to the text itself, which changes with every keystroke: the box's TextChanged event is
+                 held back for a moment, for boxes that look their suggestions up. The shortcut gets no tooltip: it
+                 would open over the box each time the keyboard brings the focus there, and stay while typing. -->
+            <NavigationView.AutoSuggestBox>
+                <AutoSuggestBox x:Name="SearchBox" x:Uid="SearchBox" QueryIcon="Find" KeyboardAcceleratorPlacementMode="Hidden"
+                                Text="{x:Bind ViewModel.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                    <AutoSuggestBox.KeyboardAccelerators>
+                        <KeyboardAccelerator Modifiers="Control" Key="F" Invoked="SearchShortcut_Invoked" />
+                    </AutoSuggestBox.KeyboardAccelerators>
+                </AutoSuggestBox>
+            </NavigationView.AutoSuggestBox>
 
             <Grid Padding="24,16,0,0" RowSpacing="12">
                 <Grid.RowDefinitions>
@@ -33,8 +44,19 @@
                 </Grid.RowDefinitions>
 
                 <Grid Padding="0,0,24,0">
-                    <TextBlock x:Uid="LibraryTitle" Style="{StaticResource TitleTextBlockStyle}" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock x:Uid="LibraryTitle" Style="{StaticResource TitleTextBlockStyle}" />
+                        <!-- On the baseline of the title. -->
+                        <TextBlock Text="{x:Bind ViewModel.CountText, Mode=OneWay}" VerticalAlignment="Bottom" Margin="0,0,0,5"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                        <!-- The items are in the order of Core's SortOrder. -->
+                        <ComboBox x:Uid="SortBox" SelectedIndex="0" SelectionChanged="Sort_SelectionChanged">
+                            <ComboBoxItem x:Uid="SortByName" />
+                            <ComboBoxItem x:Uid="SortByLastPlayed" />
+                            <ComboBoxItem x:Uid="SortByTimePlayed" />
+                        </ComboBox>
                         <Button x:Uid="RefreshButton" Command="{x:Bind ViewModel.RefreshCommand}" />
                         <Button x:Uid="AddGameButton" Click="AddGame_Click" />
                     </StackPanel>
@@ -53,7 +75,7 @@
                     <InfoBar x:Name="LaunchFailedBar" Severity="Error" />
                 </StackPanel>
 
-                <GridView x:Name="GamesGrid" Grid.Row="2" Padding="0,0,16,24" ItemsSource="{x:Bind ViewModel.Games}"
+                <GridView x:Name="GamesGrid" Grid.Row="2" Padding="0,0,16,24" ItemsSource="{x:Bind ViewModel.Games, Mode=OneWay}"
                           SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}"
                           DoubleTapped="Games_DoubleTapped" PreviewKeyDown="Games_PreviewKeyDown"
                           ContextRequested="Games_ContextRequested">

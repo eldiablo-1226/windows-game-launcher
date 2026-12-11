@@ -39,4 +39,11 @@ Logs: {1}</value></data>
   <data name="RefreshFailed_FilesUnreadable" xml:space="preserve"><value>Could not refresh {0} games: the files of {0} could not be read. The library is as it was; the details are in the log folder.</value></data>
   <data name="RefreshFailed_TimedOut" xml:space="preserve"><value>Could not refresh {0} games: reading them took too long. The library is as it was.</value></data>
   <data name="RefreshFailed_Error" xml:space="preserve"><value>Could not refresh {0} games: an unexpected error occurred. The library is as it was; the details are in the log folder.</value></data>
+  <data name="SearchBox.PlaceholderText" xml:space="preserve"><value>Search</value></data>
+  <data name="SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search games</value></data>
+  <data name="GameCount" xml:space="preserve"><value>Games: {0:N0}</value></data>
+  <data name="SortBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Sort</value></data>
+  <data name="SortByName.Content" xml:space="preserve"><value>By name</value></data>
+  <data name="SortByLastPlayed.Content" xml:space="preserve"><value>By last played</value></data>
+  <data name="SortByTimePlayed.Content" xml:space="preserve"><value>By time played</value></data>
 </root>

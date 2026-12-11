@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 
 namespace GameLauncher.Core;
@@ -13,6 +14,19 @@ namespace GameLauncher.Core;
 /// </param>
 public sealed record Game(
     long Id, string Name, TimeSpan TimePlayed, DateTimeOffset? LastPlayed, string? Cover, bool CoverIsIcon);
+
+/// <summary>The order a query returns games in. Games that tie come in the order of their names.</summary>
+public enum SortOrder
+{
+    /// <summary>As a dictionary would: whatever the case of the letters, and with "2" before "10".</summary>
+    Name,
+
+    /// <summary>The game played most recently first; games never played last.</summary>
+    LastPlayed,
+
+    /// <summary>The game played longest first; games never played last.</summary>
+    TimePlayed,
+}
 
 /// <summary>Why a game could not be added.</summary>
 public enum AddGameFailure
@@ -272,30 +286,57 @@ public sealed class Library : IDisposable
     // integration that is too slow.
     internal List<IIntegration> Integrations { get; }
 
-    public IReadOnlyList<Game> GetGames()
+    // The order of names: every alphabet in its own order, a capital next to its small letter, and digits as the
+    // number they spell. The same on every machine, whatever its language.
+    static readonly StringComparer ByName = StringComparer.Create(
+        CultureInfo.InvariantCulture, CompareOptions.NumericOrdering);
+
+    /// <summary>
+    /// The games whose name has <paramref name="search"/> somewhere in it, whatever the case of the letters, in
+    /// the order asked for. An empty search, or one of nothing but spaces, is every game.
+    /// </summary>
+    public IReadOnlyList<Game> GetGames(string search = "", SortOrder sort = SortOrder.Name)
     {
+        search = search.Trim();
+        var games = new List<Game>();
         lock (_gate)
         {
             using var command = Command(
                 """
                 SELECT g.id, g.name, COALESCE(SUM(s.last_seen - s.started), 0), MAX(s.started), g.cover, g.cover_is_icon
                 FROM games g LEFT JOIN sessions s ON s.game_id = g.id
-                GROUP BY g.id ORDER BY g.id
+                GROUP BY g.id
                 """);
             using var reader = command.ExecuteReader();
-            var games = new List<Game>();
             while (reader.Read())
             {
+                // Searched and sorted here and not by SQLite, whose LIKE, lower() and NOCASE know the case of
+                // ASCII letters only: "ведьмак" would not find "ВЕДЬМАК".
+                var name = reader.GetString(1);
+                if (!name.Contains(search, StringComparison.OrdinalIgnoreCase)) continue;
                 games.Add(new Game(
                     reader.GetInt64(0),
-                    reader.GetString(1),
+                    name,
                     TimeSpan.FromMilliseconds(reader.GetInt64(2)),
                     reader.IsDBNull(3) ? null : DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(3)),
                     reader.IsDBNull(4) ? null : Path.Combine(_covers, reader.GetString(4)),
                     reader.GetBoolean(5)));
             }
-            return games;
         }
+
+        // No two games compare as equal, so the order is the same every time it is asked for.
+        games.Sort((a, b) =>
+        {
+            var order = sort switch
+            {
+                SortOrder.LastPlayed => Nullable.Compare(b.LastPlayed, a.LastPlayed), // never played is less than any time
+                SortOrder.TimePlayed => b.TimePlayed.CompareTo(a.TimePlayed),
+                _ => 0,
+            };
+            if (order == 0) order = ByName.Compare(a.Name, b.Name);
+            return order != 0 ? order : a.Id.CompareTo(b.Id);
+        });
+        return games;
     }
 
     /// <summary>
