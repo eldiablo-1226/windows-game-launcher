@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using GameLauncher.Core;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -9,8 +11,17 @@ namespace GameLauncher.App;
 
 public partial class App : Application
 {
-    static readonly string DataFolder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GameLauncher");
+    // The launcher's own folder, unless "--data-folder <path>" on the command line names another: a switch that
+    // nothing in the interface leads to, for checks that must stay away from the player's library. A folder that
+    // was refused leaves none: the launcher says why and exits, and records nothing anywhere.
+    static readonly DataFolderChoice DataFolderChosen = Library.ChooseDataFolder(Environment.GetCommandLineArgs());
+    static readonly string? DataFolder = DataFolderChosen.Folder;
+
+    // One instance per data folder: a check that runs in a folder of its own does not meet the launcher the player
+    // has open. The own folder keeps the plain name, which the builds from before the switch hold too.
+    static readonly string InstanceName = DataFolder is null || DataFolder == Library.OwnDataFolder
+        ? "GameLauncher.OneInstance"
+        : "GameLauncher.OneInstance." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(DataFolder.ToUpperInvariant())));
 
     Mutex? _oneInstance; // exists for as long as this process does
     Window? _window;
@@ -21,16 +32,20 @@ public partial class App : Application
 
         // An exception nobody handled is written to a crash log, and the next start says so. It takes four hooks
         // to see them all. The framework reports the ones thrown from its own callbacks (events, overrides):
-        UnhandledException += (_, e) => Library.RecordCrash(DataFolder, e.Exception);
+        UnhandledException += (_, e) => RecordCrash(e.Exception);
         // .NET reports the ones on background threads, the session timer among them:
-        AppDomain.CurrentDomain.UnhandledException +=
-            (_, e) => Library.RecordCrash(DataFolder, (Exception)e.ExceptionObject);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => RecordCrash((Exception)e.ExceptionObject);
         // A task nobody waited for does not end the process, and is noticed only when it is garbage collected:
-        TaskScheduler.UnobservedTaskException += (_, e) => Library.RecordCrash(DataFolder, e.Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) => RecordCrash(e.Exception);
         // And nothing reports the ones thrown from work queued to the interface thread, which is where the rest
         // of an async handler runs after an await: the process just ends. So the queue is entered through a
         // context that records them first.
         SynchronizationContext.SetSynchronizationContext(new InterfaceThread(DispatcherQueue.GetForCurrentThread()));
+    }
+
+    static void RecordCrash(Exception exception)
+    {
+        if (DataFolder is not null) Library.RecordCrash(DataFolder, exception);
     }
 
     /// <summary>
@@ -56,14 +71,23 @@ public partial class App : Application
         // Recorded from the filter, and never caught: the exception goes on to end the process as it would have.
         static bool Record(Exception exception)
         {
-            Library.RecordCrash(DataFolder, exception);
+            RecordCrash(exception);
             return false;
         }
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _oneInstance = new Mutex(false, "GameLauncher.OneInstance", out var first);
+        // A refusal is said in a plain message box: there is no window to show an information bar in yet, and none
+        // is worth opening without a library. No refusal is a crash.
+        if (DataFolder is null)
+        {
+            Refuse(string.Format(
+                new ResourceLoader().GetString($"DataFolderRefused_{DataFolderChosen.Refusal}"), Library.OwnDataFolder));
+            return;
+        }
+
+        _oneInstance = new Mutex(false, InstanceName, out var first);
         if (!first)
         {
             ShowRunningInstance();
@@ -71,8 +95,6 @@ public partial class App : Application
             return;
         }
 
-        // A library that is refused is said so in a plain message box: there is no window to show an information
-        // bar in yet, and none is worth opening without a library. Neither refusal is a crash.
         Library library;
         try
         {
@@ -92,6 +114,8 @@ public partial class App : Application
         var viewModel = new LibraryViewModel(library);
         _window = new MainWindow(viewModel);
         _window.Closed += (_, _) => viewModel.Close();
+        // How a second start tells this window from that of a launcher with another data folder.
+        SetPropW(WinRT.Interop.WindowNative.GetWindowHandle(_window), InstanceName, 1);
         _window.Activate();
         CrashIfAsked();
     }
@@ -112,7 +136,7 @@ public partial class App : Application
         foreach (var other in Process.GetProcessesByName(me.ProcessName))
         {
             var window = other.MainWindowHandle;
-            if (other.Id == me.Id || window == 0) continue;
+            if (other.Id == me.Id || window == 0 || GetPropW(window, InstanceName) == 0) continue;
             if (IsIconic(window)) ShowWindow(window, 9 /* SW_RESTORE */);
             SetForegroundWindow(window);
         }
@@ -123,7 +147,7 @@ public partial class App : Application
     static void CrashIfAsked()
     {
         var crash = new InvalidOperationException("Crash forced from the command line.");
-        switch (Environment.GetCommandLineArgs().Last())
+        foreach (var argument in Environment.GetCommandLineArgs()) switch (argument)
         {
             case "--crash": // a callback of the framework
                 throw crash;
@@ -143,6 +167,12 @@ public partial class App : Application
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int MessageBoxW(nint owner, string text, string caption, uint type);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool SetPropW(nint window, string name, nint value);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern nint GetPropW(nint window, string name);
 
     [DllImport("user32.dll")]
     static extern bool IsIconic(nint window);

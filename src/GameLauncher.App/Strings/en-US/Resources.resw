@@ -35,6 +35,13 @@
 
 Data folder: {0}
 Logs: {1}</value></data>
+  <data name="DataFolderRefused_NoPath" xml:space="preserve"><value>The --data-folder switch needs a folder after it:
+
+GameLauncher.exe --data-folder C:\Folder</value></data>
+  <data name="DataFolderRefused_NotAFullPath" xml:space="preserve"><value>The --data-folder switch needs a full path on a drive, such as C:\Folder.</value></data>
+  <data name="DataFolderRefused_InsideOwnFolder" xml:space="preserve"><value>The --data-folder switch does not take GameLauncher's own data folder, or a folder inside it. It is there to keep test data away from your library.
+
+Own data folder: {0}</value></data>
   <data name="RefreshButton.Content" xml:space="preserve"><value>Refresh</value></data>
   <data name="RefreshFailed_FilesUnreadable" xml:space="preserve"><value>Could not refresh {0} games: the files of {0} could not be read. The library is as it was; the details are in the log folder.</value></data>
   <data name="RefreshFailed_TimedOut" xml:space="preserve"><value>Could not refresh {0} games: reading them took too long. The library is as it was.</value></data>

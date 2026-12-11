@@ -64,6 +64,22 @@ public enum RefreshFailure
 /// <summary>How the refresh of one source went. No failure means its installed games are in the library.</summary>
 public sealed record RefreshResult(string Source, RefreshFailure? Failure);
 
+/// <summary>Why the folder named on the command line is not used for the launcher's data.</summary>
+public enum DataFolderRefusal
+{
+    /// <summary>The switch came without a path.</summary>
+    NoPath,
+
+    /// <summary>Not a full path on a drive: a relative path, or a network or device path.</summary>
+    NotAFullPath,
+
+    /// <summary>The launcher's own data folder, or a folder inside it.</summary>
+    InsideOwnFolder,
+}
+
+/// <summary>The folder the launcher keeps its data in, or the reason the one asked for was refused.</summary>
+public sealed record DataFolderChoice(string? Folder, DataFolderRefusal? Refusal);
+
 /// <summary>A game as its integration found it: installed, and known by the store's own key for it.</summary>
 /// <param name="Cover">Where the store has the game's cover; null when the integration cannot say.</param>
 sealed record FoundGame(string Key, string Name, string InstallFolder, CoverSource? Cover = null);
@@ -218,6 +234,37 @@ public sealed class Library : IDisposable
             _db.Dispose();
             throw;
         }
+    }
+
+    /// <summary>Where the launcher keeps its data when the command line names no other folder.</summary>
+    public static string OwnDataFolder { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GameLauncher");
+
+    /// <summary>
+    /// The data folder of a launcher started with these command-line arguments: its own, unless
+    /// "--data-folder &lt;path&gt;" names another. The library, the logs, the covers and the crash marker then all
+    /// live in that one, which is created when missing. The switch is offered nowhere in the interface: it exists
+    /// to keep checks and experiments away from the player's library. So it takes a full path on a drive, and never
+    /// the launcher's own folder or one inside it. Nothing is read or created here.
+    /// </summary>
+    public static DataFolderChoice ChooseDataFolder(string[] arguments)
+    {
+        var at = Array.IndexOf(arguments, "--data-folder");
+        if (at < 0) return new(OwnDataFolder, null);
+        if (at == arguments.Length - 1) return new(null, DataFolderRefusal.NoPath);
+
+        // A letter, a colon and a separator. Anything else is relative to a place that depends on how the launcher
+        // was started, or is a network or device path, which may be the own folder by another name.
+        var path = arguments[at + 1];
+        if (path.Length < 3 || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] is not ('\\' or '/'))
+            return new(null, DataFolderRefusal.NotAFullPath);
+
+        // ponytail: compared as text. A junction or a short name ("GAMELA~1") leading into the own folder is not
+        // seen; compare the final paths of open handles if that ever has to hold.
+        var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        var inside = (folder + Path.DirectorySeparatorChar).StartsWith(
+            OwnDataFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        return inside ? new(null, DataFolderRefusal.InsideOwnFolder) : new(folder, null);
     }
 
     /// <summary>Opens the library stored in <paramref name="dataFolder"/>, creating it when missing.</summary>

@@ -35,6 +35,13 @@
 
 Папка данных: {0}
 Журналы: {1}</value></data>
+  <data name="DataFolderRefused_NoPath" xml:space="preserve"><value>После параметра --data-folder нужно указать папку:
+
+GameLauncher.exe --data-folder C:\Папка</value></data>
+  <data name="DataFolderRefused_NotAFullPath" xml:space="preserve"><value>Параметру --data-folder нужен полный путь на диске, например C:\Папка.</value></data>
+  <data name="DataFolderRefused_InsideOwnFolder" xml:space="preserve"><value>Параметр --data-folder не принимает собственную папку данных GameLauncher и папки внутри неё. Он нужен, чтобы тестовые данные не попадали в вашу библиотеку.
+
+Собственная папка данных: {0}</value></data>
   <data name="RefreshButton.Content" xml:space="preserve"><value>Обновить</value></data>
   <data name="RefreshFailed_FilesUnreadable" xml:space="preserve"><value>Не удалось обновить игры {0}: файлы {0} не читаются. Библиотека осталась прежней; подробности — в папке журналов.</value></data>
   <data name="RefreshFailed_TimedOut" xml:space="preserve"><value>Не удалось обновить игры {0}: чтение заняло слишком много времени. Библиотека осталась прежней.</value></data>
