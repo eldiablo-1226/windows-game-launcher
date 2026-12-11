@@ -1,10 +1,13 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 
 namespace GameLauncher.Core;
 
 /// <summary>One entry in the library.</summary>
-public sealed record Game(string Name);
+/// <param name="TimePlayed">The sum of the game's sessions.</param>
+/// <param name="LastPlayed">When the latest session started; null for a game that was never launched.</param>
+public sealed record Game(long Id, string Name, TimeSpan TimePlayed, DateTimeOffset? LastPlayed);
 
 /// <summary>Why a game could not be added.</summary>
 public enum AddGameFailure
@@ -14,6 +17,17 @@ public enum AddGameFailure
 
 /// <summary>The game that was added, or the reason it was refused.</summary>
 public sealed record AddGameResult(Game? Game, AddGameFailure? Failure);
+
+/// <summary>Why a game could not be launched.</summary>
+public enum LaunchFailure
+{
+    ExecutableMissing,
+    CouldNotStart,
+}
+
+/// <summary>The library was written by a newer version of the launcher. It is left untouched.</summary>
+public sealed class LibraryTooNewException(long found, int supported)
+    : Exception($"The library has schema version {found}; this version of the launcher supports up to {supported}.");
 
 /// <summary>Everything the launcher knows about. The only entry point into Core.</summary>
 public sealed class Library : IDisposable
@@ -31,25 +45,49 @@ public sealed class Library : IDisposable
             UNIQUE (source, source_key)
         ) STRICT
         """,
+        // Times are Unix milliseconds.
+        """
+        CREATE TABLE sessions (
+            id INTEGER PRIMARY KEY,
+            game_id INTEGER NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+            started INTEGER NOT NULL,
+            last_seen INTEGER NOT NULL,
+            closed INTEGER NOT NULL DEFAULT 0
+        ) STRICT;
+        CREATE INDEX sessions_game ON sessions (game_id)
+        """,
     ];
 
-    // ponytail: one connection and no locking, because every call comes from the interface thread.
-    // Add a lock (or a connection per call) with the first background caller.
-    readonly SqliteConnection _db;
+    // How often an open session's last-seen time is written: a crash loses at most this much of it.
+    static readonly TimeSpan LastSeenInterval = TimeSpan.FromSeconds(60);
 
-    Library(string dataFolder)
+    // ponytail: one connection behind one lock, held for every use of _db: timers and process exits arrive on
+    // other threads. Give readers their own connection if a query ever has to wait noticeably.
+    readonly Lock _gate = new();
+    readonly SqliteConnection _db;
+    readonly IProcessAdapter _processes;
+    readonly TimeProvider _time;
+    readonly HashSet<ITimer> _timers = []; // one per open session
+    bool _disposed;
+
+    Library(string dataFolder, IProcessAdapter processes, TimeProvider time)
     {
+        _processes = processes;
+        _time = time;
         Directory.CreateDirectory(dataFolder);
         _db = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = Path.Combine(dataFolder, "library.db"),
             Pooling = false, // a pooled connection would keep the file open after Dispose
+            ForeignKeys = true,
         }.ToString());
         _db.Open();
         try
         {
-            Execute("PRAGMA journal_mode = WAL");
-            Migrate();
+            Migrate(dataFolder);
+            // A session still open here was cut short by a crash or by closing the launcher: it ends at its
+            // last-seen time.
+            Execute("UPDATE sessions SET closed = 1 WHERE closed = 0");
         }
         catch
         {
@@ -59,15 +97,35 @@ public sealed class Library : IDisposable
     }
 
     /// <summary>Opens the library stored in <paramref name="dataFolder"/>, creating it when missing.</summary>
-    public static Library Open(string dataFolder) => new(dataFolder);
+    /// <exception cref="LibraryTooNewException">The library was written by a newer version of the launcher.</exception>
+    public static Library Open(string dataFolder, IProcessAdapter? processes = null, TimeProvider? time = null) =>
+        new(dataFolder, processes ?? new WindowsProcesses(), time ?? TimeProvider.System);
+
+    /// <summary>Raised after a session ends and the times of its game have changed. May come from any thread.</summary>
+    public event Action? Changed;
 
     public IReadOnlyList<Game> GetGames()
     {
-        using var command = Command("SELECT name FROM games ORDER BY id");
-        using var reader = command.ExecuteReader();
-        var games = new List<Game>();
-        while (reader.Read()) games.Add(new Game(reader.GetString(0)));
-        return games;
+        lock (_gate)
+        {
+            using var command = Command(
+                """
+                SELECT g.id, g.name, COALESCE(SUM(s.last_seen - s.started), 0), MAX(s.started)
+                FROM games g LEFT JOIN sessions s ON s.game_id = g.id
+                GROUP BY g.id ORDER BY g.id
+                """);
+            using var reader = command.ExecuteReader();
+            var games = new List<Game>();
+            while (reader.Read())
+            {
+                games.Add(new Game(
+                    reader.GetInt64(0),
+                    reader.GetString(1),
+                    TimeSpan.FromMilliseconds(reader.GetInt64(2)),
+                    reader.IsDBNull(3) ? null : DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(3))));
+            }
+            return games;
+        }
     }
 
     public AddGameResult AddManualGame(string executablePath, string name)
@@ -75,13 +133,65 @@ public sealed class Library : IDisposable
         // The source key is the path as Windows compares it: absolute and case-insensitive (SQLite's NOCASE
         // folds ASCII only).
         var path = Path.GetFullPath(executablePath);
-        var added = Execute(
-            """
-            INSERT INTO games (source, source_key, name, executable) VALUES ('Manual', $key, $name, $path)
-            ON CONFLICT (source, source_key) DO NOTHING
-            """,
-            ("$key", path.ToUpperInvariant()), ("$name", name), ("$path", path));
-        return added == 1 ? new(new Game(name), null) : new(null, AddGameFailure.AlreadyInLibrary);
+        lock (_gate)
+        {
+            var id = Scalar(
+                """
+                INSERT INTO games (source, source_key, name, executable) VALUES ('Manual', $key, $name, $path)
+                ON CONFLICT (source, source_key) DO NOTHING
+                RETURNING id
+                """,
+                ("$key", path.ToUpperInvariant()), ("$name", name), ("$path", path));
+            return id is long added
+                ? new(new Game(added, name, TimeSpan.Zero, null), null)
+                : new(null, AddGameFailure.AlreadyInLibrary);
+        }
+    }
+
+    /// <summary>
+    /// Starts the game in the folder of its executable and records the session until its process exits.
+    /// Returns null when the game started, otherwise the reason it did not; a failed launch records nothing.
+    /// </summary>
+    // ponytail: starting the process blocks the caller, which is the interface thread. Make this a background
+    // call if a slow start ever freezes the window.
+    public LaunchFailure? Launch(Game game)
+    {
+        string? executable;
+        lock (_gate) executable = Scalar("SELECT executable FROM games WHERE id = $id", ("$id", game.Id)) as string;
+        if (!File.Exists(executable)) return LaunchFailure.ExecutableMissing;
+
+        Task exited;
+        try
+        {
+            exited = _processes.Start(executable, Path.GetDirectoryName(executable)!);
+        }
+        catch (Win32Exception)
+        {
+            return LaunchFailure.CouldNotStart;
+        }
+
+        long session;
+        ITimer timer;
+        lock (_gate)
+        {
+            session = (long)Scalar(
+                "INSERT INTO sessions (game_id, started, last_seen) VALUES ($game, $now, $now) RETURNING id",
+                ("$game", game.Id), ("$now", Now()))!;
+            timer = _time.CreateTimer(_ => Seen(session, exited: false), null, LastSeenInterval, LastSeenInterval);
+            _timers.Add(timer);
+        }
+        exited.ContinueWith(
+            _ =>
+            {
+                lock (_gate)
+                {
+                    timer.Dispose();
+                    _timers.Remove(timer);
+                }
+                if (Seen(session, exited: true)) Changed?.Invoke();
+            },
+            TaskContinuationOptions.ExecuteSynchronously);
+        return null;
     }
 
     /// <summary>The name to offer for a game when the player picks its executable.</summary>
@@ -91,13 +201,54 @@ public sealed class Library : IDisposable
         return string.IsNullOrWhiteSpace(product) ? Path.GetFileNameWithoutExtension(executablePath) : product.Trim();
     }
 
-    /// <summary>Closes the library and releases the database.</summary>
-    public void Dispose() => _db.Dispose();
-
-    void Migrate()
+    /// <summary>
+    /// Closes the library and releases the database. A session still running stays open in the database and is
+    /// closed at its last-seen time by the next <see cref="Open"/>.
+    /// </summary>
+    public void Dispose()
     {
-        using var read = Command("PRAGMA user_version");
-        for (var version = (long)read.ExecuteScalar()!; version < Migrations.Length; version++)
+        lock (_gate)
+        {
+            _disposed = true;
+            foreach (var timer in _timers) timer.Dispose();
+            _db.Dispose();
+        }
+    }
+
+    // Writes "now" as the session's last-seen time and closes it once its process has exited. A session that is
+    // already closed never changes again. False when there was nothing left to write to.
+    bool Seen(long session, bool exited)
+    {
+        lock (_gate)
+        {
+            return !_disposed && Execute(
+                "UPDATE sessions SET last_seen = $now, closed = $closed WHERE id = $id AND closed = 0",
+                ("$now", Now()), ("$closed", exited), ("$id", session)) == 1;
+        }
+    }
+
+    long Now() => _time.GetUtcNow().ToUnixTimeMilliseconds();
+
+    void Migrate(string dataFolder)
+    {
+        // Checked before anything is written, so a newer launcher's database stays exactly as it was.
+        var version = (long)Scalar("PRAGMA user_version")!;
+        if (version > Migrations.Length) throw new LibraryTooNewException(version, Migrations.Length);
+
+        Execute("PRAGMA journal_mode = WAL");
+        if (version == Migrations.Length) return;
+
+        if (version > 0)
+        {
+            // The library as it was, kept in case a migration goes wrong. VACUUM INTO rather than a file copy,
+            // because a file copy would miss what is still in the write-ahead log.
+            // ponytail: the copies are never pruned, one small file per schema version.
+            var copy = Path.Combine(dataFolder, $"library.v{version}.db");
+            File.Delete(copy); // left by an earlier, failed attempt at this same migration
+            Execute("VACUUM INTO $copy", ("$copy", copy));
+        }
+
+        for (; version < Migrations.Length; version++)
         {
             using var transaction = _db.BeginTransaction();
             Execute(Migrations[version]);
@@ -106,11 +257,18 @@ public sealed class Library : IDisposable
         }
     }
 
+    // The helpers below expect the caller to hold _gate (the constructor needs no lock).
     // A single statement is its own transaction; anything larger opens one explicitly.
     int Execute(string sql, params ReadOnlySpan<(string Name, object Value)> parameters)
     {
         using var command = Command(sql, parameters);
         return command.ExecuteNonQuery();
+    }
+
+    object? Scalar(string sql, params ReadOnlySpan<(string Name, object Value)> parameters)
+    {
+        using var command = Command(sql, parameters);
+        return command.ExecuteScalar();
     }
 
     SqliteCommand Command(string sql, params ReadOnlySpan<(string Name, object Value)> parameters)

@@ -2,7 +2,8 @@
     x:Class="GameLauncher.App.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:core="using:GameLauncher.Core">
+    xmlns:core="using:GameLauncher.Core"
+    xmlns:local="using:GameLauncher.App">
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
@@ -36,10 +37,22 @@
                     <Button x:Uid="AddGameButton" HorizontalAlignment="Right" Click="AddGame_Click" />
                 </Grid>
 
-                <InfoBar x:Uid="AlreadyInLibraryBar" Grid.Row="1" Margin="0,0,24,0" Severity="Warning"
-                         IsOpen="{x:Bind ViewModel.AlreadyInLibrary, Mode=TwoWay}" />
+                <StackPanel Grid.Row="1" Margin="0,0,24,0" Spacing="4">
+                    <InfoBar x:Uid="AlreadyInLibraryBar" Severity="Warning"
+                             IsOpen="{x:Bind ViewModel.AlreadyInLibrary, Mode=TwoWay}" />
+                    <InfoBar x:Name="LaunchFailedBar" Severity="Error" />
+                </StackPanel>
 
-                <GridView Grid.Row="2" Padding="0,0,16,24" ItemsSource="{x:Bind ViewModel.Games}">
+                <GridView x:Name="GamesGrid" Grid.Row="2" Padding="0,0,16,24" ItemsSource="{x:Bind ViewModel.Games}"
+                          SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}"
+                          DoubleTapped="Games_DoubleTapped" PreviewKeyDown="Games_PreviewKeyDown"
+                          ContextRequested="Games_ContextRequested">
+                    <!-- Attached rather than set as the context flyout, which the framework would open by itself. -->
+                    <FlyoutBase.AttachedFlyout>
+                        <MenuFlyout Closed="TileMenu_Closed">
+                            <MenuFlyoutItem x:Uid="PlayMenuItem" Icon="Play" Click="Play_Click" />
+                        </MenuFlyout>
+                    </FlyoutBase.AttachedFlyout>
                     <GridView.ItemTemplate>
                         <DataTemplate x:DataType="core:Game">
                             <StackPanel Width="150" Margin="4" Spacing="6" AutomationProperties.Name="{x:Bind Name}">
@@ -51,8 +64,13 @@
                                                Style="{StaticResource SubtitleTextBlockStyle}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </Border>
-                                <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                           Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <StackPanel>
+                                    <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                               Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind local:LibraryViewModel.TimePlayedText(TimePlayed)}"
+                                               Style="{StaticResource CaptionTextBlockStyle}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
                             </StackPanel>
                         </DataTemplate>
                     </GridView.ItemTemplate>

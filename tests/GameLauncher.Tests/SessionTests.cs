@@ -1,0 +1,179 @@
+using System.ComponentModel;
+using GameLauncher.Core;
+using Microsoft.Extensions.Time.Testing;
+
+namespace GameLauncher.Tests;
+
+public sealed class SessionTests : IDisposable
+{
+    readonly string _dataFolder = Directory.CreateTempSubdirectory("GameLauncherTests").FullName;
+    readonly FakeProcesses _processes = new();
+    readonly FakeTimeProvider _time = new();
+    readonly List<Library> _opened = [];
+
+    public void Dispose()
+    {
+        foreach (var library in _opened) library.Dispose();
+        Directory.Delete(_dataFolder, recursive: true);
+    }
+
+    Library Open()
+    {
+        var library = Library.Open(_dataFolder, _processes, _time);
+        _opened.Add(library);
+        return library;
+    }
+
+    // Time passes in small steps, as it does for real. One large jump of the fake clock would run every timer that
+    // came due with the clock already at the end of the jump.
+    void Pass(TimeSpan time)
+    {
+        var step = TimeSpan.FromSeconds(30);
+        for (; time > step; time -= step) _time.Advance(step);
+        _time.Advance(time);
+    }
+
+    string ExecutableOf(string name) => Path.Combine(_dataFolder, name, name + ".exe");
+
+    // A manual game whose executable exists on disk, as launching requires.
+    Game Add(Library library, string name)
+    {
+        Directory.CreateDirectory(Path.Combine(_dataFolder, name));
+        File.WriteAllText(ExecutableOf(name), "not a real executable");
+        return library.AddManualGame(ExecutableOf(name), name).Game!;
+    }
+
+    [Fact]
+    public void A_game_that_ran_for_90_minutes_has_90_minutes_played_and_was_last_played_when_it_was_launched()
+    {
+        var library = Open();
+        var game = Add(library, "Hollow");
+        var launchedAt = _time.GetUtcNow();
+
+        Assert.Null(library.Launch(game));
+        Pass(TimeSpan.FromMinutes(90));
+        _processes.End(ExecutableOf("Hollow"));
+
+        var played = library.GetGames().Single();
+        Assert.Equal(TimeSpan.FromMinutes(90), played.TimePlayed);
+        Assert.Equal(launchedAt, played.LastPlayed);
+
+        library.Dispose();
+        var afterRestart = Open().GetGames().Single();
+        Assert.Equal(TimeSpan.FromMinutes(90), afterRestart.TimePlayed);
+        Assert.Equal(launchedAt, afterRestart.LastPlayed);
+    }
+
+    [Fact]
+    public void A_session_cut_short_by_a_crash_is_closed_at_its_last_recorded_minute_on_the_next_open()
+    {
+        var crashed = Open();
+        crashed.Launch(Add(crashed, "Hollow"));
+        Pass(new TimeSpan(0, 5, 30));
+
+        var reopened = Open(); // the first library was never closed, as after a crash
+
+        Assert.Equal(TimeSpan.FromMinutes(5), reopened.GetGames().Single().TimePlayed);
+
+        // Closed for good: the crashed library is still ticking in this test, and no longer moves the session.
+        Pass(TimeSpan.FromMinutes(3));
+        Assert.Equal(TimeSpan.FromMinutes(5), reopened.GetGames().Single().TimePlayed);
+    }
+
+    [Fact]
+    public void Two_games_running_at_once_are_tracked_independently()
+    {
+        var library = Open();
+        var hollow = Add(library, "Hollow");
+        var celeste = Add(library, "Celeste");
+
+        library.Launch(hollow);
+        Pass(TimeSpan.FromMinutes(10));
+        var celesteLaunchedAt = _time.GetUtcNow();
+        library.Launch(celeste);
+        Pass(TimeSpan.FromMinutes(20));
+        _processes.End(ExecutableOf("Hollow"));
+        Pass(TimeSpan.FromMinutes(5));
+        _processes.End(ExecutableOf("Celeste"));
+
+        var games = library.GetGames().ToDictionary(g => g.Name);
+        Assert.Equal(TimeSpan.FromMinutes(30), games["Hollow"].TimePlayed);
+        Assert.Equal(TimeSpan.FromMinutes(25), games["Celeste"].TimePlayed);
+        Assert.Equal(celesteLaunchedAt, games["Celeste"].LastPlayed);
+    }
+
+    [Fact]
+    public void Launching_a_game_whose_executable_is_gone_returns_a_failure_reason_and_records_nothing()
+    {
+        var library = Open();
+        var game = Add(library, "Hollow");
+        File.Delete(ExecutableOf("Hollow"));
+
+        Assert.Equal(LaunchFailure.ExecutableMissing, library.Launch(game));
+
+        Assert.Empty(_processes.Started);
+        AssertNeverPlayed(library);
+    }
+
+    [Fact]
+    public void Launching_a_game_that_Windows_cannot_start_returns_a_failure_reason_and_records_nothing()
+    {
+        var library = Open();
+        var game = Add(library, "Hollow");
+        _processes.RefuseToStart = true;
+
+        Assert.Equal(LaunchFailure.CouldNotStart, library.Launch(game));
+
+        AssertNeverPlayed(library);
+    }
+
+    [Fact]
+    public void A_game_is_started_in_the_folder_of_its_executable()
+    {
+        var library = Open();
+
+        library.Launch(Add(library, "Hollow"));
+
+        Assert.Equal([(ExecutableOf("Hollow"), Path.Combine(_dataFolder, "Hollow"))], _processes.Started);
+    }
+
+    [Fact]
+    public void The_library_reports_a_change_when_a_session_ends()
+    {
+        var library = Open();
+        var changes = 0;
+        library.Changed += () => changes++;
+
+        library.Launch(Add(library, "Hollow"));
+        Pass(TimeSpan.FromMinutes(2));
+        Assert.Equal(0, changes);
+        _processes.End(ExecutableOf("Hollow"));
+
+        Assert.Equal(1, changes);
+    }
+
+    void AssertNeverPlayed(Library library)
+    {
+        Pass(TimeSpan.FromMinutes(10));
+        var game = library.GetGames().Single();
+        Assert.Equal(TimeSpan.Zero, game.TimePlayed);
+        Assert.Null(game.LastPlayed);
+    }
+
+    sealed class FakeProcesses : IProcessAdapter
+    {
+        readonly Dictionary<string, TaskCompletionSource> _running = [];
+
+        public List<(string Executable, string WorkingFolder)> Started { get; } = [];
+        public bool RefuseToStart { get; set; }
+
+        public Task Start(string executable, string workingFolder)
+        {
+            if (RefuseToStart) throw new Win32Exception(193); // ERROR_BAD_EXE_FORMAT
+            Started.Add((executable, workingFolder));
+            return (_running[executable] = new()).Task;
+        }
+
+        public void End(string executable) => _running[executable].SetResult();
+    }
+}

@@ -1,4 +1,5 @@
 using GameLauncher.Core;
+using Microsoft.Data.Sqlite;
 
 namespace GameLauncher.Tests;
 
@@ -74,5 +75,59 @@ public sealed class LibraryTests : IDisposable
         var fileWithProductName = typeof(LibraryTests).Assembly.Location;
 
         Assert.Equal("Hollow Knight: Test Edition", Library.SuggestName(fileWithProductName));
+    }
+
+    [Fact]
+    public void A_database_at_the_previous_schema_version_opens_migrates_and_keeps_its_games_and_a_copy_of_the_old_file_exists()
+    {
+        // Schema version 1, exactly as the first release wrote it.
+        Sql(Path.Combine(_dataFolder, "library.db"), """
+            CREATE TABLE games (
+                id INTEGER PRIMARY KEY,
+                source TEXT NOT NULL,
+                source_key TEXT NOT NULL,
+                name TEXT NOT NULL,
+                executable TEXT,
+                UNIQUE (source, source_key)
+            ) STRICT;
+            INSERT INTO games (source, source_key, name, executable)
+            VALUES ('Manual', 'C:\GAMES\HOLLOW\HOLLOW.EXE', 'Hollow', 'C:\Games\Hollow\hollow.exe');
+            PRAGMA user_version = 1
+            """);
+
+        using var library = Library.Open(_dataFolder);
+
+        var game = Assert.Single(library.GetGames());
+        Assert.Equal("Hollow", game.Name);
+        Assert.Equal(TimeSpan.Zero, game.TimePlayed);
+        Assert.Equal(AddGameFailure.AlreadyInLibrary, library.AddManualGame(@"C:\Games\Hollow\hollow.exe", "Again").Failure);
+        var copy = Path.Combine(_dataFolder, "library.v1.db");
+        Assert.Equal(1L, Sql(copy, "PRAGMA user_version"));
+        Assert.Equal("Hollow", Sql(copy, "SELECT name FROM games"));
+    }
+
+    [Fact]
+    public void A_database_written_by_a_newer_version_is_refused_and_left_as_it_was()
+    {
+        using (var library = Library.Open(_dataFolder))
+            library.AddManualGame(@"C:\Games\Hollow\hollow.exe", "Hollow");
+        var file = Path.Combine(_dataFolder, "library.db");
+        Sql(file, "PRAGMA user_version = 99");
+
+        Assert.Throws<LibraryTooNewException>(() => Library.Open(_dataFolder));
+
+        Assert.Equal(99L, Sql(file, "PRAGMA user_version"));
+        Assert.Equal("Hollow", Sql(file, "SELECT name FROM games"));
+        Assert.Equal(["library.db"], Directory.GetFiles(_dataFolder).Select(Path.GetFileName));
+    }
+
+    // Reads and writes a database file directly, for the states no current build can produce.
+    static object? Sql(string file, string sql)
+    {
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = file, Pooling = false }.ToString());
+        db.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = sql;
+        return command.ExecuteScalar();
     }
 }

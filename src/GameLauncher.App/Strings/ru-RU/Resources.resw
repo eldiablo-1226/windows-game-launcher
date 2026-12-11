@@ -13,4 +13,12 @@
   <data name="AddGameDialog.PrimaryButtonText" xml:space="preserve"><value>Добавить</value></data>
   <data name="AddGameDialog.CloseButtonText" xml:space="preserve"><value>Отмена</value></data>
   <data name="AddGameNameBox.Header" xml:space="preserve"><value>Название</value></data>
+  <data name="PlayMenuItem.Text" xml:space="preserve"><value>Играть</value></data>
+  <data name="TimePlayed_Never" xml:space="preserve"><value>Ещё не запускалась</value></data>
+  <data name="TimePlayed_UnderAMinute" xml:space="preserve"><value>Меньше минуты</value></data>
+  <data name="TimePlayed_Minutes" xml:space="preserve"><value>{0} мин</value></data>
+  <data name="TimePlayed_Hours" xml:space="preserve"><value>{0} ч {1} мин</value></data>
+  <data name="LaunchFailed_ExecutableMissing" xml:space="preserve"><value>Не удалось запустить «{0}»: исполняемый файл не найден.</value></data>
+  <data name="LaunchFailed_CouldNotStart" xml:space="preserve"><value>Не удалось запустить «{0}»: Windows не смогла выполнить исполняемый файл.</value></data>
+  <data name="LibraryTooNew" xml:space="preserve"><value>Эта библиотека сохранена более новой версией GameLauncher. Обновите GameLauncher, чтобы открыть её. Ничего не изменено.</value></data>
 </root>
