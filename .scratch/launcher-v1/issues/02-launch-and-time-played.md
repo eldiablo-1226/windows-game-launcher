@@ -129,10 +129,16 @@ UI Automation; the "game" was `charmap.exe`, added as "Character Map (test)")
 - The failure bar names the game and the reason, not the path. The path becomes visible with the edit dialog (12).
 - The newer-database refusal is a plain Win32 message box, because no window exists yet at that point.
 - Microsoft.Extensions.TimeProvider.Testing is pinned to the 10.x line (10.11.1), like the other packages.
+- Added after the ticket was closed, on branch `feat/03-diagnostics-and-crash-safety`: launching a game whose process
+  the launcher started and has not yet seen exit is refused with `LaunchFailure.AlreadyRunning`. No second process is
+  started and no second session is recorded, so the time is counted once. The App shows the same information bar as
+  for the other launch failures ("Could not start {0}: it is already running."). The game can be launched again as
+  soon as its process has exited. The launcher only knows about processes it started itself in this run: a game
+  started outside the launcher, or still running from before a launcher restart, is not detected. Test:
+  `SessionTests.Launching_a_game_that_is_already_running_is_refused_and_records_no_second_session`.
 
 **Not done, for later tickets**
 
-- Launching the same game twice while it runs records two overlapping sessions, and both count.
 - `Launch` starts the process on the calling thread, which is the interface thread. A slow start (or a consent
   prompt) holds the window until it returns.
 - An exception while writing the last-seen time on the timer thread is unhandled, like every other unexpected

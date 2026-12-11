@@ -20,5 +20,6 @@
   <data name="TimePlayed_Hours" xml:space="preserve"><value>{0} ч {1} мин</value></data>
   <data name="LaunchFailed_ExecutableMissing" xml:space="preserve"><value>Не удалось запустить «{0}»: исполняемый файл не найден.</value></data>
   <data name="LaunchFailed_CouldNotStart" xml:space="preserve"><value>Не удалось запустить «{0}»: Windows не смогла выполнить исполняемый файл.</value></data>
+  <data name="LaunchFailed_AlreadyRunning" xml:space="preserve"><value>Не удалось запустить «{0}»: игра уже запущена.</value></data>
   <data name="LibraryTooNew" xml:space="preserve"><value>Эта библиотека сохранена более новой версией GameLauncher. Обновите GameLauncher, чтобы открыть её. Ничего не изменено.</value></data>
 </root>

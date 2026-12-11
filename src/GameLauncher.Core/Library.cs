@@ -23,6 +23,7 @@ public enum LaunchFailure
 {
     ExecutableMissing,
     CouldNotStart,
+    AlreadyRunning,
 }
 
 /// <summary>The library was written by a newer version of the launcher. It is left untouched.</summary>
@@ -68,6 +69,7 @@ public sealed class Library : IDisposable
     readonly IProcessAdapter _processes;
     readonly TimeProvider _time;
     readonly HashSet<ITimer> _timers = []; // one per open session
+    readonly HashSet<long> _running = []; // the games whose process this library started and has not seen exit
     bool _disposed;
 
     Library(string dataFolder, IProcessAdapter processes, TimeProvider time)
@@ -157,7 +159,21 @@ public sealed class Library : IDisposable
     public LaunchFailure? Launch(Game game)
     {
         string? executable;
-        lock (_gate) executable = Scalar("SELECT executable FROM games WHERE id = $id", ("$id", game.Id)) as string;
+        lock (_gate)
+        {
+            // A game that is still running is not started again: its two sessions would overlap and both count.
+            // Claimed before the process starts, so a second request arriving during a slow start is refused too.
+            if (!_running.Add(game.Id)) return LaunchFailure.AlreadyRunning;
+            executable = Scalar("SELECT executable FROM games WHERE id = $id", ("$id", game.Id)) as string;
+        }
+
+        var failure = Start(game, executable);
+        if (failure is not null) lock (_gate) _running.Remove(game.Id);
+        return failure;
+    }
+
+    LaunchFailure? Start(Game game, string? executable)
+    {
         if (!File.Exists(executable)) return LaunchFailure.ExecutableMissing;
 
         Task exited;
@@ -187,6 +203,7 @@ public sealed class Library : IDisposable
                 {
                     timer.Dispose();
                     _timers.Remove(timer);
+                    _running.Remove(game.Id);
                 }
                 if (Seen(session, exited: true)) Changed?.Invoke();
             },

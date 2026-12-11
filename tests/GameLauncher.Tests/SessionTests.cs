@@ -103,6 +103,28 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
+    public void Launching_a_game_that_is_already_running_is_refused_and_records_no_second_session()
+    {
+        var library = Open();
+        var game = Add(library, "Hollow");
+        var launchedAt = _time.GetUtcNow();
+
+        Assert.Null(library.Launch(game));
+        Pass(TimeSpan.FromMinutes(10));
+        Assert.Equal(LaunchFailure.AlreadyRunning, library.Launch(game));
+        Pass(TimeSpan.FromMinutes(20));
+        _processes.End(ExecutableOf("Hollow"));
+
+        Assert.Single(_processes.Started);
+        var played = library.GetGames().Single();
+        Assert.Equal(TimeSpan.FromMinutes(30), played.TimePlayed); // a second session would have added 20 more
+        Assert.Equal(launchedAt, played.LastPlayed);
+
+        // Once it has exited, it can be launched again.
+        Assert.Null(library.Launch(game));
+    }
+
+    [Fact]
     public void Launching_a_game_whose_executable_is_gone_returns_a_failure_reason_and_records_nothing()
     {
         var library = Open();
