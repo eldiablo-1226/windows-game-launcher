@@ -22,7 +22,7 @@ static partial class CoverTint
     {
         try
         {
-            return Known.GetOrAdd((file, File.GetLastWriteTimeUtc(file)), _ => Decode(file));
+            return Known.GetOrAdd((file, File.GetLastWriteTimeUtc(file)), _ => Colour(file));
         }
         catch (Exception e)
             when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -31,7 +31,17 @@ static partial class CoverTint
         }
     });
 
-    static async Task<Color?> Decode(string file)
+    /// <summary>
+    /// A cover file's pixels at 32 by 48, BGRA, alpha straight, for the game page's blurred fallback picture; none when
+    /// the file cannot be read or decoded. Decoded off the interface thread each time it is asked for, and not kept:
+    /// one small decode per page opened, where keeping it beside every colour would grow with every hover.
+    /// </summary>
+    public static Task<byte[]?> Small(string file) => Task.Run(() => Decode(file));
+
+    static async Task<Color?> Colour(string file) =>
+        await Decode(file) is { } pixels && Dominant(pixels) is (var r, var g, var b) ? Color.FromArgb(255, r, g, b) : null;
+
+    static async Task<byte[]?> Decode(string file)
     {
         try
         {
@@ -40,10 +50,10 @@ static partial class CoverTint
             var pixels = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight,
                 new BitmapTransform { ScaledWidth = 32, ScaledHeight = 48, InterpolationMode = BitmapInterpolationMode.Fant },
                 ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
-            return Dominant(pixels.DetachPixelData()) is (var r, var g, var b) ? Color.FromArgb(255, r, g, b) : null;
+            return pixels.DetachPixelData();
         }
         // ponytail: any failure of the file or of the platform's decoders, whose errors are COM codes of every kind:
-        // a tint is not worth more than its absence.
+        // a tint or a fallback picture is not worth more than its absence.
         catch (Exception)
         {
             return null;
