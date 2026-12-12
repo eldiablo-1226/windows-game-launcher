@@ -548,6 +548,9 @@ public sealed partial class MainWindow : Window
     /// <summary>The scroller of the grid, for the benchmark; null until the grid's template has been applied.</summary>
     internal ScrollViewer? GridScroller => ScrollerOf(GamesGrid);
 
+    /// <summary>The grid itself, for the benchmark's hover pass.</summary>
+    internal GridView Grid => GamesGrid;
+
     // The scroller inside a list's template; null until the template has been applied.
     static ScrollViewer? ScrollerOf(DependencyObject element)
     {

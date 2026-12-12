@@ -28,7 +28,7 @@ static class Motion
     // is not kept by them.
     static readonly ConditionalWeakTable<GridViewItem, GridViewItem> Tracked = new(), Raised = new();
     static readonly float[] Ease = [.. Token<string>("MotionEase").Split(',').Select(n => float.Parse(n, CultureInfo.InvariantCulture))];
-    static readonly TimeSpan Press = Duration("MotionPress"), Hover = Duration("MotionHover"), Page = Duration("MotionPage"),
+    static readonly TimeSpan Press = Duration("MotionPress"), HoverTime = Duration("MotionHover"), Page = Duration("MotionPage"),
         Stagger = Duration("MotionStagger"), StaggerLimit = Duration("MotionStaggerLimit");
     static readonly float HoverScale = Number("TileHoverScale"), HoverLift = Number("TileHoverLift"),
         PressedScale = Number("TilePressedScale"), NearBlur = Number("TileShadowNearBlur"),
@@ -53,8 +53,8 @@ static class Motion
     public static void Track(GridViewItem tile)
     {
         if (!Tracked.TryAdd(tile, tile)) return;
-        tile.PointerEntered += (_, e) => { if (Hovers(e)) Lift(tile, TileState.Up); };
-        tile.PointerExited += (_, _) => Lift(tile, TileState.Rest);
+        tile.PointerEntered += (_, e) => { if (Hovers(e)) Hover(tile, true); };
+        tile.PointerExited += (_, _) => Hover(tile, false);
         tile.PointerCanceled += (_, _) => Lift(tile, TileState.Rest);
         // The tile marks a press handled, for its selection, and keeps the pointer until it is let go: so these are
         // heard on the tile itself, handled or not.
@@ -68,6 +68,12 @@ static class Motion
             tile.FocusState == FocusState.Keyboard || tile.FocusState == FocusState.Programmatic && _keyed);
         tile.LostFocus += (_, _) => Ring(tile, false);
     }
+
+    /// <summary>
+    /// The mouse or pen comes over a tile, or leaves it: what its pointer events do, and what the benchmark's hover
+    /// pass does without a pointer.
+    /// </summary>
+    public static void Hover(GridViewItem tile, bool over) => Lift(tile, over ? TileState.Up : TileState.Rest);
 
     // Whether a key, rather than a pointer, was the last thing pressed in the window: the focus the program gives a
     // tile after it (back from a game's page by Alt+Left, say) shows the ring, as the system's own focus ring would.
@@ -233,9 +239,9 @@ static class Motion
         else Raised.AddOrUpdate(tile, tile);
         var (scale, lift, shadow, duration) = state switch
         {
-            TileState.Up => (HoverScale, -HoverLift, 1f, Hover),
+            TileState.Up => (HoverScale, -HoverLift, 1f, HoverTime),
             TileState.Down => (PressedScale, 0f, 0.4f, Press),
-            _ => (1f, 0f, 0f, Hover),
+            _ => (1f, 0f, 0f, HoverTime),
         };
         duration = time ?? duration;
         Start(cover, To(new Vector3(scale, scale, 1)), "Scale", duration);

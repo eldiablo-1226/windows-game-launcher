@@ -40,9 +40,13 @@ The whole change checked as one, and shown to the author beside the Store.
 
 ## Notes
 
-- Integrated-GPU runs need the author (a human step). The session names the exact path of the `GameLauncher.exe`
-  it built, asks the author to set "Power saving" for it in Windows Settings → System → Display → Graphics, and
-  waits. The setting is per exe path, so each worktree's build needs it again.
+- Integrated-GPU runs: the integrated-GPU build is always the copy in `.omc\igpu-build\` of the main checkout,
+  `C:\Users\el-diablo\Documents\Projects\GameLauncher\.omc\igpu-build\` (gitignored; the first path
+  `git worktree list` prints). Publish, replace that folder's content with the whole publish folder, and run
+  `.omc\igpu-build\GameLauncher.exe`. The author sets "Power saving" for that exe path once, in Windows Settings →
+  System → Display → Graphics; the setting is per exe path, so no other build has it. A run counts only when
+  `gpu-share-AMD-Radeon(TM)-Graphics` is at least 90 for the passes compared; otherwise ask the author to check the
+  setting. Runs from the ordinary publish folder use the default GPU (RX 9070 XT). See ticket 02's Comments.
 - Ground rules: every run of the app by an agent uses `--data-folder` with a temporary folder, or the benchmark
   switches. `%LOCALAPPDATA%\GameLauncher` is never touched.
 - The Store captures are Microsoft's UI: they stay out of git.
