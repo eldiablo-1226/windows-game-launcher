@@ -305,6 +305,9 @@ public sealed class Library : IDisposable
     readonly HashSet<ITimer> _timers = []; // one per open session
     readonly HashSet<long> _running = []; // the games whose process this library started and has not seen exit
     readonly HashSet<long> _awaitingCover = []; // the games whose cover is being read or downloaded right now
+    readonly string _heroes; // the folder of the hero art downloaded for Steam games
+    readonly Dictionary<string, Task<string?>> _heroDownloads = []; // the downloads of hero art under way, by Steam key
+    readonly HashSet<string> _heroFailures = []; // the Steam keys whose hero art could not be downloaded in this run
     bool _disposed;
 
     Library(
@@ -320,6 +323,7 @@ public sealed class Library : IDisposable
         Integrations = [new SteamIntegration(() => { lock (_gate) return _disposed ? null : SteamFolder; })];
         LogFolder = LogFolderIn(dataFolder);
         _covers = Path.Combine(dataFolder, "covers");
+        _heroes = Path.Combine(dataFolder, "heroes");
         Directory.CreateDirectory(dataFolder);
         _db = new SqliteConnection(new SqliteConnectionStringBuilder
         {
@@ -403,8 +407,8 @@ public sealed class Library : IDisposable
     /// Steam in it means there is no Steam. <see cref="SteamFolderOverride"/> goes before either.
     /// </param>
     /// <param name="fetchCover">
-    /// Gets the bytes at a network address, for a cover that is not on this machine: the launcher's only use of
-    /// the network. Null, as the launcher passes it, means: over HTTPS from Steam's public image CDN, and from
+    /// Gets the bytes at a network address, for a cover or hero art that is not on this machine: the launcher's
+    /// only use of the network. Null, as the launcher passes it, means: over HTTPS from Steam's public image CDN, and from
     /// nowhere else.
     /// </param>
     /// <exception cref="LibraryTooNewException">The library was written by a newer version of the launcher.</exception>
@@ -960,6 +964,131 @@ public sealed class Library : IDisposable
             var sent = await _fetchCover(cover.Address).ConfigureAwait(false);
             Pictures.Check(sent);
             return sent;
+        }
+    }
+
+    /// <summary>
+    /// The file of a Steam game's hero art, the wide picture across the top of its page in Steam; null for a game
+    /// added by hand, and for one whose hero art cannot be had now. Looked for when asked, in this order: the
+    /// launcher's own copy, Steam's cache of library pictures, which is read where it is, and Valve's public image
+    /// CDN, whose picture is checked as a cover is and kept as the launcher's own copy. A game's picture is
+    /// downloaded once however many ask for it at the same time; one that could not be downloaded is not asked for
+    /// again until the library is next opened. Never throws: whatever goes wrong costs the picture, and the log
+    /// says why.
+    /// </summary>
+    public async Task<string?> GetHeroAsync(Game game)
+    {
+        try
+        {
+            string key;
+            string? steam;
+            lock (_gate)
+            {
+                if (_disposed) return null;
+                // A game added by hand has none; nor has one that is no longer in the library.
+                if (Scalar("SELECT source_key FROM games WHERE id = $id AND source = 'Steam'", ("$id", game.Id))
+                    is not string found) return null;
+                (key, steam) = (found, SteamFolder);
+            }
+
+            // Named by the key and not by the id: no row points to the file, and a library built again gives its
+            // games other ids, where a key always names the same game. Steam keys are digits only.
+            var saved = Path.Combine(_heroes, $"steam-{key}.jpg");
+            if (File.Exists(saved)) return saved;
+            if (steam is not null && InSteamsCache(steam, key) is { } cached) return cached;
+
+            Task<string?>? download;
+            lock (_gate)
+            {
+                if (_disposed) return null;
+                if (File.Exists(saved)) return saved; // a download that ended since it was looked for
+                if (!_heroDownloads.TryGetValue(key, out download))
+                {
+                    if (_heroFailures.Contains(key)) return null;
+                    // On the thread pool: neither under the lock nor on the caller's thread, which may be the
+                    // interface's. The download takes the lock to end, so it is in the list before it leaves it.
+                    download = Task.Run(() => DownloadHero(key, game.Name, saved));
+                    _heroDownloads[key] = download;
+                }
+            }
+            return await download.ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            lock (_gate)
+            {
+                if (!_disposed) Note($"The hero art of \"{game.Name}\" could not be looked for: {e}");
+            }
+            return null;
+        }
+    }
+
+    // Where Steam's cache of library pictures has the hero art of this game, if it does: under the game's key, by
+    // its plain name, or else in a folder named by a hash, as Steam keeps newer pictures; of several such, the one
+    // written last. A folder that cannot be looked into counts as one without it.
+    // ponytail: Steam's file is served as it is, unchecked, where a download is decoded first: that would be a whole
+    // decode at every page open. Check it here if Steam is ever seen to leave pictures that cannot be shown.
+    static string? InSteamsCache(string steam, string key)
+    {
+        var folder = Path.Combine(steam, "appcache", "librarycache", key);
+        var plain = Path.Combine(folder, "library_hero.jpg");
+        if (File.Exists(plain)) return plain;
+        try
+        {
+            if (!Directory.Exists(folder)) return null;
+            return new DirectoryInfo(folder).EnumerateDirectories()
+                .Select(hashed => new FileInfo(Path.Combine(hashed.FullName, "library_hero.jpg")))
+                .Where(file => file.Exists)
+                .MaxBy(file => file.LastWriteTimeUtc)?.FullName;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    // Asks Steam's image CDN for a game's hero art, at the address its covers are found beside, and keeps what
+    // arrives as the launcher's own copy; returns where that is. A failure is remembered, logged once, and costs the
+    // picture until the library is next opened; null then.
+    async Task<string?> DownloadHero(string key, string name, string saved)
+    {
+        var address = new Uri($"https://{SteamCdn.Host}/store_item_assets/steam/apps/{key}/library_hero.jpg");
+        var part = saved + ".tmp";
+        try
+        {
+            // What the network sends is checked the way a cover is. Both the check and the writing take a moment,
+            // so neither holds the lock.
+            var picture = await _fetchCover(address).ConfigureAwait(false);
+            Pictures.Check(picture);
+            Directory.CreateDirectory(_heroes);
+            File.WriteAllBytes(part, picture);
+            // Put in place whole, so that a half-written file is never served; and under the lock, so that once the
+            // library is closed nothing more is written.
+            lock (_gate)
+            {
+                _heroDownloads.Remove(key);
+                if (_disposed)
+                {
+                    File.Delete(part);
+                    return null;
+                }
+                File.Move(part, saved, overwrite: true);
+                return saved;
+            }
+        }
+        catch (Exception e)
+        {
+            lock (_gate)
+            {
+                _heroDownloads.Remove(key);
+                _heroFailures.Add(key);
+                if (!_disposed)
+                {
+                    Note($"\"{name}\" has no hero art; it is not asked for again until the launcher is next started " +
+                        $"({address}): {e.Message}");
+                }
+            }
+            return null;
         }
     }
 
