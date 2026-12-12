@@ -96,6 +96,27 @@ public sealed class DataFolderTests : IDisposable
         Assert.Equal(new DataFolderChoice(Own + " check", null), choice);
     }
 
+    // The benchmark generates a library of made-up games and measures the launcher on it: whatever the command line
+    // also says, that never happens in the player's folder or in one the command line names.
+    [Theory]
+    [InlineData("benchmark", "--benchmark")]
+    [InlineData("benchmark-steam", "--benchmark-steam")]
+    [InlineData("benchmark", "--benchmark", "--data-folder", "OWN")]
+    [InlineData("benchmark", "--data-folder", "OWN", "--benchmark")]
+    [InlineData("benchmark-steam", "--data-folder", @"OWN\logs", "--benchmark-steam", "--crash")]
+    [InlineData("benchmark", "--data-folder", @"C:\Checks\GameLauncher", "--benchmark")]
+    [InlineData("benchmark", "--benchmark", "--data-folder")]
+    [InlineData("benchmark", "--benchmark", "--benchmark-steam")]
+    public void The_benchmark_runs_in_a_folder_of_its_own_whatever_else_the_command_line_says(
+        string folder, params string[] arguments)
+    {
+        var choice = Library.ChooseDataFolder([.. arguments.Select(argument => argument.Replace("OWN", Own))]);
+
+        Assert.Equal(new DataFolderChoice(Path.Combine(Path.GetTempPath(), "GameLauncher.Benchmark", folder), null), choice);
+        Assert.Equal(Path.Combine(Path.GetTempPath(), "GameLauncher.Benchmark"), Library.BenchmarkFolder);
+        Assert.False(choice.Folder!.StartsWith(Own, StringComparison.OrdinalIgnoreCase));
+    }
+
     [Fact]
     public void The_switch_without_a_path_is_refused() =>
         Assert.Equal(

@@ -81,6 +81,7 @@ public partial class App : Application
     static void RecordCrash(Exception exception)
     {
         if (DataFolder is not null) Library.RecordCrash(DataFolder, exception);
+        if (Benchmark.Kind is not null) Benchmark.Failed(exception.ToString());
     }
 
     /// <summary>
@@ -126,13 +127,15 @@ public partial class App : Application
         _oneInstance = new Mutex(false, InstanceName, out var first);
         if (!first)
         {
+            if (Benchmark.Kind is not null) Benchmark.Failed("another run of this benchmark is still going.");
             ShowRunningInstance();
-            Environment.Exit(0);
+            Environment.Exit(Benchmark.Kind is null ? 0 : 1);
         }
 
         try
         {
-            return Library.Open(DataFolder);
+            // The benchmark's own library is generated, and nothing in it can be started.
+            return Benchmark.Kind is null ? Library.Open(DataFolder) : Benchmark.Open(DataFolder);
         }
         catch (LibraryTooNewException)
         {
@@ -153,6 +156,7 @@ public partial class App : Application
         _window.Closed += (_, _) => viewModel.Close();
         // How a second start tells this window from that of a launcher with another data folder.
         SetPropW(WinRT.Interop.WindowNative.GetWindowHandle(_window), InstanceName, 1);
+        if (Benchmark.Kind is not null) Benchmark.Measure((MainWindow)_window, viewModel);
         _window.Activate();
         CrashIfAsked();
     }

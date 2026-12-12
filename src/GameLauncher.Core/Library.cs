@@ -355,21 +355,37 @@ public sealed class Library : IDisposable
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GameLauncher");
 
     /// <summary>
+    /// Where the hidden benchmark switches keep the libraries they generate and the figures they measure: a folder
+    /// of their own in the temporary folder, never the player's.
+    /// </summary>
+    public static string BenchmarkFolder { get; } = Path.Combine(Path.GetTempPath(), "GameLauncher.Benchmark");
+
+    /// <summary>
     /// The data folder of a launcher started with these command-line arguments: its own, unless
     /// "--data-folder &lt;path&gt;" names another. The library, the logs, the covers and the crash marker then all
     /// live in that one, which is created when missing. The switch is offered nowhere in the interface: it exists
     /// to keep checks and experiments away from the player's library. So it takes a full path on a drive, and never
-    /// the launcher's own folder or one inside it. Nothing is read or created here.
+    /// the launcher's own folder or one inside it. The benchmark switches, "--benchmark" and "--benchmark-steam",
+    /// each have a folder of their own in <see cref="BenchmarkFolder"/>, and "--data-folder" goes unheard beside
+    /// them. Nothing is read or created here.
     /// </summary>
     public static DataFolderChoice ChooseDataFolder(string[] arguments)
     {
-        var at = Array.IndexOf(arguments, "--data-folder");
-        if (at < 0) return new(OwnDataFolder, null);
-        if (at == arguments.Length - 1) return new(null, DataFolderRefusal.NoPath);
+        string path;
+        if (arguments.FirstOrDefault(argument => argument is "--benchmark" or "--benchmark-steam") is { } benchmark)
+        {
+            path = Path.Combine(BenchmarkFolder, benchmark[2..]);
+        }
+        else
+        {
+            var at = Array.IndexOf(arguments, "--data-folder");
+            if (at < 0) return new(OwnDataFolder, null);
+            if (at == arguments.Length - 1) return new(null, DataFolderRefusal.NoPath);
+            path = arguments[at + 1];
+        }
 
         // A letter, a colon and a separator. Anything else is relative to a place that depends on how the launcher
         // was started, or is a network or device path, which may be the own folder by another name.
-        var path = arguments[at + 1];
         if (path.Length < 3 || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] is not ('\\' or '/'))
             return new(null, DataFolderRefusal.NotAFullPath);
 

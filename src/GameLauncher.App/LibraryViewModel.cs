@@ -33,10 +33,16 @@ public sealed partial class LibraryViewModel : ObservableObject
         // shows all that has changed: while a look is waiting for the interface thread, no second one is queued.
         library.Changed += () =>
         {
-            if (Interlocked.Exchange(ref _changesQueued, 1) == 0) _interfaceThread.Post(_ => AroundLibraryChange(ShowChanges), null);
+            if (Interlocked.Exchange(ref _changesQueued, 1) == 0) _interfaceThread.Post(_ => LookAtLibrary(), null);
         };
         RefreshCommand.Execute(null);
     }
+
+    /// <summary>
+    /// Brings the grid up to date with the library, as every change the library announces does. The benchmark calls
+    /// it to measure what that costs while the grid scrolls.
+    /// </summary>
+    internal void LookAtLibrary() => AroundLibraryChange(ShowChanges);
 
     /// <summary>
     /// Runs each update of the grid that the library itself asked for, the player having done nothing: the window
@@ -198,12 +204,16 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Whether the grid is shown: not while its view is empty.</summary>
     public static Visibility Shown(bool empty) => empty ? Visibility.Collapsed : Visibility.Visible;
 
+    /// <summary>How many cover pictures tiles have asked for since the start: the benchmark's proof that tiles came.</summary>
+    internal static int PicturesMade { get; private set; }
+
     /// <summary>
     /// A picture file as a bitmap that is decoded at the size it is shown at, not the size of the file: a picture
     /// that fills a frame of this height, in the units of the layout. The width follows from the picture's shape.
     /// </summary>
     public static ImageSource Picture(string file, int height)
     {
+        PicturesMade++;
         var picture = new BitmapImage { DecodePixelType = DecodePixelType.Logical, DecodePixelHeight = height };
         picture.UriSource = new Uri(file); // the size has to be set before the source
         return picture;
