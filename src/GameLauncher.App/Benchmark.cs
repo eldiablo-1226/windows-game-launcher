@@ -288,8 +288,12 @@ static class Benchmark
         File.AppendAllText(Results, Invariant($"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {Kind} {outcome}{prepared} version={version}{Environment.NewLine}"));
     }
 
-    /// <summary>Writes why the run failed; the process is going down already.</summary>
-    public static void Failed(string reason)
+    /// <summary>
+    /// Writes why the run failed and ends it with code 1: also for an exception the framework only reports and
+    /// would carry on after, so that a run never writes "failed" and then exits with 0.
+    /// </summary>
+    [DoesNotReturn]
+    public static void Fail(string reason)
     {
         try
         {
@@ -299,12 +303,6 @@ static class Benchmark
         {
             // Nowhere to say it: the exit code does.
         }
-    }
-
-    [DoesNotReturn]
-    static void Fail(string reason)
-    {
-        Failed(reason);
         Environment.Exit(1);
     }
 

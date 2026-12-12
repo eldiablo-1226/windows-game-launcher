@@ -81,7 +81,7 @@ public partial class App : Application
     static void RecordCrash(Exception exception)
     {
         if (DataFolder is not null) Library.RecordCrash(DataFolder, exception);
-        if (Benchmark.Kind is not null) Benchmark.Failed(exception.ToString());
+        if (Benchmark.Kind is not null) Benchmark.Fail(exception.ToString());
     }
 
     /// <summary>
@@ -127,9 +127,9 @@ public partial class App : Application
         _oneInstance = new Mutex(false, InstanceName, out var first);
         if (!first)
         {
-            if (Benchmark.Kind is not null) Benchmark.Failed("another run of this benchmark is still going.");
+            if (Benchmark.Kind is not null) Benchmark.Fail("another run of this benchmark is still going.");
             ShowRunningInstance();
-            Environment.Exit(Benchmark.Kind is null ? 0 : 1);
+            Environment.Exit(0);
         }
 
         try
