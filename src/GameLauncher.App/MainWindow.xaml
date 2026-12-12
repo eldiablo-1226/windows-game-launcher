@@ -67,7 +67,7 @@
                                 Text="{x:Bind ViewModel.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             </NavigationView.AutoSuggestBox>
 
-            <Grid>
+            <Grid x:Name="Views">
                 <Grid x:Name="LibraryView" Padding="24,16,0,0" RowSpacing="8">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -367,13 +367,8 @@
                     </Grid>
                 </ScrollViewer>
 
-                <!-- A game's page, in place of the library. Alt+Left leads back, from anywhere in the window, as the
-                     pane's Back button does; no tooltip of the page says so. -->
-                <local:GamePage x:Name="GameView" Visibility="Collapsed" KeyboardAcceleratorPlacementMode="Hidden">
-                    <local:GamePage.KeyboardAccelerators>
-                        <KeyboardAccelerator Modifiers="Menu" Key="Left" Invoked="Back_Invoked" />
-                    </local:GamePage.KeyboardAccelerators>
-                </local:GamePage>
+                <!-- A game's page goes here, in place of the library: MainWindow.Page makes it the first time a game is
+                     opened, so that no start's first frame waits for it. -->
             </Grid>
         </NavigationView>
     </Grid>

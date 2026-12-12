@@ -87,24 +87,9 @@ public sealed partial class MainWindow : Window
             show();
             if (onTile) FocusSelected();
         };
-        GameView.Play += Launch;
-        GameView.SaveDetails = SaveDetails;
         // A field still being typed in when the window closes is saved, as Back saves it: before the library closes,
         // whose handler the application adds after this one.
-        Closed += (_, _) => GameView.SaveFields();
-        // Alt+Left in a field of the page leads back too: a field with text in it would take it as Left, and the
-        // accelerator would never hear it.
-        GameView.PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key != VirtualKey.Left || !e.KeyStatus.IsMenuKeyDown || e.OriginalSource is not TextBox) return;
-            e.Handled = true;
-            GoBack();
-        };
-        GameView.FavoriteButton.Click += PageFavorite_Click;
-        GameView.HideButton.Click += PageHide_Click;
-        GameView.RemoveButton.Click += PageRemove_Click;
-        GameView.LaunchFailedBar.Closed += Bar_Closed;
-        GameView.RemoveFailedBar.Closed += Bar_Closed;
+        Closed += (_, _) => GameView?.SaveFields();
         // A press on the grid is heard handled or not: a tile marks it handled, for its selection.
         GamesGrid.AddHandler(UIElement.PointerPressedEvent,
             new PointerEventHandler((_, e) => _press = e.GetCurrentPoint(null)), handledEventsToo: true);
@@ -143,7 +128,45 @@ public sealed partial class MainWindow : Window
         var clear = e.DisplayMode == NavigationViewDisplayMode.Minimal ? 72 : 0;
         LibraryHeader.Margin = new(clear, 0, 24, 0);
         SettingsTitle.Margin = new(clear, 0, 0, 12);
-        GameView.Margin = new(0, clear > 0 ? 40 : 0, 0, 0);
+        if (GameView is not null) GameView.Margin = PageMargin;
+    }
+
+    Thickness PageMargin => new(0, Navigation.DisplayMode == NavigationViewDisplayMode.Minimal ? 40 : 0, 0, 0);
+
+    // The game's page, in place of the library, made the first time a game is opened (Page): a page in the tree from
+    // the start, if only collapsed, made every start's first frame wait for it (about 10 ms with 5,000 games).
+    GamePage GameView = null!;
+
+    GamePage Page()
+    {
+        if (GameView is not null) return GameView;
+        var page = GameView = new GamePage
+        {
+            Visibility = Visibility.Collapsed, Margin = PageMargin,
+            // Alt+Left leads back, from anywhere in the window, as the pane's Back button does; no tooltip of the
+            // page says so.
+            KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden,
+        };
+        var back = new KeyboardAccelerator { Modifiers = VirtualKeyModifiers.Menu, Key = VirtualKey.Left };
+        back.Invoked += Back_Invoked;
+        page.KeyboardAccelerators.Add(back);
+        Views.Children.Add(page);
+        page.Play += Launch;
+        page.SaveDetails = SaveDetails;
+        // Alt+Left in a field of the page leads back too: a field with text in it would take it as Left, and the
+        // accelerator would never hear it.
+        page.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Left || !e.KeyStatus.IsMenuKeyDown || e.OriginalSource is not TextBox) return;
+            e.Handled = true;
+            GoBack();
+        };
+        page.FavoriteButton.Click += PageFavorite_Click;
+        page.HideButton.Click += PageHide_Click;
+        page.RemoveButton.Click += PageRemove_Click;
+        page.LaunchFailedBar.Closed += Bar_Closed;
+        page.RemoveFailedBar.Closed += Bar_Closed;
+        return page;
     }
 
     // The count of the view, or why it is empty, said by a screen reader without moving the keyboard: the latest
@@ -241,8 +264,8 @@ public sealed partial class MainWindow : Window
     // goes, rather than name it by an old name or speak of a game that is gone.
     void CloseBarsAbout(Game game)
     {
-        foreach (var bar in (InfoBar[])[LaunchFailedBar, RemoveFailedBar, GameView.LaunchFailedBar, GameView.RemoveFailedBar])
-            if (bar.Tag is long id && id == game.Id) bar.IsOpen = false;
+        foreach (var bar in new[] { LaunchFailedBar, RemoveFailedBar, GameView?.LaunchFailedBar, GameView?.RemoveFailedBar })
+            if (bar?.Tag is long id && id == game.Id) bar.IsOpen = false;
     }
 
     // A bar closed with its own button had the keyboard: it goes back to the grid.
@@ -310,7 +333,7 @@ public sealed partial class MainWindow : Window
         _gridOffset = ScrollerOf(GamesGrid)?.VerticalOffset ?? 0;
         if (GamesGrid.ContainerFromItem(game) is GridViewItem tile) Motion.Settle(tile);
         Motion.CoverFrom(GamesGrid, game);
-        GameView.Open(game, _press);
+        Page().Open(game, _press);
         ViewModel.Open(game);
         GameView.FocusFirstAction();
         Motion.CoverTo(GameView.CoverCard);
@@ -320,6 +343,7 @@ public sealed partial class MainWindow : Window
     // the game is closed. It follows every change to the game.
     void ShowGame(Game? game)
     {
+        if (GameView is null) return; // no game has been opened yet
         if (game is not null) GameView.Show(game);
         var shown = game is not null;
         GameView.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
