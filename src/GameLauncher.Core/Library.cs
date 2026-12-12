@@ -19,9 +19,15 @@ namespace GameLauncher.Core;
 /// </param>
 /// <param name="Favorite">Set by the player. Kept whatever happens to the game in its store.</param>
 /// <param name="Hidden">Set by the player: the game is in the hidden view only. Kept like <paramref name="Favorite"/>.</param>
+/// <param name="Manual">How a game the player added by hand is started; null for a game a store found.</param>
 public sealed record Game(
     long Id, string Name, TimeSpan TimePlayed, DateTimeOffset? LastPlayed, string? Cover, bool CoverIsIcon,
-    bool Installed, bool Favorite, bool Hidden);
+    bool Installed, bool Favorite, bool Hidden, ManualDetails? Manual);
+
+/// <summary>How a game added by hand is started.</summary>
+/// <param name="Arguments">Handed to the game exactly as the player typed them; empty for none.</param>
+/// <param name="WorkingFolder">The folder the game starts in; null for the folder of its executable.</param>
+public sealed record ManualDetails(string Executable, string Arguments, string? WorkingFolder);
 
 /// <summary>The order a query returns games in. Games that tie come in the order of their names.</summary>
 public enum SortOrder
@@ -70,19 +76,30 @@ public enum InterfaceLanguage
     Russian,
 }
 
-/// <summary>Why a game could not be added.</summary>
-public enum AddGameFailure
+/// <summary>Why a game added by hand could not be added or changed as asked. Nothing was changed.</summary>
+public enum ManualGameFailure
 {
+    /// <summary>The name is empty, or nothing but spaces.</summary>
+    NameMissing,
+
+    /// <summary>The working folder is not a full path, or there is no such folder.</summary>
+    WorkingFolderNotFound,
+
+    /// <summary>Another game of the library has this executable.</summary>
     AlreadyInLibrary,
 }
 
-/// <summary>The game that was added, or the reason it was refused.</summary>
-public sealed record AddGameResult(Game? Game, AddGameFailure? Failure);
+/// <summary>The game as it was added or changed, or the reason it was refused.</summary>
+public sealed record ManualGameResult(Game? Game, ManualGameFailure? Failure);
 
 /// <summary>Why a game could not be launched.</summary>
 public enum LaunchFailure
 {
     ExecutableMissing,
+
+    /// <summary>The working folder set for the game is not there.</summary>
+    WorkingFolderMissing,
+
     CouldNotStart,
     AlreadyRunning,
 
@@ -221,6 +238,11 @@ public sealed class Library : IDisposable
         """
         ALTER TABLE games ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE games ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0
+        """,
+        // How a manual game is started. No working folder means the executable's.
+        """
+        ALTER TABLE games ADD COLUMN arguments TEXT;
+        ALTER TABLE games ADD COLUMN working_folder TEXT
         """,
     ];
 
@@ -478,10 +500,8 @@ public sealed class Library : IDisposable
         {
             // A source's view is named as its games' source is stored: "Steam", "Manual".
             using var command = Command(
+                GameRows +
                 """
-                SELECT g.id, g.name, COALESCE(SUM(s.last_seen - s.started), 0), MAX(s.started), g.cover, g.cover_is_icon,
-                       g.installed, g.favorite, g.hidden
-                FROM games g LEFT JOIN sessions s ON s.game_id = g.id
                 WHERE (g.installed = 1 OR $all) AND g.hidden = $hidden AND (g.favorite = 1 OR NOT $favorites)
                   AND (g.source = $source OR $source IS NULL)
                 GROUP BY g.id
@@ -495,18 +515,7 @@ public sealed class Library : IDisposable
             {
                 // Searched and sorted here and not by SQLite, whose LIKE, lower() and NOCASE know the case of
                 // ASCII letters only: "ведьмак" would not find "ВЕДЬМАК".
-                var name = reader.GetString(1);
-                if (!name.Contains(search, StringComparison.OrdinalIgnoreCase)) continue;
-                games.Add(new Game(
-                    reader.GetInt64(0),
-                    name,
-                    TimeSpan.FromMilliseconds(reader.GetInt64(2)),
-                    reader.IsDBNull(3) ? null : DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(3)),
-                    reader.IsDBNull(4) ? null : Path.Combine(_covers, reader.GetString(4)),
-                    reader.GetBoolean(5),
-                    reader.GetBoolean(6),
-                    reader.GetBoolean(7),
-                    reader.GetBoolean(8)));
+                if (reader.GetString(1).Contains(search, StringComparison.OrdinalIgnoreCase)) games.Add(GameFrom(reader));
             }
         }
 
@@ -525,13 +534,49 @@ public sealed class Library : IDisposable
         return games;
     }
 
+    // The columns a game is read from, for GameFrom; the caller adds the conditions and "GROUP BY g.id".
+    const string GameRows =
+        """
+        SELECT g.id, g.name, COALESCE(SUM(s.last_seen - s.started), 0), MAX(s.started), g.cover, g.cover_is_icon,
+               g.installed, g.favorite, g.hidden, g.source = 'Manual', g.executable, g.arguments, g.working_folder
+        FROM games g LEFT JOIN sessions s ON s.game_id = g.id
+
+        """;
+
+    Game GameFrom(SqliteDataReader row) => new(
+        row.GetInt64(0),
+        row.GetString(1),
+        TimeSpan.FromMilliseconds(row.GetInt64(2)),
+        row.IsDBNull(3) ? null : DateTimeOffset.FromUnixTimeMilliseconds(row.GetInt64(3)),
+        row.IsDBNull(4) ? null : Path.Combine(_covers, row.GetString(4)),
+        row.GetBoolean(5),
+        row.GetBoolean(6),
+        row.GetBoolean(7),
+        row.GetBoolean(8),
+        row.GetBoolean(9) ? new(row.GetString(10), row[11] as string ?? "", row[12] as string) : null);
+
+    // Callers hold _gate.
+    Game Find(long id)
+    {
+        using var command = Command(GameRows + "WHERE g.id = $id GROUP BY g.id", ("$id", id));
+        using var reader = command.ExecuteReader();
+        reader.Read();
+        return GameFrom(reader);
+    }
+
     /// <summary>
     /// Adds a game by its executable. Its cover is <paramref name="coverImage"/>, copied into the data folder; or,
     /// with no image or one that cannot be shown, the icon of the executable; or, with no icon either, nothing.
     /// A cover that could not be made never keeps the game from being added: the log says why.
     /// </summary>
-    public AddGameResult AddManualGame(string executablePath, string name, string? coverImage = null)
+    /// <param name="arguments">Handed to the game at each launch exactly as given.</param>
+    /// <param name="workingFolder">
+    /// A full path to the folder the game is started in; null or empty for the folder of its executable.
+    /// </param>
+    public ManualGameResult AddManualGame(
+        string executablePath, string name, string? coverImage = null, string arguments = "", string? workingFolder = null)
     {
+        if (Tidy(ref name, ref workingFolder) is { } refused) return new(null, refused);
         // The source key is the path as Windows compares it: absolute and case-insensitive (SQLite's NOCASE
         // folds ASCII only).
         var path = Path.GetFullPath(executablePath);
@@ -540,26 +585,124 @@ public sealed class Library : IDisposable
         {
             var id = Scalar(
                 """
-                INSERT INTO games (source, source_key, name, executable) VALUES ('Manual', $key, $name, $path)
+                INSERT INTO games (source, source_key, name, executable, arguments, working_folder)
+                VALUES ('Manual', $key, $name, $path, $arguments, $folder)
                 ON CONFLICT (source, source_key) DO NOTHING
                 RETURNING id
                 """,
-                ("$key", path.ToUpperInvariant()), ("$name", name), ("$path", path));
-            if (id is null) return new(null, AddGameFailure.AlreadyInLibrary);
+                ("$key", path.ToUpperInvariant()), ("$name", name), ("$path", path), ("$arguments", arguments),
+                ("$folder", (object?)workingFolder ?? DBNull.Value));
+            if (id is null) return new(null, ManualGameFailure.AlreadyInLibrary);
             added = (long)id;
         }
 
         // Outside the lock: decoding a large picture takes a moment, and running games write their sessions.
         var (cover, isIcon) = SaveCover(added, name, path, coverImage);
-        if (cover is not null)
+        lock (_gate)
         {
-            lock (_gate)
+            if (cover is not null)
             {
                 Execute("UPDATE games SET cover = $cover, cover_is_icon = $icon WHERE id = $id",
                     ("$cover", cover), ("$icon", isIcon), ("$id", added));
             }
+            return new(Find(added), null);
         }
-        return new(new Game(added, name, TimeSpan.Zero, null, cover is null ? null : Path.Combine(_covers, cover), isIcon, true, false, false), null);
+    }
+
+    /// <summary>
+    /// Changes a game added by hand: what <see cref="AddManualGame"/> takes, given anew. The game stays the same
+    /// game: its time played, its flags and its sessions stay, and a session that is running goes on. A new
+    /// executable is used from the next launch on, and is what makes the game a duplicate from now on.
+    /// </summary>
+    /// <param name="coverImage">
+    /// The picture to be the cover: the game's own <see cref="Game.Cover"/> to keep it, another picture to copy into
+    /// the data folder in its place, or null for the icon of the executable. An icon is read again only when the
+    /// executable changed or the cover was not the icon.
+    /// </param>
+    /// <exception cref="InvalidOperationException">The game was not added by hand, or is no longer in the library.</exception>
+    public ManualGameResult EditManualGame(
+        Game game, string executablePath, string name, string? coverImage, string arguments = "", string? workingFolder = null)
+    {
+        if (Tidy(ref name, ref workingFolder) is { } refused) return new(null, refused);
+        var path = Path.GetFullPath(executablePath);
+        string executableWas;
+        string? coverWas;
+        bool wasIcon;
+        lock (_gate)
+        {
+            using (var command = Command(
+                "SELECT executable, cover, cover_is_icon FROM games WHERE id = $id AND source = 'Manual'", ("$id", game.Id)))
+            using (var reader = command.ExecuteReader())
+            {
+                if (!reader.Read()) throw new InvalidOperationException($"\"{game.Name}\" is not a game added by hand.");
+                (executableWas, coverWas, wasIcon) = (reader.GetString(0), reader[1] as string, reader.GetBoolean(2));
+            }
+            if (Scalar("SELECT 1 FROM games WHERE source = 'Manual' AND source_key = $key AND id <> $id",
+                    ("$key", path.ToUpperInvariant()), ("$id", game.Id)) is not null)
+                return new(null, ManualGameFailure.AlreadyInLibrary);
+        }
+
+        var keep = coverImage is null
+            ? wasIcon && path.Equals(executableWas, StringComparison.OrdinalIgnoreCase)
+            : !wasIcon && coverWas is not null && coverImage == Path.Combine(_covers, coverWas);
+        // Outside the lock, as when adding. A new cover is a new file, never the old one written over.
+        var (cover, isIcon) = keep ? (coverWas, wasIcon) : SaveCover(game.Id, name, path, coverImage);
+        lock (_gate)
+        {
+            Execute(
+                """
+                UPDATE games SET source_key = $key, name = $name, executable = $path, arguments = $arguments,
+                                 working_folder = $folder, cover = $cover, cover_is_icon = $icon
+                WHERE id = $id
+                """,
+                ("$key", path.ToUpperInvariant()), ("$name", name), ("$path", path), ("$arguments", arguments),
+                ("$folder", (object?)workingFolder ?? DBNull.Value), ("$cover", (object?)cover ?? DBNull.Value),
+                ("$icon", isIcon), ("$id", game.Id));
+        }
+        if (!keep && coverWas is not null) DeleteCover(coverWas);
+        // Not the arguments: a game may be handed a password that way.
+        Note($"\"{game.Name}\" edited: now \"{name}\", {path}, working folder " +
+            $"{workingFolder ?? "of the executable"}, cover {(keep ? "kept" : cover ?? "none")}.");
+        lock (_gate) return new(Find(game.Id), null);
+    }
+
+    /// <summary>
+    /// Takes a game added by hand out of the library, with its sessions and its cover in the data folder. Nothing
+    /// outside the data folder is touched: the game's files stay where they are. A game that is running is not
+    /// removed, so that its session is neither cut off nor lost: false then, and nothing changes.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The game was not added by hand, or is no longer in the library.</exception>
+    public bool RemoveManualGame(Game game)
+    {
+        string? cover;
+        lock (_gate)
+        {
+            using (var command = Command("SELECT cover FROM games WHERE id = $id AND source = 'Manual'", ("$id", game.Id)))
+            using (var reader = command.ExecuteReader())
+            {
+                if (!reader.Read()) throw new InvalidOperationException($"\"{game.Name}\" is not a game added by hand.");
+                cover = reader[0] as string;
+            }
+            if (_running.Contains(game.Id)) return false;
+            // One statement, so one transaction: the sessions go with the game (ON DELETE CASCADE).
+            Execute("DELETE FROM games WHERE id = $id", ("$id", game.Id));
+        }
+        if (cover is not null) DeleteCover(cover);
+        Note($"\"{game.Name}\" was removed from the library, with its sessions and its cover.");
+        return true;
+    }
+
+    // Puts the name and the working folder as they are kept: without spaces around them, and no folder for an empty
+    // one. Returns what makes them unusable, if anything does.
+    static ManualGameFailure? Tidy(ref string name, ref string? workingFolder)
+    {
+        name = name.Trim();
+        workingFolder = string.IsNullOrWhiteSpace(workingFolder) ? null : workingFolder.Trim();
+        if (name == "") return ManualGameFailure.NameMissing;
+        // A relative path would be relative to wherever the launcher happens to be started from.
+        if (workingFolder is not null && !(Path.IsPathFullyQualified(workingFolder) && Directory.Exists(workingFolder)))
+            return ManualGameFailure.WorkingFolderNotFound;
+        return null;
     }
 
     /// <summary>
@@ -615,16 +758,31 @@ public sealed class Library : IDisposable
         return (null, false);
     }
 
-    // Writes a picture into the covers folder as the cover of this game and returns the file's name. The extension
-    // is that of where the picture came from, for whoever looks into the folder: Windows tells the format by the
-    // content.
+    // Writes a picture into the covers folder as the cover of this game and returns the file's name: the game's id
+    // and a part never used before, since the interface keeps showing the picture it once read under a name. The
+    // extension is that of where the picture came from, for whoever looks into the folder: Windows tells the format
+    // by the content.
     string StoreCover(long game, string origin, byte[] picture)
     {
         var extension = Path.GetExtension(origin).ToLowerInvariant();
         if (!extension.Skip(1).All(char.IsAsciiLetterOrDigit)) extension = "";
+        var file = $"{game}-{Guid.NewGuid():N}{extension}";
         Directory.CreateDirectory(_covers);
-        File.WriteAllBytes(Path.Combine(_covers, game + extension), picture);
-        return game + extension;
+        File.WriteAllBytes(Path.Combine(_covers, file), picture);
+        return file;
+    }
+
+    // A cover no game uses any more. One that cannot be deleted stays behind, unused; the log says so.
+    void DeleteCover(string file)
+    {
+        try
+        {
+            File.Delete(Path.Combine(_covers, file));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Note($"The cover file {file} is no longer used and could not be deleted: {e.Message}");
+        }
     }
 
     /// <summary>
@@ -804,8 +962,8 @@ public sealed class Library : IDisposable
     }
 
     /// <summary>
-    /// Starts the game and records its session. A game added by hand is started in the folder of its executable,
-    /// and its session lasts until that process exits. A Steam game is started by Steam, and its session lasts
+    /// Starts the game and records its session. A game added by hand is started with its arguments in its working
+    /// folder, and its session lasts until that process exits. A Steam game is started by Steam, and its session lasts
     /// while a process from its install folder is running; when none appears, nothing is recorded.
     /// Returns null when the game was started, or Steam was asked to start it; otherwise the reason it was not.
     /// A failed launch records nothing. A game that is not installed is not asked of its store.
@@ -814,12 +972,13 @@ public sealed class Library : IDisposable
     // call if a slow start ever freezes the window.
     public LaunchFailure? Launch(Game game)
     {
-        string? source = null, key = null, executable = null, installFolder = null;
+        string? source = null, key = null, executable = null, installFolder = null, arguments = null, workingFolder = null;
         var installed = true;
         lock (_gate)
         {
             using (var command = Command(
-                "SELECT source, source_key, executable, install_folder, installed FROM games WHERE id = $id", ("$id", game.Id)))
+                "SELECT source, source_key, executable, install_folder, installed, arguments, working_folder FROM games WHERE id = $id",
+                ("$id", game.Id)))
             using (var reader = command.ExecuteReader())
             {
                 if (reader.Read())
@@ -827,6 +986,7 @@ public sealed class Library : IDisposable
                     (source, key) = (reader.GetString(0), reader.GetString(1));
                     (executable, installFolder) = (reader[2] as string, reader[3] as string);
                     installed = reader.GetBoolean(4);
+                    (arguments, workingFolder) = (reader[5] as string, reader[6] as string);
                 }
             }
             // A game that is still running, or that Steam is still starting, is not started again: its two
@@ -837,7 +997,7 @@ public sealed class Library : IDisposable
 
         var failure = !installed ? LaunchFailure.NotInstalled
             : source == "Steam" ? StartThroughSteam(game, key!, installFolder)
-            : Start(game, executable);
+            : Start(game, executable, arguments ?? "", workingFolder);
         if (failure is not null && installed) lock (_gate) _running.Remove(game.Id);
         Note(failure is null ? $"Launched \"{game.Name}\"." : $"Could not launch \"{game.Name}\": {failure}.");
         return failure;
@@ -956,14 +1116,16 @@ public sealed class Library : IDisposable
         static long Seconds(double milliseconds) => (long)Math.Round(milliseconds / 1000);
     }
 
-    LaunchFailure? Start(Game game, string? executable)
+    LaunchFailure? Start(Game game, string? executable, string arguments, string? workingFolder)
     {
         if (!File.Exists(executable)) return LaunchFailure.ExecutableMissing;
+        workingFolder ??= Path.GetDirectoryName(executable)!;
+        if (!Directory.Exists(workingFolder)) return LaunchFailure.WorkingFolderMissing;
 
         Task exited;
         try
         {
-            exited = _processes.Start(executable, Path.GetDirectoryName(executable)!);
+            exited = _processes.Start(executable, arguments, workingFolder);
         }
         catch (Win32Exception)
         {

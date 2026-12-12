@@ -151,7 +151,7 @@ public sealed class CoverTests : IDisposable
         using var library = Library.Open(_dataFolder);
         var game = library.AddManualGame(executable, "Hollow", first).Game!;
 
-        Assert.Equal(AddGameFailure.AlreadyInLibrary, library.AddManualGame(executable, "Hollow again", second).Failure);
+        Assert.Equal(ManualGameFailure.AlreadyInLibrary, library.AddManualGame(executable, "Hollow again", second).Failure);
 
         Assert.Equal(game, library.GetGames().Single());
         Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(game.Cover!));
@@ -162,9 +162,14 @@ public sealed class CoverTests : IDisposable
     // Icon pictures are square; one of 256 pixels is recorded as 0, since a byte holds no more.
     string ExecutableWithIcon(params byte[][] pictures) => ExecutableWithIcon(pictures.Length, pictures);
 
-    string ExecutableWithIcon(int announced, params byte[][] pictures)
+    string ExecutableWithIcon(int announced, params byte[][] pictures) =>
+        WriteExecutableWithIcon(Path.Combine(_elsewhere, "hollow.exe"), announced, pictures);
+
+    internal static string WriteExecutableWithIcon(string executable, params byte[][] pictures) =>
+        WriteExecutableWithIcon(executable, pictures.Length, pictures);
+
+    static string WriteExecutableWithIcon(string executable, int announced, params byte[][] pictures)
     {
-        var executable = Path.Combine(_elsewhere, "hollow.exe");
         File.Copy(typeof(CoverTests).Assembly.Location, executable); // a real executable file with no icon in it
         var update = BeginUpdateResource(executable, false);
         Assert.NotEqual(0, update);

@@ -13,7 +13,6 @@
   <data name="ManualNavItem.Content" xml:space="preserve"><value>Added manually</value></data>
   <data name="HiddenNavItem.Content" xml:space="preserve"><value>Hidden</value></data>
   <data name="AddGameButton.Content" xml:space="preserve"><value>Add game</value></data>
-  <data name="AlreadyInLibraryBar.Message" xml:space="preserve"><value>This game is already in the library.</value></data>
   <data name="AddGameDialog.Title" xml:space="preserve"><value>Add game</value></data>
   <data name="AddGameDialog.PrimaryButtonText" xml:space="preserve"><value>Add</value></data>
   <data name="AddGameDialog.CloseButtonText" xml:space="preserve"><value>Cancel</value></data>
@@ -24,16 +23,38 @@
   <data name="AddGameCoverHint.Text" xml:space="preserve"><value>Without an image, the game's icon is used.</value></data>
   <data name="CoverUnreadableBar.Message" xml:space="preserve"><value>This file cannot be shown as a cover.</value></data>
   <data name="CoverPreview.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Cover preview</value></data>
+  <data name="GameExecutableBox.Header" xml:space="preserve"><value>Executable file</value></data>
+  <data name="ChooseExecutableButton.Content" xml:space="preserve"><value>Browse</value></data>
+  <data name="ChooseExecutableButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Choose the executable file</value></data>
+  <data name="GameArgumentsBox.Header" xml:space="preserve"><value>Launch arguments</value></data>
+  <data name="GameArgumentsBox.PlaceholderText" xml:space="preserve"><value>None</value></data>
+  <data name="GameWorkingFolderBox.Header" xml:space="preserve"><value>Working folder</value></data>
+  <data name="GameWorkingFolderBox.PlaceholderText" xml:space="preserve"><value>The folder of the executable file</value></data>
+  <data name="ChooseWorkingFolderButton.Content" xml:space="preserve"><value>Browse</value></data>
+  <data name="ChooseWorkingFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Choose the working folder</value></data>
+  <data name="GameFailure_NameMissing" xml:space="preserve"><value>Enter a name.</value></data>
+  <data name="GameFailure_WorkingFolderNotFound" xml:space="preserve"><value>This folder was not found. Enter the full path of a folder that exists, or leave the field empty to use the folder of the executable file.</value></data>
+  <data name="GameFailure_AlreadyInLibrary" xml:space="preserve"><value>Another game in the library already uses this file.</value></data>
+  <data name="EditGameDialog_Title" xml:space="preserve"><value>Edit game</value></data>
+  <data name="EditGameDialog_Save" xml:space="preserve"><value>Save</value></data>
   <data name="PlayMenuItem.Text" xml:space="preserve"><value>Play</value></data>
   <data name="AddFavoriteMenuItem.Text" xml:space="preserve"><value>Add to favorites</value></data>
   <data name="RemoveFavoriteMenuItem.Text" xml:space="preserve"><value>Remove from favorites</value></data>
   <data name="HideMenuItem.Text" xml:space="preserve"><value>Hide</value></data>
   <data name="UnhideMenuItem.Text" xml:space="preserve"><value>Unhide</value></data>
+  <data name="EditMenuItem.Text" xml:space="preserve"><value>Edit</value></data>
+  <data name="RemoveMenuItem.Text" xml:space="preserve"><value>Remove from library</value></data>
+  <data name="RemoveGame_Title" xml:space="preserve"><value>Remove {0} from the library?</value></data>
+  <data name="RemoveGame_Message" xml:space="preserve"><value>The time played recorded for this game will be lost. The game's files stay where they are: nothing is deleted from the disk.</value></data>
+  <data name="RemoveGame_Remove" xml:space="preserve"><value>Remove</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="RemoveFailed_Running" xml:space="preserve"><value>Could not remove {0}: it is running. Close the game, then remove it.</value></data>
   <data name="TimePlayed_Never" xml:space="preserve"><value>Not played yet</value></data>
   <data name="TimePlayed_UnderAMinute" xml:space="preserve"><value>Less than a minute</value></data>
   <data name="TimePlayed_Minutes" xml:space="preserve"><value>{0} min</value></data>
   <data name="TimePlayed_Hours" xml:space="preserve"><value>{0} h {1} min</value></data>
   <data name="LaunchFailed_ExecutableMissing" xml:space="preserve"><value>Could not start {0}: its executable file was not found.</value></data>
+  <data name="LaunchFailed_WorkingFolderMissing" xml:space="preserve"><value>Could not start {0}: its working folder was not found.</value></data>
   <data name="LaunchFailed_CouldNotStart" xml:space="preserve"><value>Could not start {0}: Windows could not run its executable file.</value></data>
   <data name="LaunchFailed_AlreadyRunning" xml:space="preserve"><value>Could not start {0}: it is already running.</value></data>
   <data name="LaunchFailed_CouldNotOpenSteam" xml:space="preserve"><value>Could not start {0}: Windows could not open Steam.</value></data>

@@ -71,9 +71,41 @@ public sealed partial class MainWindow : Window
         var file = await picker.PickSingleFileAsync();
         if (file is null) return;
 
-        var dialog = new AddGameDialog(AppWindow.Id, file.Path, Library.SuggestName(file.Path)) { XamlRoot = Content.XamlRoot };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
-            ViewModel.AddGame(file.Path, dialog.GameName, dialog.CoverImage);
+        await new GameDialog(AppWindow.Id, file.Path, Library.SuggestName(file.Path), null, dialog =>
+            ViewModel.AddGame(dialog.Executable, dialog.GameName, dialog.CoverImage, dialog.Arguments, dialog.WorkingFolder))
+        { XamlRoot = Content.XamlRoot }.ShowAsync();
+    }
+
+    async void Edit(Game game)
+    {
+        await new GameDialog(AppWindow.Id, game.Manual!.Executable, game.Name, game, dialog =>
+            ViewModel.EditGame(game, dialog.Executable, dialog.GameName, dialog.CoverImage, dialog.Arguments, dialog.WorkingFolder))
+        { XamlRoot = Content.XamlRoot }.ShowAsync();
+        FocusSelected(); // its tile was made anew when it changed
+    }
+
+    // Removing loses the hours for good, so the question says so, and the safe answer is the one Enter and Escape give.
+    async void Remove(Game game)
+    {
+        var question = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
+            Title = string.Format(_strings.GetString("RemoveGame_Title"), game.Name),
+            Content = new TextBlock { Text = _strings.GetString("RemoveGame_Message"), TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = _strings.GetString("RemoveGame_Remove"),
+            CloseButtonText = _strings.GetString("Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await question.ShowAsync() != ContentDialogResult.Primary) return;
+
+        if (ViewModel.RemoveGame(game)) RemoveFailedBar.IsOpen = false;
+        else
+        {
+            RemoveFailedBar.Message = string.Format(_strings.GetString("RemoveFailed_Running"), game.Name);
+            RemoveFailedBar.IsOpen = true;
+        }
+        FocusSelected();
     }
 
     // Ctrl+F, from anywhere in the window.
@@ -119,6 +151,8 @@ public sealed partial class MainWindow : Window
         RemoveFavoriteItem.Visibility = game.Favorite ? Visibility.Visible : Visibility.Collapsed;
         HideItem.Visibility = game.Hidden ? Visibility.Collapsed : Visibility.Visible;
         UnhideItem.Visibility = game.Hidden ? Visibility.Visible : Visibility.Collapsed;
+        ManualSeparator.Visibility = EditItem.Visibility = RemoveItem.Visibility =
+            game.Manual is null ? Visibility.Collapsed : Visibility.Visible;
         var options = new FlyoutShowOptions();
         if (e.TryGetPosition(tile, out var point)) options.Position = point;
         FlyoutBase.GetAttachedFlyout(GamesGrid).ShowAt(tile, options);
@@ -133,6 +167,10 @@ public sealed partial class MainWindow : Window
     void Hide_Click(object sender, RoutedEventArgs e) => _afterMenu = game => Organize(() => ViewModel.SetHidden(game, true));
 
     void Unhide_Click(object sender, RoutedEventArgs e) => _afterMenu = game => Organize(() => ViewModel.SetHidden(game, false));
+
+    void Edit_Click(object sender, RoutedEventArgs e) => _afterMenu = Edit;
+
+    void Remove_Click(object sender, RoutedEventArgs e) => _afterMenu = Remove;
 
     // A chosen item acts once its menu has closed, and after the menu is done giving the focus back to the tile it
     // was opened on: the focus a change sets is the last word. Launching minimizes the window, and a window
@@ -150,6 +188,11 @@ public sealed partial class MainWindow : Window
     void Organize(Action change)
     {
         change();
+        FocusSelected();
+    }
+
+    void FocusSelected()
+    {
         GamesGrid.UpdateLayout();
         if (ViewModel.Selected is { } game && GamesGrid.ContainerFromItem(game) is GridViewItem tile)
             tile.Focus(FocusState.Programmatic);

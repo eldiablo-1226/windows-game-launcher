@@ -69,10 +69,6 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial bool ShowNotInstalled { get; set; }
 
-    /// <summary>Set when the last add was refused because the executable is already in the library.</summary>
-    [ObservableProperty]
-    public partial bool AlreadyInLibrary { get; set; }
-
     /// <summary>What the last refresh could not do, one line per source; empty when it all went well.</summary>
     [ObservableProperty]
     public partial string RefreshFailures { get; set; } = "";
@@ -171,11 +167,27 @@ public sealed partial class LibraryViewModel : ObservableObject
         return picture;
     }
 
-    public void AddGame(string executablePath, string name, string? coverImage)
+    public ManualGameFailure? AddGame(string executablePath, string name, string? coverImage, string arguments, string workingFolder)
     {
-        var result = _library.AddManualGame(executablePath, name, coverImage);
+        var result = _library.AddManualGame(executablePath, name, coverImage, arguments, workingFolder);
         if (result.Game is not null) ShowChanges(); // at its place in the order, if the search finds it
-        AlreadyInLibrary = result.Failure == AddGameFailure.AlreadyInLibrary;
+        return result.Failure;
+    }
+
+    public ManualGameFailure? EditGame(
+        Game game, string executablePath, string name, string? coverImage, string arguments, string workingFolder)
+    {
+        var result = _library.EditManualGame(game, executablePath, name, coverImage, arguments, workingFolder);
+        if (result.Game is not null) ShowChanges(); // its tile alone, moved if its name moves it
+        return result.Failure;
+    }
+
+    /// <summary>False when the game is running, and so was not removed.</summary>
+    public bool RemoveGame(Game game)
+    {
+        if (!_library.RemoveManualGame(game)) return false;
+        ShowChangesAfter(game);
+        return true;
     }
 
     public LaunchFailure? Launch(Game game) => _library.Launch(game);
@@ -276,10 +288,9 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     // Brings the tiles up to date in place: the grid is told of each game that went, came or changed, and of
     // nothing else. A game that stays keeps its tile, its picture and its selection, and the grid its scroll
-    // position.
-    // ponytail: a game that moves up the order (it was just played) costs two steps; one that moves down it (a
-    // game Steam renamed) costs two for every game it passes. Find the longest run that kept its order first, if
-    // that ever shows.
+    // position. A game that may have moved in the order (its name or times changed) is taken out and put back where
+    // it belongs: two steps, and the games it passes keep their tiles. Everything else keeps its order, which is
+    // decided by those fields alone.
     void ShowChanges()
     {
         Volatile.Write(ref _changesQueued, 0); // before the look: a change that comes during it queues the next
@@ -287,10 +298,10 @@ public sealed partial class LibraryViewModel : ObservableObject
         var selected = Selected?.Id;
         var games = _library.GetGames(Search, Sort, ShowNotInstalled, View);
 
-        var stay = games.Select(game => game.Id).ToHashSet();
+        var latest = games.ToDictionary(game => game.Id);
         for (var i = Games.Count - 1; i >= 0; i--)
         {
-            if (!stay.Contains(Games[i].Id)) Games.RemoveAt(i);
+            if (!latest.TryGetValue(Games[i].Id, out var now) || Moves(Games[i], now)) Games.RemoveAt(i);
         }
         var shown = Games.Select(game => game.Id).ToHashSet();
         for (var i = 0; i < games.Count; i++)
@@ -313,5 +324,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
         Selected = Games.FirstOrDefault(game => game.Id == selected);
         CountText = Count();
+
+        static bool Moves(Game was, Game now) =>
+            was.Name != now.Name || was.TimePlayed != now.TimePlayed || was.LastPlayed != now.LastPlayed;
     }
 }

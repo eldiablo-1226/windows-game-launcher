@@ -156,7 +156,7 @@ public sealed class SessionTests : IDisposable
 
         library.Launch(Add(library, "Hollow"));
 
-        Assert.Equal([(ExecutableOf("Hollow"), Path.Combine(_dataFolder, "Hollow"))], _processes.Started);
+        Assert.Equal([(ExecutableOf("Hollow"), "", Path.Combine(_dataFolder, "Hollow"))], _processes.Started);
     }
 
     [Fact]
@@ -186,17 +186,17 @@ public sealed class SessionTests : IDisposable
     {
         readonly Dictionary<string, TaskCompletionSource> _running = [];
 
-        public List<(string Executable, string WorkingFolder)> Started { get; } = [];
+        public List<(string Executable, string Arguments, string WorkingFolder)> Started { get; } = [];
         public List<string> Opened { get; } = [];
         public bool RefuseToStart { get; set; }
 
         /// <summary>The executables of the processes a store started, for the launcher to find: the test's to fill.</summary>
         public List<string> Running { get; } = [];
 
-        public Task Start(string executable, string workingFolder)
+        public Task Start(string executable, string arguments, string workingFolder)
         {
             if (RefuseToStart) throw new Win32Exception(193); // ERROR_BAD_EXE_FORMAT
-            Started.Add((executable, workingFolder));
+            Started.Add((executable, arguments, workingFolder));
             return (_running[executable] = new()).Task;
         }
 

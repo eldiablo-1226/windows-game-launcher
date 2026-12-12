@@ -38,7 +38,7 @@ public sealed class LibraryTests : IDisposable
 
         var result = library.AddManualGame(@"C:\Games\Hollow\hollow.exe", "Hollow again");
 
-        Assert.Equal(AddGameFailure.AlreadyInLibrary, result.Failure);
+        Assert.Equal(ManualGameFailure.AlreadyInLibrary, result.Failure);
         Assert.Null(result.Game);
         Assert.Equal(["Hollow"], library.GetGames().Select(g => g.Name));
     }
@@ -55,7 +55,7 @@ public sealed class LibraryTests : IDisposable
 
         var result = library.AddManualGame(second, "Second");
 
-        Assert.Equal(AddGameFailure.AlreadyInLibrary, result.Failure);
+        Assert.Equal(ManualGameFailure.AlreadyInLibrary, result.Failure);
         Assert.Equal(["First"], library.GetGames().Select(g => g.Name));
     }
 
@@ -117,7 +117,8 @@ public sealed class LibraryTests : IDisposable
         Assert.Equal("Hollow", game.Name);
         Assert.Equal(TimeSpan.Zero, game.TimePlayed);
         Assert.Null(game.Cover);
-        Assert.Equal(AddGameFailure.AlreadyInLibrary, library.AddManualGame(@"C:\Games\Hollow\hollow.exe", "Again").Failure);
+        Assert.Equal(new ManualDetails(@"C:\Games\Hollow\hollow.exe", "", null), game.Manual); // no arguments, the executable's folder
+        Assert.Equal(ManualGameFailure.AlreadyInLibrary, library.AddManualGame(@"C:\Games\Hollow\hollow.exe", "Again").Failure);
         var copy = Path.Combine(_dataFolder, "library.v1.db");
         Assert.Equal(1L, Sql(copy, "PRAGMA user_version"));
         Assert.Equal("Hollow", Sql(copy, "SELECT name FROM games"));

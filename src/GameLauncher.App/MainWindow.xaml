@@ -110,11 +110,10 @@
                                 <HyperlinkButton x:Uid="OpenLogFolderLink" Click="OpenLogFolder_Click" />
                             </InfoBar.ActionButton>
                         </InfoBar>
-                        <InfoBar x:Uid="AlreadyInLibraryBar" Severity="Warning"
-                                 IsOpen="{x:Bind ViewModel.AlreadyInLibrary, Mode=TwoWay}" />
                         <InfoBar Severity="Warning" Message="{x:Bind ViewModel.RefreshFailures, Mode=OneWay}"
                                  IsOpen="{x:Bind ViewModel.RefreshFailed, Mode=TwoWay}" />
                         <InfoBar x:Name="LaunchFailedBar" Severity="Error" />
+                        <InfoBar x:Name="RemoveFailedBar" Severity="Warning" />
                     </StackPanel>
 
                     <GridView x:Name="GamesGrid" Grid.Row="2" Padding="0,0,16,24" ItemsSource="{x:Bind ViewModel.Games, Mode=OneWay}"
@@ -141,6 +140,10 @@
                                         <FontIcon Glyph="&#xE7B3;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
+                                <!-- For games added by hand only. -->
+                                <MenuFlyoutSeparator x:Name="ManualSeparator" />
+                                <MenuFlyoutItem x:Name="EditItem" x:Uid="EditMenuItem" Icon="Edit" Click="Edit_Click" />
+                                <MenuFlyoutItem x:Name="RemoveItem" x:Uid="RemoveMenuItem" Icon="Delete" Click="Remove_Click" />
                             </MenuFlyout>
                         </FlyoutBase.AttachedFlyout>
                         <GridView.ItemTemplate>
