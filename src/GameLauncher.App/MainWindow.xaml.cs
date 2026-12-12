@@ -29,6 +29,7 @@ public sealed partial class MainWindow : Window
     {
         ViewModel = viewModel;
         InitializeComponent();
+        Motion.Watch(Content);
         Title = _strings.GetString("AppTitle/Text");
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);

@@ -159,6 +159,25 @@
                               AutomationProperties.LabeledBy="{x:Bind ViewTitle}"
                               IsItemClickEnabled="True" ItemClick="Games_ItemClick" PreviewKeyDown="Games_PreviewKeyDown"
                               ContextRequested="Games_ContextRequested" ContainerContentChanging="Games_ContainerContentChanging">
+                        <!-- A tile has no box behind it, hovered, pressed or selected: the card itself rises, sinks and
+                             lights its top edge (Motion), and the keyboard has the focus rectangle. The selection only
+                             remembers where the keyboard comes back to from a game's page. The tile's frame is square:
+                             a rounded one clips what it holds to its corners, and cut the raised card's shadow off at
+                             its sides. The system's focus rectangle, square with it, is not drawn: the card has a ring
+                             of its own (the item template). -->
+                        <GridView.Resources>
+                            <Thickness x:Key="GridViewItemSelectedBorderThickness">0</Thickness>
+                            <CornerRadius x:Key="GridViewItemCornerRadius">0</CornerRadius>
+                            <StaticResource x:Key="GridViewItemFocusVisualPrimaryBrush" ResourceKey="SubtleFillColorTransparentBrush" />
+                            <StaticResource x:Key="GridViewItemFocusVisualSecondaryBrush" ResourceKey="SubtleFillColorTransparentBrush" />
+                            <StaticResource x:Key="GridViewItemSelectedInnerBorderBrush" ResourceKey="SubtleFillColorTransparentBrush" />
+                            <StaticResource x:Key="GridViewItemPointerOverBorderBrush" ResourceKey="SubtleFillColorTransparentBrush" />
+                            <StaticResource x:Key="GridViewItemBackgroundPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
+                            <StaticResource x:Key="GridViewItemBackgroundPressed" ResourceKey="SubtleFillColorTransparentBrush" />
+                            <StaticResource x:Key="GridViewItemBackgroundSelected" ResourceKey="SubtleFillColorTransparentBrush" />
+                            <StaticResource x:Key="GridViewItemBackgroundSelectedPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
+                            <StaticResource x:Key="GridViewItemBackgroundSelectedPressed" ResourceKey="SubtleFillColorTransparentBrush" />
+                        </GridView.Resources>
                         <!-- The system's transitions of a grid but its entrance: the tiles of a list that has just
                              loaded rise into place one after another, by Motion. -->
                         <GridView.ItemContainerTransitions>
@@ -210,7 +229,8 @@
                                          system's filled star in a corner, on a plate that keeps it apart from the
                                          cover. The edge is lit from above (TileStrokeBrush). Under the pointer the
                                          whole of it comes up by its middle, Motion casts its shadow from the first
-                                         child, and its top edge brightens: the last child. The card is what
+                                         child, and its top edge brightens: the last child. The keyboard's focus is a
+                                         ring round the card, the child before it, which Motion shows. The card is what
                                          flies into a game's page and back (CoverCard). -->
                                     <Grid Width="150" Height="225" CenterPoint="75,112.5,0">
                                         <!-- Where Motion puts the tile's shadow, behind the card. -->
@@ -247,6 +267,13 @@
                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
                                             <FontIcon Glyph="&#xE735;" FontSize="14"
                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                        </Border>
+                                        <!-- Drawn as the system draws its focus ring, a step outside the card's corners
+                                             (TileCornerRadius 8). -->
+                                        <Border Margin="-3" CornerRadius="11" BorderThickness="2" Visibility="Collapsed"
+                                                BorderBrush="{ThemeResource FocusStrokeColorOuterBrush}">
+                                            <Border CornerRadius="9" BorderThickness="1"
+                                                    BorderBrush="{ThemeResource FocusStrokeColorInnerBrush}" />
                                         </Border>
                                         <Border CornerRadius="{StaticResource TileCornerRadius}" BorderThickness="1" Opacity="0"
                                                 BorderBrush="{ThemeResource TileHighlightBrush}" />
