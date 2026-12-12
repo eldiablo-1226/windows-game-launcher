@@ -220,7 +220,7 @@ Three things behind the interface are substitutable, and only these three: the *
 
 - Main screen follows prototype variant A: a left navigation pane and a cover grid.
 - Navigation pane: search box; Library, Favorites, Recent; a Sources group with Steam and Added manually; Hidden; Settings in the footer.
-- Content area: view title with game count, a sort selector (name, last played, time played), a Refresh button, an Add game button and a "show not installed" toggle that is off by default; below it the grid. Each grid item is a 2:3 cover with the name on one line and the time played beneath.
+- Content area: view title with game count on a line of its own; under it a command bar with Add game, Refresh, a Sort button whose menu offers name, last played and time played, and a "Show not installed" toggle button that is off by default (commands that do not fit the width move into the bar's overflow menu); below it the grid. Each grid item is a 2:3 cover with the name on one line and the time played beneath.
 - Grid: virtualized grid view with compiled bindings and phased loading (text first, cover next), as in the prototype.
 - Interaction: single click selects, double-click launches, Enter launches the selection, right-click opens a context menu (Play, favorite, hide, and for manual games edit and remove). There is no separate game page in v1.
 - Adding and editing a manual game happen in a dialog.
@@ -273,7 +273,6 @@ Three things behind the interface are substitutable, and only these three: the *
 **Not yet verified — check when the relevant slice is built:**
 
 - A true cold start after a reboot has not been measured.
-- Whether trimming is safe with this stack and how far it reduces the published size.
 - The Steam session heuristics (wait and grace periods, matching by install folder) against real games, including ones with their own launchers or anti-cheat wrappers.
 
 **Verified since this spec was written:**
@@ -282,6 +281,8 @@ Three things behind the interface are substitutable, and only these three: the *
 - The layout of Steam's local cover cache, checked against a real installation on 2026-12-11: a game's vertical cover is the file `<Steam>\appcache\librarycache\<app id>\<path>`, where the path is the one Steam's app cache gives for the app's library capsule — a plain name (`library_600x900.jpg`) or a name inside a folder named by a hash (`<40 hex digits>/library_capsule.jpg`). The picture is 300 by 450 pixels. What it rests on is in the Comments of ticket 09 (`.scratch/launcher-v1/issues/09-steam-covers.md`).
 - The address scheme of Steam's image CDN, checked against Valve's public store interface and the CDN itself on 2026-12-11: the same path under the same app id, `https://shared.steamstatic.com/store_item_assets/steam/apps/<app id>/<path>`. An address with no picture behind it answers 404. Details in the Comments of ticket 09.
 - Steam's local record of play, checked against a real installation on 2026-12-12: per account, `<Steam>\userdata\<account id>\config\localconfig.vdf` holds per app id `Playtime` (minutes, all time) and `LastPlayed` (Unix seconds) under `UserLocalConfigStore/Software/Valve/Steam/apps`. The account to read is the one with the latest `timestamp` in `<Steam>\config\loginusers.vdf`; its account id is the low 32 bits of the 64-bit id listed there. Steam writes the file when it chooses (it was seen written at the end of its run), so a running Steam may hold more than the file. The baseline is imported. What it rests on, and the import's rules, are in the Comments of ticket 07 (`.scratch/launcher-v1/issues/07-import-steam-hours.md`).
+- The warm start and scroll promises, measured on the published build by the benchmark switch on 2026-12-12 (5,000 generated games with covers, window 2400 × 1350 pixels at 150 %, a fast desktop): first frame 347 ms median and 409 ms worst over 12 warm runs; in the 8-second scroll at 4,000 px/s the longest interface-thread frame was 14.8 ms at worst, none over 33 ms. A first start with 5,000 Steam games and no covers showed its first frame at 325 ms and all 5,000 at 456 ms (medians). Figures, conditions and the cold-start instructions are in the Comments of ticket 14 (`.scratch/launcher-v1/issues/14-performance-benchmark.md`).
+- Trimming is not safe with this stack as it is, tried on 2026-12-12: it cuts the published size from 282 MiB to 155 MiB, but the trimmed build cannot hand the grid its collection (CsWinRT throws when the compiled binding sets `ItemsSource`), so the grid stays empty. The builds stay untrimmed. Details in the Comments of ticket 14.
 
 **Known ceiling.** A manual game whose executable starts another process and exits will record a short session. The upgrade path is to track by folder, as for Steam games.
 
