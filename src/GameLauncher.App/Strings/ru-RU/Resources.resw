@@ -5,13 +5,32 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <data name="AppTitle.Text" xml:space="preserve"><value>GameLauncher</value></data>
-  <data name="LibraryNavItem.Content" xml:space="preserve"><value>Библиотека</value></data>
-  <data name="FavoritesNavItem.Content" xml:space="preserve"><value>Избранное</value></data>
-  <data name="RecentNavItem.Content" xml:space="preserve"><value>Недавние</value></data>
-  <data name="SourcesHeader.Content" xml:space="preserve"><value>Источники</value></data>
-  <data name="SteamNavItem.Content" xml:space="preserve"><value>Steam</value></data>
-  <data name="ManualNavItem.Content" xml:space="preserve"><value>Добавленные вручную</value></data>
-  <data name="HiddenNavItem.Content" xml:space="preserve"><value>Скрытые</value></data>
+  <data name="BackButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Назад</value></data>
+  <data name="BackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Назад</value></data>
+  <data name="PaneButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Навигация</value></data>
+  <data name="PaneButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Навигация</value></data>
+  <data name="SearchButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Поиск игр</value></data>
+  <data name="SearchButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Поиск</value></data>
+  <data name="LibraryNavItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Библиотека</value></data>
+  <data name="LibraryNavLabel.Text" xml:space="preserve"><value>Библиотека</value></data>
+  <data name="FavoritesNavItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Избранное</value></data>
+  <data name="FavoritesNavLabel.Text" xml:space="preserve"><value>Избранное</value></data>
+  <data name="RecentNavItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Недавние</value></data>
+  <data name="RecentNavLabel.Text" xml:space="preserve"><value>Недавние</value></data>
+  <data name="SteamNavItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Steam</value></data>
+  <data name="SteamNavLabel.Text" xml:space="preserve"><value>Steam</value></data>
+  <data name="ManualNavItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Добавленные вручную</value></data>
+  <data name="ManualNavLabel.Text" xml:space="preserve"><value>Вручную</value></data>
+  <data name="HiddenNavItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Скрытые</value></data>
+  <data name="HiddenNavLabel.Text" xml:space="preserve"><value>Скрытые</value></data>
+  <data name="SettingsNavItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Параметры</value></data>
+  <data name="SettingsNavLabel.Text" xml:space="preserve"><value>Параметры</value></data>
+  <data name="ViewTitle_All" xml:space="preserve"><value>Библиотека</value></data>
+  <data name="ViewTitle_Favorites" xml:space="preserve"><value>Избранное</value></data>
+  <data name="ViewTitle_Recent" xml:space="preserve"><value>Недавние</value></data>
+  <data name="ViewTitle_Steam" xml:space="preserve"><value>Steam</value></data>
+  <data name="ViewTitle_Manual" xml:space="preserve"><value>Добавленные вручную</value></data>
+  <data name="ViewTitle_Hidden" xml:space="preserve"><value>Скрытые</value></data>
   <data name="AddGameButton.Label" xml:space="preserve"><value>Добавить игру</value></data>
   <data name="AddGameDialog.Title" xml:space="preserve"><value>Добавить игру</value></data>
   <data name="AddGameDialog.PrimaryButtonText" xml:space="preserve"><value>Добавить</value></data>

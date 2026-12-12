@@ -9,63 +9,114 @@
     </Window.SystemBackdrop>
 
     <!-- Ctrl+F leads to the search from anywhere in the window. The shortcut lives here, on an element that is always
-         shown: in a narrow window the search box is folded away with the pane. Its tooltip is the search box's: on
+         shown: in a narrow window the search box is folded behind its button. Its tooltip is the search box's: on
          this element, the whole window, every pause of the pointer on an empty spot would say "Ctrl+F". -->
     <Grid KeyboardAcceleratorPlacementTarget="{x:Bind SearchBox}">
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Modifiers="Control" Key="F" Invoked="SearchShortcut_Invoked" />
         </Grid.KeyboardAccelerators>
         <Grid.RowDefinitions>
-            <RowDefinition Height="32" />
+            <RowDefinition Height="48" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid x:Name="TitleBarArea">
-            <TextBlock x:Uid="AppTitle" Margin="16,0" VerticalAlignment="Center"
-                       Style="{StaticResource CaptionTextBlockStyle}" />
-        </Grid>
-
-        <!-- An item's tag is the name of the view it shows, one of Core's View. Its own Settings item, in the footer,
-             shows the settings in place of the library. The icons are the system's. The pane folds the way the
-             control decides by the window's width: open beside the content, a strip of icons, or behind its button.
-             Its Back button is always there, as in Windows Settings, and enabled while a game's page is shown: a button
-             that came and went moved the pane's menu button under the pointer. -->
-        <NavigationView x:Name="Navigation" Grid.Row="1" OpenPaneLength="240" IsBackButtonVisible="Visible"
-                        IsBackEnabled="False" BackRequested="Navigation_BackRequested" ItemInvoked="Navigation_ItemInvoked"
-                        DisplayModeChanged="Navigation_DisplayModeChanged">
-            <NavigationView.MenuItems>
-                <NavigationViewItem x:Name="LibraryItem" x:Uid="LibraryNavItem" Tag="All" Icon="Library" IsSelected="True" />
-                <NavigationViewItem x:Uid="FavoritesNavItem" Tag="Favorites" Icon="Favorite" />
-                <NavigationViewItem x:Uid="RecentNavItem" Tag="Recent">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE823;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItemHeader x:Uid="SourcesHeader" />
-                <NavigationViewItem x:Uid="SteamNavItem" Tag="Steam">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE7FC;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem x:Uid="ManualNavItem" Tag="Manual">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE8E5;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItemSeparator />
-                <NavigationViewItem x:Uid="HiddenNavItem" Tag="Hidden">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xED1A;" />
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-            </NavigationView.MenuItems>
+        <!-- The title bar, as the Store's: Back and the menu button, the app's name, and the search centred on the
+             window. It drags the window everywhere but over its buttons and the search (UpdateTitleBar). Back is there
+             on a game's page; in a narrow window it stays, disabled off the page, so that the menu button beside it
+             never moves under the pointer. The menu button is there in a narrow window only, where the rail folds. -->
+        <Grid x:Name="TitleBarArea" SizeChanged="TitleBar_SizeChanged">
+            <StackPanel x:Name="TitleStart" Orientation="Horizontal" HorizontalAlignment="Left" Margin="2,0,0,0"
+                        SizeChanged="TitleBar_SizeChanged">
+                <Button x:Name="BackButton" x:Uid="BackButton" Style="{StaticResource TitleBarBackButtonStyle}"
+                        Visibility="Collapsed" IsEnabled="False" Click="BackButton_Click" />
+                <Button x:Name="PaneButton" x:Uid="PaneButton" Style="{StaticResource TitleBarPaneToggleButtonStyle}"
+                        Visibility="Collapsed" Click="PaneButton_Click" />
+                <TextBlock x:Name="AppTitle" x:Uid="AppTitle" Margin="14,0,0,0" VerticalAlignment="Center"
+                           Style="{StaticResource CaptionTextBlockStyle}" />
+            </StackPanel>
             <!-- Bound to the text itself, which changes with every keystroke: the box's TextChanged event is
                  held back for a moment, for boxes that look their suggestions up. Enter takes the keyboard to what
                  the search found. -->
-            <NavigationView.AutoSuggestBox>
-                <AutoSuggestBox x:Name="SearchBox" x:Uid="SearchBox" QueryIcon="Find" QuerySubmitted="Search_QuerySubmitted"
-                                Text="{x:Bind ViewModel.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-            </NavigationView.AutoSuggestBox>
+            <AutoSuggestBox x:Name="SearchBox" x:Uid="SearchBox" MaxWidth="800" VerticalAlignment="Center" QueryIcon="Find"
+                            QuerySubmitted="Search_QuerySubmitted" LostFocus="SearchBox_LostFocus" SizeChanged="TitleBar_SizeChanged"
+                            Text="{x:Bind ViewModel.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <Button x:Name="SearchButton" x:Uid="SearchButton" Style="{StaticResource SubtleButtonStyle}" Width="40"
+                    VerticalAlignment="Stretch" HorizontalAlignment="Right" Visibility="Collapsed" Click="SearchButton_Click"
+                    SizeChanged="TitleBar_SizeChanged">
+                <FontIcon Glyph="&#xE721;" FontSize="16" />
+            </Button>
+        </Grid>
+
+        <!-- The rail, as the Store's: always a strip, each item an icon over its label, with no wide pane at any width;
+             behind the menu button in a narrow window. An item's tag is the name of the view it shows, one of Core's
+             View; its own Settings item, at the bottom, shows the settings in place of the library. The items have no
+             Icon, so that the label can sit under the icon, and are named by hand. The first is selected from code
+             (MainWindow): a selected item with such content, selected in markup, stops the app at start. -->
+        <NavigationView x:Name="Navigation" Grid.Row="1" OpenPaneLength="108" CompactPaneLength="108"
+                        ExpandedModeThresholdWidth="100000" IsSettingsVisible="False" IsBackButtonVisible="Collapsed"
+                        IsPaneToggleButtonVisible="False" ItemInvoked="Navigation_ItemInvoked"
+                        DisplayModeChanged="Navigation_DisplayModeChanged">
+            <NavigationView.Resources>
+                <!-- Moved left by the icon column the control keeps for an item without an icon, so as to be centred. -->
+                <Style x:Key="RailItem" TargetType="StackPanel">
+                    <Setter Property="Spacing" Value="4" />
+                    <Setter Property="Padding" Value="0,12" />
+                    <Setter Property="Margin" Value="-8,0,0,0" />
+                </Style>
+                <Style x:Key="RailIcon" TargetType="FontIcon">
+                    <Setter Property="FontSize" Value="20" />
+                </Style>
+                <Style x:Key="RailLabel" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                    <Setter Property="HorizontalAlignment" Value="Center" />
+                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                </Style>
+            </NavigationView.Resources>
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="LibraryItem" x:Uid="LibraryNavItem" Tag="All">
+                    <StackPanel Style="{StaticResource RailItem}">
+                        <FontIcon Glyph="&#xE8F1;" Style="{StaticResource RailIcon}" />
+                        <TextBlock x:Uid="LibraryNavLabel" Style="{StaticResource RailLabel}" />
+                    </StackPanel>
+                </NavigationViewItem>
+                <NavigationViewItem x:Uid="FavoritesNavItem" Tag="Favorites">
+                    <StackPanel Style="{StaticResource RailItem}">
+                        <FontIcon Glyph="&#xE734;" Style="{StaticResource RailIcon}" />
+                        <TextBlock x:Uid="FavoritesNavLabel" Style="{StaticResource RailLabel}" />
+                    </StackPanel>
+                </NavigationViewItem>
+                <NavigationViewItem x:Uid="RecentNavItem" Tag="Recent">
+                    <StackPanel Style="{StaticResource RailItem}">
+                        <FontIcon Glyph="&#xE823;" Style="{StaticResource RailIcon}" />
+                        <TextBlock x:Uid="RecentNavLabel" Style="{StaticResource RailLabel}" />
+                    </StackPanel>
+                </NavigationViewItem>
+                <NavigationViewItem x:Uid="SteamNavItem" Tag="Steam">
+                    <StackPanel Style="{StaticResource RailItem}">
+                        <FontIcon Glyph="&#xE7FC;" Style="{StaticResource RailIcon}" />
+                        <TextBlock x:Uid="SteamNavLabel" Style="{StaticResource RailLabel}" />
+                    </StackPanel>
+                </NavigationViewItem>
+                <NavigationViewItem x:Uid="ManualNavItem" Tag="Manual">
+                    <StackPanel Style="{StaticResource RailItem}">
+                        <FontIcon Glyph="&#xE8E5;" Style="{StaticResource RailIcon}" />
+                        <TextBlock x:Uid="ManualNavLabel" Style="{StaticResource RailLabel}" />
+                    </StackPanel>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem x:Uid="HiddenNavItem" Tag="Hidden">
+                    <StackPanel Style="{StaticResource RailItem}">
+                        <FontIcon Glyph="&#xED1A;" Style="{StaticResource RailIcon}" />
+                        <TextBlock x:Uid="HiddenNavLabel" Style="{StaticResource RailLabel}" />
+                    </StackPanel>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="SettingsNavItem" x:Uid="SettingsNavItem" Tag="Settings">
+                    <StackPanel Style="{StaticResource RailItem}">
+                        <FontIcon Glyph="&#xE713;" Style="{StaticResource RailIcon}" />
+                        <TextBlock x:Uid="SettingsNavLabel" Style="{StaticResource RailLabel}" />
+                    </StackPanel>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
 
             <Grid x:Name="Views">
                 <Grid x:Name="LibraryView" Padding="24,16,0,0" RowSpacing="8">
@@ -76,7 +127,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- The name of the view, as its item in the navigation pane has it, and the count right after it,
+                    <!-- The name of the view, in full where its item in the rail has a short label, and the count after it,
                          on a line of their own: they are seen at every width of the window. Only a name longer than
                          the line is cut short. -->
                     <Grid x:Name="LibraryHeader" HorizontalAlignment="Left" Margin="0,0,24,0" ColumnSpacing="12">

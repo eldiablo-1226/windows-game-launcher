@@ -32,26 +32,27 @@ public sealed partial class MainWindow : Window
         Motion.Watch(Content);
         Title = _strings.GetString("AppTitle/Text");
         ExtendsContentIntoTitleBar = true;
+        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall; // the window's buttons as high as the bar
         SetTitleBar(TitleBarArea);
-        ViewTitle.Text = (string)LibraryItem.Content;
-        // The settings take the place of the library while their item in the navigation pane is the selected one.
-        // Any other item is a view of the library. The one that takes the other's place rises into it. A game's page
-        // gives way to either.
+        // The settings take the place of the library while their item in the rail is the selected one. Any other
+        // item is a view of the library. The one that takes the other's place rises into it. A game's page gives way
+        // to either.
         Navigation.SelectionChanged += (_, e) =>
         {
+            var settings = ReferenceEquals(e.SelectedItemContainer, SettingsNavItem);
             ViewModel.Close();
-            if (e.IsSettingsSelected != (SettingsView.Visibility == Visibility.Visible))
-                Motion.Enter(e.IsSettingsSelected ? SettingsView : LibraryView);
-            if (e.IsSettingsSelected) ViewModel.ShowSteamFolder();
-            else if (e.SelectedItemContainer is { Tag: string view } item)
+            if (settings != (SettingsView.Visibility == Visibility.Visible))
+                Motion.Enter(settings ? SettingsView : LibraryView);
+            if (settings) ViewModel.ShowSteamFolder();
+            else if (e.SelectedItemContainer is { Tag: string view })
             {
                 ViewModel.View = Enum.Parse<View>(view);
-                ViewTitle.Text = (string)item.Content;
+                ViewTitle.Text = _strings.GetString($"ViewTitle_{view}");
                 SortButton.Visibility = ViewModel.View == View.Recent ? Visibility.Collapsed : Visibility.Visible;
                 AnnounceView();
             }
-            SettingsView.Visibility = e.IsSettingsSelected ? Visibility.Visible : Visibility.Collapsed;
-            LibraryView.Visibility = e.IsSettingsSelected ? Visibility.Collapsed : Visibility.Visible;
+            SettingsView.Visibility = settings ? Visibility.Visible : Visibility.Collapsed;
+            LibraryView.Visibility = settings ? Visibility.Collapsed : Visibility.Visible;
         };
         // What a search finds is shown from its start, wherever the grid was scrolled to before: at once, in the
         // same frame as the tiles. And it is shown: a search typed over the settings or a game's page leads back to
@@ -64,9 +65,9 @@ public sealed partial class MainWindow : Window
             if (e.PropertyName == nameof(ViewModel.Opened)) ShowGame(ViewModel.Opened);
             if (e.PropertyName != nameof(ViewModel.Search)) return;
             ViewModel.Close();
-            if (Navigation.SelectedItem == Navigation.SettingsItem)
+            if (ReferenceEquals(Navigation.SelectedItem, SettingsNavItem))
             {
-                Navigation.SelectedItem = Navigation.MenuItems.OfType<NavigationViewItem>()
+                Navigation.SelectedItem = Navigation.MenuItems.Concat(Navigation.FooterMenuItems).OfType<NavigationViewItem>()
                     .First(item => item.Tag as string == ViewModel.View.ToString());
             }
             ScrollerOf(GamesGrid)?.ChangeView(null, 0, null, disableAnimation: true);
@@ -104,14 +105,95 @@ public sealed partial class MainWindow : Window
                 SynchronizationContext.Current!.Post(_ => GoBack(), null);
             }
         }), handledEventsToo: true);
-        // The keyboard starts in the library, where arrows and Enter work, rather than on the pane's button.
+        // The keyboard starts in the library, where arrows and Enter work, rather than in the title bar.
         ((FrameworkElement)Content).Loaded += (_, _) =>
         {
             KeepMinimumSize();
-            Content.XamlRoot.Changed += (_, _) => KeepMinimumSize();
+            Content.XamlRoot.Changed += (_, _) =>
+            {
+                KeepMinimumSize();
+                UpdateTitleBar();
+            };
+            Navigation.SelectedItem = LibraryItem; // not in markup: see the rail in MainWindow.xaml
             FocusSelected();
         };
     }
+
+    // The title bar drags the window everywhere but over what it holds that takes the pointer: Back, the menu button,
+    // the search and its button, given to Windows in pixels of the screen. Asked again whenever one of them moves,
+    // appears or goes (each appearing one, or the bar's start, changes size) and when the scale changes. The search
+    // stays centred on the window, clear of the bar's start on the left and of the window's buttons on the right.
+    void UpdateTitleBar()
+    {
+        if (Content.XamlRoot is not { } root) return;
+        var scale = root.RasterizationScale;
+        var right = AppWindow.TitleBar.RightInset / scale;
+        var side = Math.Max(TitleStart.ActualWidth, right) + 16;
+        SearchBox.Margin = new(side, 0, side, 0);
+        SearchButton.Margin = new(0, 2, right + 2, 2);
+        var regions = new FrameworkElement[] { BackButton, PaneButton, SearchBox, SearchButton }
+            .Where(element => element.Visibility == Visibility.Visible)
+            .Select(element =>
+            {
+                var r = element.TransformToVisual(null).TransformBounds(new(0, 0, element.ActualWidth, element.ActualHeight));
+                return new Windows.Graphics.RectInt32((int)(r.X * scale), (int)(r.Y * scale),
+                    (int)Math.Ceiling(r.Width * scale), (int)Math.Ceiling(r.Height * scale));
+            })
+            .ToArray();
+        InputNonClientPointerSource.GetForWindowId(AppWindow.Id).SetRegionRects(NonClientRegionKind.Passthrough, regions);
+    }
+
+    void TitleBar_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateTitleBar();
+
+    // Back, enabled while a game's page is shown. In a wide window it is there only then; in a narrow one always.
+    void UpdateBack()
+    {
+        var shown = ViewModel.Opened is not null;
+        BackButton.IsEnabled = shown;
+        BackButton.Visibility = shown || Navigation.DisplayMode == NavigationViewDisplayMode.Minimal
+            ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    void BackButton_Click(object sender, RoutedEventArgs e) => GoBack();
+
+    void PaneButton_Click(object sender, RoutedEventArgs e) => Navigation.IsPaneOpen = !Navigation.IsPaneOpen;
+
+    void SearchButton_Click(object sender, RoutedEventArgs e) => FocusSearch();
+
+    // The search, unfolded first in a narrow window, where it is folded behind its button.
+    void FocusSearch()
+    {
+        if (SearchBox.Visibility != Visibility.Visible)
+        {
+            ShowSearch(unfolded: true);
+            SearchBox.UpdateLayout();
+        }
+        SearchBox.Focus(FocusState.Keyboard);
+    }
+
+    // In a narrow window, where the rail folds behind the menu button, the search folds behind its own button. The
+    // button, or Ctrl+F, unfolds it until the keyboard leaves it; the name gives it room meanwhile. The rail's display
+    // mode says when the window is narrow: an AdaptiveTrigger on the window's root did not apply in a narrow window.
+    void ShowSearch(bool unfolded)
+    {
+        var narrow = Navigation.DisplayMode == NavigationViewDisplayMode.Minimal;
+        SearchBox.Visibility = !narrow || unfolded ? Visibility.Visible : Visibility.Collapsed;
+        SearchButton.Visibility = narrow && !unfolded ? Visibility.Visible : Visibility.Collapsed;
+        AppTitle.Visibility = narrow && unfolded ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    bool SearchHasFocus()
+    {
+        if (Content.XamlRoot is not { } root) return false;
+        for (var element = FocusManager.GetFocusedElement(root) as DependencyObject; element is not null;
+             element = VisualTreeHelper.GetParent(element))
+            if (ReferenceEquals(element, SearchBox)) return true;
+        return false;
+    }
+
+    // The search folds again once the keyboard has left it: after the move, for the box hands it between its own parts.
+    void SearchBox_LostFocus(object sender, RoutedEventArgs e) =>
+        DispatcherQueue.TryEnqueue(() => ShowSearch(SearchHasFocus()));
 
     // The smallest window that still shows the title with its count, the commands and a row of tiles. The presenter
     // counts in pixels of the screen, so the size follows the scale of the display the window is on.
@@ -122,17 +204,14 @@ public sealed partial class MainWindow : Window
         presenter.PreferredMinimumHeight = (int)(500 * root.RasterizationScale);
     }
 
-    // Folded behind its button, the pane leaves Back and the menu button side by side over the top left corner of the
-    // content: the titles move clear of both. A game's page, whose cover is in that corner, moves down below them.
+    // In a narrow window the rail folds behind the menu button in the title bar, Back stays beside it, and the search
+    // folds behind its button.
     void Navigation_DisplayModeChanged(NavigationView sender, NavigationViewDisplayModeChangedEventArgs e)
     {
-        var clear = e.DisplayMode == NavigationViewDisplayMode.Minimal ? 72 : 0;
-        LibraryHeader.Margin = new(clear, 0, 24, 0);
-        SettingsTitle.Margin = new(clear, 0, 0, 12);
-        if (GameView is not null) GameView.Margin = PageMargin;
+        PaneButton.Visibility = e.DisplayMode == NavigationViewDisplayMode.Minimal ? Visibility.Visible : Visibility.Collapsed;
+        UpdateBack();
+        ShowSearch(SearchHasFocus());
     }
-
-    Thickness PageMargin => new(0, Navigation.DisplayMode == NavigationViewDisplayMode.Minimal ? 40 : 0, 0, 0);
 
     // The game's page, in place of the library, made the first time a game is opened (Page): a page in the tree from
     // the start, if only collapsed, made every start's first frame wait for it (about 10 ms with 5,000 games).
@@ -143,9 +222,9 @@ public sealed partial class MainWindow : Window
         if (GameView is not null) return GameView;
         var page = GameView = new GamePage
         {
-            Visibility = Visibility.Collapsed, Margin = PageMargin,
-            // Alt+Left leads back, from anywhere in the window, as the pane's Back button does; no tooltip of the
-            // page says so.
+            Visibility = Visibility.Collapsed,
+            // Alt+Left leads back, from anywhere in the window, as the title bar's Back button does; no tooltip of
+            // the page says so.
             KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden,
         };
         var back = new KeyboardAccelerator { Modifiers = VirtualKeyModifiers.Menu, Key = VirtualKey.Left };
@@ -282,12 +361,10 @@ public sealed partial class MainWindow : Window
         if (args.Reason == InfoBarCloseReason.CloseButton) FocusSelected();
     }
 
-    // Ctrl+F, from anywhere in the window. A pane folded away is opened first: the box is in it.
+    // Ctrl+F, from anywhere in the window.
     void SearchShortcut_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
     {
-        Navigation.IsPaneOpen = true;
-        Navigation.UpdateLayout();
-        SearchBox.Focus(FocusState.Keyboard);
+        FocusSearch();
         e.Handled = true;
     }
 
@@ -307,7 +384,7 @@ public sealed partial class MainWindow : Window
     // Steam was not found where the launcher looked: the way to the setting, with the keyboard on its button.
     void OpenSettings_Click(object sender, RoutedEventArgs e)
     {
-        Navigation.SelectedItem = Navigation.SettingsItem;
+        Navigation.SelectedItem = SettingsNavItem;
         SettingsView.UpdateLayout();
         ChooseSteamFolderButton.Focus(FocusState.Programmatic);
     }
@@ -347,7 +424,7 @@ public sealed partial class MainWindow : Window
         Motion.CoverTo(GameView.CoverCard);
     }
 
-    // The page of the open game takes the place of the library, the pane's Back button enabled, and gives it back once
+    // The page of the open game takes the place of the library, with Back in the title bar, and gives it back once
     // the game is closed. It follows every change to the game.
     void ShowGame(Game? game)
     {
@@ -356,7 +433,7 @@ public sealed partial class MainWindow : Window
         var shown = game is not null;
         GameView.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         LibraryView.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
-        Navigation.IsBackEnabled = shown;
+        UpdateBack();
     }
 
     void GoBack()
@@ -410,8 +487,6 @@ public sealed partial class MainWindow : Window
     {
         if (ViewModel.Opened is { } game) Remove(game);
     }
-
-    void Navigation_BackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args) => GoBack();
 
     // The view's own item, chosen again while a game's page is shown, leads back to the grid as Back does. Another
     // item leads to its own view.
