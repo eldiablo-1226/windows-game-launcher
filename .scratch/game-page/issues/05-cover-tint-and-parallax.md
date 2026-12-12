@@ -18,6 +18,9 @@ The header glows with the cover's own colour, and that glow sits behind the page
   effects off.
 - The background in a `ParallaxView` on the page's scroller, moving half as far as the page over the header's height.
 - The tint and the background are not in the accessibility tree.
+- The page's cover gets the far shadow of a raised tile, at rest strength (`TileShadowFarBlur`, `TileShadowFarOffset`,
+  `TileShadowDark`/`TileShadowLight`), none in high contrast: the design's Layout asks for it and ticket 01 left it
+  out as belonging to no ticket.
 
 ## Acceptance criteria
 

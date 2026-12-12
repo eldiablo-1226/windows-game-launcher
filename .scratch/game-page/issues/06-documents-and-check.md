@@ -15,6 +15,11 @@ The product's documents say what the launcher now does, and the whole page is ch
 - The check pass, on the published build: the benchmark switch before and after the page, and by hand every user
   story in dark, light and high contrast, with animation effects on and off, at 100 % and 150 %.
 - The spec's and design's Status lines set to done; the figures and anything found go into this ticket's Comments.
+- Left over from ticket 01, to settle here:
+  - Listen to Narrator on the page's header (ticket 01 read heading level and order through UI Automation only).
+  - Back disappears when the grid returns, and the pane's menu button slides under the pointer: a quick second
+    click on Back opens the pane. Candidate fix: keep the Back button in place, disabled, while the grid shows, as
+    Windows Settings does; that reverses the design's "Back shows only on the game page", so ask the author first.
 
 ## Acceptance criteria
 

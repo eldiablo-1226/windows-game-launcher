@@ -15,6 +15,9 @@ Everything the context menu does for a game, on its page.
   game is not removed and the page says so, as the grid does today.
 - A game that is not installed: Play disabled, the reason beside it.
 - A launch failure appears on the page as an information bar with the reason, the same messages the grid shows.
+  Ticket 01 already built this bar (`GamePage.LaunchFailedBar`); here it is only checked.
+- Removing or hiding from the page is the first time `LibraryViewModel.Opened` clears because the game left the
+  view or the library; ticket 01 could not check that on screen.
 - Focus moves to the first enabled action when Play is disabled.
 
 ## Acceptance criteria
