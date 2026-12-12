@@ -4,9 +4,11 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.ApplicationModel.Resources;
+using Windows.Foundation;
 
 namespace GameLauncher.App;
 
@@ -21,6 +23,7 @@ public sealed partial class GamePage : UserControl
     public GamePage()
     {
         InitializeComponent();
+        Say(RemoveButton, RemoveIcon, RemoveText, ("RemoveMenuItem", "\uE74D"));
         // Heard on the whole page, handled or not: the second press of a double-click lands wherever the tile was.
         AddHandler(PointerPressedEvent, new PointerEventHandler(Page_PointerPressed), handledEventsToo: true);
     }
@@ -38,7 +41,7 @@ public sealed partial class GamePage : UserControl
     public void Open(Game game, PointerPoint? press)
     {
         _opening = press;
-        LaunchFailedBar.IsOpen = false; // about another game, or an earlier try
+        LaunchFailedBar.IsOpen = RemoveFailedBar.IsOpen = false; // about another game, or an earlier try
         Show(game);
     }
 
@@ -59,6 +62,15 @@ public sealed partial class GamePage : UserControl
             game.LastPlayed is { } last ? string.Format(Strings.GetString("GameLastPlayed"), last.LocalDateTime) : null,
         }.OfType<string>());
 
+        // A game that is not installed cannot be started, and the page says why. Favorite and Hide say what they will
+        // do, as a tile's menu does.
+        PlayButton.IsEnabled = game.Installed;
+        NotInstalledBlock.Visibility = game.Installed ? Visibility.Collapsed : Visibility.Visible;
+        Say(FavoriteButton, FavoriteIcon, FavoriteText,
+            game.Favorite ? ("RemoveFavoriteMenuItem", "\uE8D9") : ("AddFavoriteMenuItem", "\uE734"));
+        Say(HideButton, HideIcon, HideText, game.Hidden ? ("UnhideMenuItem", "\uE7B3") : ("HideMenuItem", "\uED1A"));
+        RemoveButton.Visibility = game.Manual is null ? Visibility.Collapsed : Visibility.Visible;
+
         if (_cover == (game.Cover, game.CoverIsIcon)) return;
         _cover = (game.Cover, game.CoverIsIcon);
         Put(CoverImage, game.Cover is null || game.CoverIsIcon ? null : LibraryViewModel.Picture(game.Cover, 300));
@@ -73,11 +85,19 @@ public sealed partial class GamePage : UserControl
         image.Visibility = picture is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    /// <summary>Puts the keyboard on Play.</summary>
-    public bool FocusPlay()
+    // A button's words and icon, those of a tile's menu item; its name for a screen reader is its words.
+    static void Say(Button button, FontIcon icon, TextBlock text, (string Item, string Glyph) what)
+    {
+        text.Text = Strings.GetString($"{what.Item}/Text");
+        AutomationProperties.SetName(button, text.Text);
+        icon.Glyph = what.Glyph;
+    }
+
+    /// <summary>Puts the keyboard on Play, or on the first action when Play is disabled.</summary>
+    public bool FocusFirstAction()
     {
         UpdateLayout(); // the page may have been shown just now
-        return PlayButton.Focus(FocusState.Programmatic);
+        return (PlayButton.IsEnabled ? PlayButton : FavoriteButton).Focus(FocusState.Programmatic);
     }
 
     void Play_Click(object sender, RoutedEventArgs e)
@@ -86,7 +106,8 @@ public sealed partial class GamePage : UserControl
     }
 
     // The second press of a double-click on a tile, the first having opened the page, starts the game as Play would.
-    // On Play itself, Play's own click does. Any other press only ends the wait for it.
+    // On Play itself, Play's own click does; on another button the press is the double-click's, and the button lets
+    // it go unclicked. Any other press only ends the wait for it.
     void Page_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
         var (first, second) = (_opening, e.GetCurrentPoint(null));
@@ -101,6 +122,8 @@ public sealed partial class GamePage : UserControl
             && Math.Abs(second.Position.X - first.Position.X) * scale <= GetSystemMetricsForDpi(SM_CXDOUBLECLK, dpi) / 2.0
             && Math.Abs(second.Position.Y - first.Position.Y) * scale <= GetSystemMetricsForDpi(SM_CYDOUBLECLK, dpi) / 2.0)
         {
+            for (var element = e.OriginalSource as DependencyObject; element is not null; element = VisualTreeHelper.GetParent(element))
+                if (element is ButtonBase button) button.ReleasePointerCaptures();
             Play?.Invoke(game);
         }
     }
@@ -122,4 +145,42 @@ public sealed partial class GamePage : UserControl
 
     [DllImport("user32.dll")]
     static extern int GetSystemMetricsForDpi(int index, uint dpi);
+}
+
+/// <summary>
+/// Lays its children out left to right, 8 epx apart, and goes on in a new row where the next does not fit: the page's
+/// actions in a narrow window.
+/// </summary>
+public sealed partial class WrapPanel : Panel
+{
+    const double Spacing = 8;
+
+    protected override Size MeasureOverride(Size available)
+    {
+        foreach (var child in Children) child.Measure(available);
+        return Lay(available.Width, arrange: false);
+    }
+
+    // All of the room given, or the framework would centre the rows in it.
+    protected override Size ArrangeOverride(Size final)
+    {
+        Lay(final.Width, arrange: true);
+        return final;
+    }
+
+    Size Lay(double width, bool arrange)
+    {
+        double x = 0, y = 0, row = 0, widest = 0;
+        foreach (var child in Children)
+        {
+            var size = child.DesiredSize;
+            if (size.Width == 0) continue; // folded away
+            if (x > 0 && x + size.Width > width) (x, y, row) = (0, y + row + Spacing, 0);
+            if (arrange) child.Arrange(new Rect(x, y, size.Width, size.Height));
+            x += size.Width + Spacing;
+            row = Math.Max(row, size.Height);
+            widest = Math.Max(widest, x - Spacing);
+        }
+        return new(widest, y + row);
+    }
 }

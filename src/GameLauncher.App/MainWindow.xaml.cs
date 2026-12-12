@@ -88,7 +88,11 @@ public sealed partial class MainWindow : Window
             if (onTile) FocusSelected();
         };
         GameView.Play += Launch;
+        GameView.FavoriteButton.Click += PageFavorite_Click;
+        GameView.HideButton.Click += PageHide_Click;
+        GameView.RemoveButton.Click += PageRemove_Click;
         GameView.LaunchFailedBar.Closed += Bar_Closed;
+        GameView.RemoveFailedBar.Closed += Bar_Closed;
         // A press on the grid is heard handled or not: a tile marks it handled, for its selection.
         GamesGrid.AddHandler(UIElement.PointerPressedEvent,
             new PointerEventHandler((_, e) => _press = e.GetCurrentPoint(null)), handledEventsToo: true);
@@ -187,6 +191,8 @@ public sealed partial class MainWindow : Window
     }
 
     // Removing loses the hours for good, so the question says so, and the safe answer is the one Enter and Escape give.
+    // From a game's page, a game removed takes its page with it, back to the grid; one that is running stays, and its
+    // page says why.
     async void Remove(Game game)
     {
         var question = new ContentDialog
@@ -201,9 +207,13 @@ public sealed partial class MainWindow : Window
         };
         if (await question.ShowAsync() != ContentDialogResult.Primary) return;
 
-        if (ViewModel.RemoveGame(game)) CloseBarsAbout(game);
-        else Open(RemoveFailedBar, game, string.Format(_strings.GetString("RemoveFailed_Running"), game.Name));
-        FocusSelected();
+        var onPage = ViewModel.Opened is not null; // Back may have been pressed while the question was asked
+        var removed = ViewModel.RemoveGame(game);
+        if (removed) CloseBarsAbout(game);
+        else Open(onPage ? GameView.RemoveFailedBar : RemoveFailedBar, game,
+            string.Format(_strings.GetString("RemoveFailed_Running"), game.Name));
+        if (onPage && removed) BackToGrid(game);
+        else if (!onPage) FocusSelected();
         AnnounceIfEmpty();
     }
 
@@ -220,7 +230,7 @@ public sealed partial class MainWindow : Window
     // goes, rather than name it by an old name or speak of a game that is gone.
     void CloseBarsAbout(Game game)
     {
-        foreach (var bar in (InfoBar[])[LaunchFailedBar, RemoveFailedBar, GameView.LaunchFailedBar])
+        foreach (var bar in (InfoBar[])[LaunchFailedBar, RemoveFailedBar, GameView.LaunchFailedBar, GameView.RemoveFailedBar])
             if (bar.Tag is long id && id == game.Id) bar.IsOpen = false;
     }
 
@@ -291,7 +301,7 @@ public sealed partial class MainWindow : Window
         Motion.CoverFrom(GamesGrid, game);
         GameView.Open(game, _press);
         ViewModel.Open(game);
-        GameView.FocusPlay();
+        GameView.FocusFirstAction();
         Motion.CoverTo(GameView.CoverCard);
     }
 
@@ -307,16 +317,25 @@ public sealed partial class MainWindow : Window
         Navigation.IsBackEnabled = shown;
     }
 
-    // Back to the grid as it was left: scrolled to where it was, the keyboard on the game's tile, and the page's cover
-    // flying back into it. A tile the pointer was over when the page took its place is at rest.
     void GoBack()
     {
-        if (ViewModel.Opened is null) return;
+        if (ViewModel.Opened is not { } opened) return;
         Motion.CoverFrom(GameView.CoverCard);
         ViewModel.Close();
+        BackToGrid(opened);
+    }
+
+    // Back to the grid as it was left: scrolled to where it was, the keyboard on the game's tile, and the page's cover
+    // flying back into it. A tile the pointer was over when the page took its place is at rest. A game that has left
+    // the view meanwhile (hidden, removed, no longer a favorite) has no tile: the keyboard goes to the neighbour that
+    // took its place, and nothing flies.
+    void BackToGrid(Game opened)
+    {
         GamesGrid.UpdateLayout();
         ScrollerOf(GamesGrid)?.ChangeView(null, _gridOffset, null, disableAnimation: true);
         GamesGrid.UpdateLayout();
+        var back = ViewModel.Games.FirstOrDefault(shown => shown.Id == opened.Id);
+        if (back is not null) ViewModel.Selected = back;
         var game = ViewModel.Selected;
         if (game is not null && GamesGrid.ContainerFromItem(game) is null)
         {
@@ -324,8 +343,29 @@ public sealed partial class MainWindow : Window
             GamesGrid.UpdateLayout();
         }
         if (game is not null && GamesGrid.ContainerFromItem(game) is GridViewItem tile) Motion.Settle(tile);
-        Motion.CoverTo(GamesGrid, game);
+        Motion.CoverTo(GamesGrid, back);
         FocusSelected();
+    }
+
+    // What a tile's menu does, the page's buttons do for its game. Hiding leads back to the grid, out of the game's
+    // sight; unhiding, in the view of hidden games, keeps the page. The keyboard stays on the button.
+    void PageFavorite_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Opened is { } game) ViewModel.SetFavorite(game, !game.Favorite);
+    }
+
+    void PageHide_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Opened is not { } game) return;
+        ViewModel.SetHidden(game, !game.Hidden);
+        if (game.Hidden) return; // unhidden
+        GoBack();
+        AnnounceIfEmpty();
+    }
+
+    void PageRemove_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Opened is { } game) Remove(game);
     }
 
     void Navigation_BackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args) => GoBack();
@@ -420,10 +460,10 @@ public sealed partial class MainWindow : Window
     // The keyboard goes on from the selected tile. A view left with no game selected hands it to the grid; one left
     // with no game at all to the empty library's button, or else to the view's own item in the pane, or else to the
     // commands: never to whatever the framework would pick.
-    // On a game's page, the keyboard goes on from Play.
+    // On a game's page, the keyboard goes on from Play, or from the first action when Play is disabled.
     void FocusSelected()
     {
-        if (ViewModel.Opened is not null && GameView.FocusPlay()) return;
+        if (ViewModel.Opened is not null && GameView.FocusFirstAction()) return;
         GamesGrid.UpdateLayout();
         var tile = ViewModel.Selected is { } game ? GamesGrid.ContainerFromItem(game) as GridViewItem : null;
         _ = tile?.Focus(FocusState.Programmatic) == true

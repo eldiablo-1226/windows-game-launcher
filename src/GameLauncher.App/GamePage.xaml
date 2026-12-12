@@ -1,7 +1,8 @@
 <UserControl
     x:Class="GameLauncher.App.GamePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:GameLauncher.App">
 
     <!-- The page of one game, in the content area in place of the grid. One scroller holds all of it; for a screen
          reader it is the main landmark, named by the game. The left edge and the top are the library view's, so the
@@ -39,15 +40,42 @@
                            MaxLines="2" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1" />
                 <TextBlock x:Name="PlayedBlock" Style="{StaticResource BodyTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <Button x:Name="PlayButton" x:Uid="GamePlayButton" Margin="0,20,0,0" Style="{StaticResource AccentButtonStyle}"
-                        Click="Play_Click">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE768;" FontSize="16" />
-                        <TextBlock x:Uid="GamePlayText" />
-                    </StackPanel>
-                </Button>
-                <!-- Why the game did not start; announced as it opens, the keyboard staying where it is. -->
+                <!-- Play, then what a tile's menu does, in the menu's order, words and icons; the keyboard goes through
+                     them in that order. Favorite and Hide say what they will do; Remove is there for a game added by
+                     hand. A row that does not fit goes on below. -->
+                <local:WrapPanel Margin="0,20,0,0">
+                    <Button x:Name="PlayButton" x:Uid="GamePlayButton" Style="{StaticResource AccentButtonStyle}" Click="Play_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE768;" FontSize="16" />
+                            <TextBlock x:Uid="GamePlayText" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="FavoriteButton" x:FieldModifier="internal">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon x:Name="FavoriteIcon" FontSize="16" />
+                            <TextBlock x:Name="FavoriteText" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="HideButton" x:FieldModifier="internal">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon x:Name="HideIcon" FontSize="16" />
+                            <TextBlock x:Name="HideText" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="RemoveButton" x:FieldModifier="internal">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon x:Name="RemoveIcon" FontSize="16" />
+                            <TextBlock x:Name="RemoveText" />
+                        </StackPanel>
+                    </Button>
+                </local:WrapPanel>
+                <!-- Why Play is disabled: the words of a tile's label. -->
+                <TextBlock x:Name="NotInstalledBlock" Margin="0,4,0,0" Text="{x:Bind local:LibraryViewModel.NotInstalledText}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <!-- Why the game did not start, or was not removed; announced as it opens, the keyboard staying where it
+                     is. -->
                 <InfoBar x:Name="LaunchFailedBar" x:FieldModifier="internal" Margin="0,8,0,0" Severity="Error" />
+                <InfoBar x:Name="RemoveFailedBar" x:FieldModifier="internal" Margin="0,8,0,0" Severity="Warning" />
             </StackPanel>
         </Grid>
     </ScrollViewer>
