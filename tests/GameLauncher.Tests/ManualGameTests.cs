@@ -311,6 +311,23 @@ public sealed class ManualGameTests : IDisposable
         Assert.Null(_library.Launch(game));
     }
 
+    [Fact]
+    public void A_working_folder_gone_since_it_was_saved_does_not_stop_the_other_details_being_changed()
+    {
+        var saves = Folder("Saves");
+        var game = _library.AddManualGame(Write(@"Hollow\hollow.exe"), "Hollow", workingFolder: saves).Game!;
+        Directory.Delete(saves);
+
+        var renamed = _library.EditManualGame(game, game.Manual!.Executable, "Hollow Knight", null, "", saves);
+
+        Assert.Null(renamed.Failure);
+        Assert.Equal(("Hollow Knight", saves), (Now(game).Name, Now(game).Manual!.WorkingFolder));
+        Assert.Equal(LaunchFailure.WorkingFolderMissing, _library.Launch(game));
+        // Another folder that is not there is still refused.
+        Assert.Equal(ManualGameFailure.WorkingFolderNotFound,
+            _library.EditManualGame(game, game.Manual.Executable, "Hollow", null, "", Path.Combine(Elsewhere, "Nowhere")).Failure);
+    }
+
     [Theory]
     [InlineData("a blank name")]
     [InlineData("a working folder given as a relative path")]

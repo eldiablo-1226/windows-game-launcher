@@ -656,7 +656,9 @@ public sealed class Library : IDisposable
     /// <summary>
     /// Changes a game added by hand: what <see cref="AddManualGame"/> takes, given anew. The game stays the same
     /// game: its time played, its flags and its sessions stay, and a session that is running goes on. A new
-    /// executable is used from the next launch on, and is what makes the game a duplicate from now on.
+    /// executable is used from the next launch on, and is what makes the game a duplicate from now on. A working folder
+    /// given as it is saved is not looked for again: one that has gone since does not stop the other details being
+    /// changed, and launching says it is missing.
     /// </summary>
     /// <param name="coverImage">
     /// The picture to be the cover: the game's own <see cref="Game.Cover"/> to keep it, another picture to copy into
@@ -667,7 +669,6 @@ public sealed class Library : IDisposable
     public ManualGameResult EditManualGame(
         Game game, string executablePath, string name, string? coverImage, string arguments = "", string? workingFolder = null)
     {
-        if (Tidy(ref name, ref workingFolder) is { } refused) return new(null, refused);
         var path = Path.GetFullPath(executablePath);
         string executableWas;
         string? coverWas;
@@ -675,11 +676,13 @@ public sealed class Library : IDisposable
         lock (_gate)
         {
             using (var command = Command(
-                "SELECT executable, cover, cover_is_icon FROM games WHERE id = $id AND source = 'Manual'", ("$id", game.Id)))
+                "SELECT executable, cover, cover_is_icon, working_folder FROM games WHERE id = $id AND source = 'Manual'",
+                ("$id", game.Id)))
             using (var reader = command.ExecuteReader())
             {
                 if (!reader.Read()) throw new InvalidOperationException($"\"{game.Name}\" is not a game added by hand.");
                 (executableWas, coverWas, wasIcon) = (reader.GetString(0), reader[1] as string, reader.GetBoolean(2));
+                if (Tidy(ref name, ref workingFolder, kept: reader[3] as string) is { } refused) return new(null, refused);
             }
             if (Scalar("SELECT 1 FROM games WHERE source = 'Manual' AND source_key = $key AND id <> $id",
                     ("$key", path.ToUpperInvariant()), ("$id", game.Id)) is not null)
@@ -737,14 +740,15 @@ public sealed class Library : IDisposable
     }
 
     // Puts the name and the working folder as they are kept: without spaces around them, and no folder for an empty
-    // one. Returns what makes them unusable, if anything does.
-    static ManualGameFailure? Tidy(ref string name, ref string? workingFolder)
+    // one. Returns what makes them unusable, if anything does. The folder the game keeps is not looked for.
+    static ManualGameFailure? Tidy(ref string name, ref string? workingFolder, string? kept = null)
     {
         name = name.Trim();
         workingFolder = string.IsNullOrWhiteSpace(workingFolder) ? null : workingFolder.Trim();
         if (name == "") return ManualGameFailure.NameMissing;
         // A relative path would be relative to wherever the launcher happens to be started from.
-        if (workingFolder is not null && !(Path.IsPathFullyQualified(workingFolder) && Directory.Exists(workingFolder)))
+        if (workingFolder is not null && workingFolder != kept
+            && !(Path.IsPathFullyQualified(workingFolder) && Directory.Exists(workingFolder)))
             return ManualGameFailure.WorkingFolderNotFound;
         return null;
     }
