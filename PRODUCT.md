@@ -44,18 +44,18 @@ The author's reference points are Playnite and One Game Launcher. GameLauncher s
 - Steam games are started through the Steam client, so the overlay, cloud saves and updates keep working.
 - Libraries run to thousands of games.
 - The interface is in English or Russian, chosen in settings independently of the Windows display language.
-- Everything is local: no account, no telemetry, data under the user's local application data folder. The only network access is downloading a missing Steam cover.
+- Everything is local: no account, no telemetry, data under the user's local application data folder. The only network access is downloading a missing Steam cover or Steam hero art.
 
 ## Capabilities and Constraints
 
 Version 1, specified in `.scratch/launcher-v1/spec.md`:
 
 - Sources: installed Steam games, read from local files, and manually added executables.
-- A cover grid with a left navigation pane; search, three sort orders, and views for favorites, recent, hidden and each source.
+- A cover grid with an always-compact navigation rail on the left, labels under its icons and Hidden and Settings at its foot; search in the title bar, three sort orders, and views for favorites, recent, hidden and each source.
 - Favorites and hidden games; uninstalled Steam games stay in the library as not installed.
 - Time played, counted for games started from the launcher.
 - A single click on a cover opens the game's page; double-click and Enter start the game; right-click opens the actions menu.
-- A game page, specified after v1 in `.scratch/game-page/spec.md`: the cover with a glow of its own colour, the name, the time played and when it was last played, Play, favorite, hide and, for a game added by hand, remove and its details, changed in place.
+- A game page, specified after v1 in `.scratch/game-page/spec.md` and restyled in `.scratch/store-ux/spec.md`: a header of the game's Steam hero art faded into the page, or of its cover enlarged and blurred; the cover, the name, the time played and when it was last played, Play, favorite, hide and, for a game added by hand, remove and its details, changed in place.
 
 Constraints:
 
@@ -76,7 +76,7 @@ Undecided:
 - **Name.** `GameLauncher` is a working name; the public name is undecided.
 - **Identity.** There is no logo and no identity asset yet.
 - **Voice.** Interface text is neutral and brief, in the manner of Windows system applications.
-- **Binding visual constraint, stated by the author.** Pure Windows Fluent Design: native controls, the Mica backdrop, the system's light or dark theme and accent colour, and no custom themes.
+- **Binding visual constraint, stated by the author.** Pure Windows Fluent Design: native controls, the Mica backdrop, the system's light or dark theme and accent colour, and no custom themes. One exception, as in the Microsoft Store, decided by the author on 2026-12-13: colour sampled from a game's cover may paint the game page's Play, the page header's gradient and the tile's glow. Text on that colour keeps a contrast of at least 4.5:1, and high contrast drops it. Everything else stays on the system accent.
 
 ## Evidence on Hand
 
