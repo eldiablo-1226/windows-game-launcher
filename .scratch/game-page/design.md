@@ -1,8 +1,8 @@
 # Game page — design
 
-Status: needs-triage
+Status: ready-for-agent
 
-How the requirements in `spec.md` are met. Awaiting the author's review before the tickets are written.
+How the requirements in `spec.md` are met. Approved by the author on 2026-12-12; the tickets are in `issues/`.
 
 ## Layout
 

@@ -1,0 +1,31 @@
+# 06 — Documents and the check pass
+
+Status: ready-for-agent
+Blocked by: 02, 03, 04, 05
+Spec: `.scratch/game-page/spec.md` — all user stories; Implementation Decisions, Performance
+Design: `.scratch/game-page/design.md` — Accessibility, Motion and performance
+
+## What to build
+
+The product's documents say what the launcher now does, and the whole page is checked as one.
+
+- `PRODUCT.md`: a single click opens the game page; double-click and Enter start the game; there is a game page.
+- `.scratch/launcher-v1/spec.md`: a note under Further Notes that the game page spec supersedes the interface
+  section's "no separate game page" and its Out of Scope line; the v1 text itself stays as the record.
+- The check pass, on the published build: the benchmark switch before and after the page, and by hand every user
+  story in dark, light and high contrast, with animation effects on and off, at 100 % and 150 %.
+- The spec's and design's Status lines set to done; the figures and anything found go into this ticket's Comments.
+
+## Acceptance criteria
+
+- [ ] `PRODUCT.md` and the v1 spec's note are updated.
+- [ ] Benchmark: first frame within 1 second, no frame over 33 ms, figures within the run-to-run spread of the build before the page.
+- [ ] By hand: every user story of the spec holds in each of the conditions above; anything that does not is fixed or recorded as a new ticket.
+- [ ] `dotnet test` passes.
+
+## Notes
+
+- Compare benchmark builds by alternating runs of the two executables in the same sitting: the absolute figures move with the machine's state (the polish pass of 2026-12-12 saw 341–353 ms in the morning and 462–487 ms in the afternoon for the same build).
+- Ground rules as in ticket 01.
+
+## Comments

@@ -1,8 +1,8 @@
 # Game page
 
-Status: needs-triage
+Status: ready-for-agent
 
-Requirements approved by the author on 2026-12-12; the design and the tickets come next.
+Requirements approved by the author on 2026-12-12. The design is in `design.md`, the tickets in `issues/`.
 
 ## Problem Statement
 
