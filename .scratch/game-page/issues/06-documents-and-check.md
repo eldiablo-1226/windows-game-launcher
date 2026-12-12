@@ -20,6 +20,10 @@ The product's documents say what the launcher now does, and the whole page is ch
   - Back disappears when the grid returns, and the pane's menu button slides under the pointer: a quick second
     click on Back opens the pane. Candidate fix: keep the Back button in place, disabled, while the grid shows, as
     Windows Settings does; that reverses the design's "Back shows only on the game page", so ask the author first.
+- Left over from ticket 02, to settle here:
+  - One frame with no cover at all as the opening flight begins.
+  - The flight has been seen only through the check build; look at it with Windows' Animation effects really on,
+    both ways, in light theme and at 100 % too.
 
 ## Acceptance criteria
 
@@ -30,6 +34,9 @@ The product's documents say what the launcher now does, and the whole page is ch
 
 ## Notes
 
+- Seeing motion on this machine (Animation effects off) takes more than ignoring the setting in `Motion.cs`: the
+  platform's own animations read it too. The check-build recipe ticket 02 used is in `game-page-02-handover.md` in the
+  shared side-session notes folder; never commit it.
 - Compare benchmark builds by alternating runs of the two executables in the same sitting: the absolute figures move with the machine's state (the polish pass of 2026-12-12 saw 341–353 ms in the morning and 462–487 ms in the afternoon for the same build).
 - Ground rules as in ticket 01.
 

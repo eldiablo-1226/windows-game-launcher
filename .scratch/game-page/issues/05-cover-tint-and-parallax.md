@@ -31,6 +31,9 @@ The header glows with the cover's own colour, and that glow sits behind the page
 
 ## Notes
 
+- Seeing motion on this machine (Animation effects off) takes more than ignoring the setting in `Motion.cs`: the
+  platform's own animations read it too. The check-build recipe ticket 02 used is in `game-page-02-handover.md` in the
+  shared side-session notes folder; never commit it.
 - The colour rule is presentation and lives in App; a pure function on a pixel array keeps it checkable without a window.
 - Ground rules as in ticket 01.
 
