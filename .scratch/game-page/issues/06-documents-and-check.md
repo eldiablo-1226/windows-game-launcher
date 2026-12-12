@@ -33,6 +33,14 @@ The product's documents say what the launcher now does, and the whole page is ch
     folder row until it is fixed. Core's rule; decide whether that is right or record it as a ticket.
   - Older than the game page: after Add game, the keyboard goes to the first tile rather than the new one when the
     new tile is far down the grid. Record it as a ticket if it holds.
+- Left over from ticket 05, to settle here:
+  - The glow lowers secondary text contrast in the dark theme from 9.48:1 to 5.21:1 at worst on the test covers
+    (4.81:1 for the worst colour the rule keeps); ticket 05 read "never harder to read" as staying above 4.5:1.
+    The author decides; `CoverTintDark`/`CoverTintLight` are the knob.
+  - Faint rings in the glow's outer part (an 8-bit gradient this dim has few steps).
+  - The cover's shadow shows through the not-quite-opaque card of an icon cover and of the no-cover card.
+  - Not looked at: a not-installed Steam game's page with the glow, 100 % scale, a narrow window; the fade-in only
+    through the check build.
   - The flight has been seen only through the check build; look at it with Windows' Animation effects really on,
     both ways, in light theme and at 100 % too.
 
