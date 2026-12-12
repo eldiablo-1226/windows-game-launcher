@@ -204,11 +204,18 @@ public sealed partial class MainWindow : Window
         var file = await picker.PickSingleFileAsync();
         if (file is null) return;
 
-        // An added game is selected, and the keyboard goes to its tile: the empty library's own button is gone.
+        // An added game is selected, and the keyboard goes to its tile: the empty library's own button is gone. The
+        // tile is brought into view first, the least way: one far down the grid has not been made yet.
         if (await new GameDialog(AppWindow.Id, file.Path, Library.SuggestName(file.Path), dialog =>
                 ViewModel.AddGame(dialog.Executable, dialog.GameName, dialog.CoverImage, dialog.Arguments, dialog.WorkingFolder))
             { XamlRoot = Content.XamlRoot }.ShowAsync() == ContentDialogResult.Primary)
         {
+            if (ViewModel.Selected is { } game)
+            {
+                GamesGrid.UpdateLayout();
+                GamesGrid.ScrollIntoView(game);
+                GamesGrid.UpdateLayout();
+            }
             FocusSelected();
         }
     }
