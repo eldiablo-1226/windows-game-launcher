@@ -1,6 +1,6 @@
 # Game page — design
 
-Status: ready-for-agent
+Status: done
 
 How the requirements in `spec.md` are met. Approved by the author on 2026-12-12; the tickets are in `issues/`.
 

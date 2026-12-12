@@ -1,6 +1,6 @@
 # Game page
 
-Status: ready-for-agent
+Status: done
 
 Requirements approved by the author on 2026-12-12. The design is in `design.md`, the tickets in `issues/`.
 
@@ -81,7 +81,7 @@ custom theme; the cover's colour is a glow inside the header, never the window's
 
 - The game page is a third view in the content area, beside the library view and the settings view; the navigation pane stays as it is, and the selected item of the pane does not change while a game page is shown.
 - The grid raises an item click for a single click and for Space; Enter keeps launching the focused game. The context menu loses "Edit": the page is where a game is edited.
-- The navigation pane's Back button is visible while a game page is shown and only then. Alt+Left and the mouse's back button do the same.
+- The navigation pane's Back button is always visible and enabled only while a game page is shown (changed by the author on 2026-12-12, as in Windows Settings: a button that came and went moved the pane's menu button under the pointer). Alt+Left and the mouse's back button do the same.
 - Going back restores the grid's scroll position and puts focus on the tile of the game that was open.
 - Connected animation uses the platform's own service: the grid prepares the cover of the clicked item, the page's cover starts it; on Back the page prepares its cover and the grid starts it on the item once the item is in view. With "Animation effects" off in Windows, no animation is prepared or started.
 - The header's background is a radial gradient of the cover tint, centred behind the cover and fading to transparent into the page's layer. Its strength comes from tokens in `App.xaml` beside the existing motion and elevation tokens: lower in the light theme than in the dark one; none in high contrast.
@@ -124,4 +124,4 @@ custom theme; the cover's colour is a glow inside the header, never the window's
 
 **Decided: a double-click opens the page and starts the game** (chosen by the author on 2026-12-12). A single click opens the page at once, so the first click of a double-click has already navigated when the second arrives; a second press within the system's double-click time and distance of the first starts the game from the page. Rejected: making every single click wait out the double-click time (500 ms by default) before the page opens, and dropping the double-click as a launch gesture as Steam's and Xbox's libraries do.
 
-**Decided while writing this spec, not in the interview — veto freely:** Space opens the page and Enter keeps launching; "Edit" leaves the context menu; the Back button shows only on the game page; hiding or removing from the page returns to the grid; the tint is computed in App and cached in memory only; parallax applies to the header's background only; Steam games show no launch settings rather than read-only ones; Esc restores a field's saved value.
+**Decided while writing this spec, not in the interview — veto freely:** Space opens the page and Enter keeps launching; "Edit" leaves the context menu; the Back button shows only on the game page (vetoed by the author on 2026-12-12: always shown, enabled only on the game page); hiding or removing from the page returns to the grid; the tint is computed in App and cached in memory only; parallax applies to the header's background only; Steam games show no launch settings rather than read-only ones; Esc restores a field's saved value.

@@ -40,7 +40,7 @@ The author's reference points are Playnite and One Game Launcher. GameLauncher s
 ## Operating Context
 
 - Windows 11 desktop, mouse and keyboard. No controller or fullscreen mode.
-- The player opens the launcher, finds a game by search, sort or a view, and double-clicks it; the launcher minimizes and stays out of the way until the game ends.
+- The player opens the launcher, finds a game by search, sort or a view, and double-clicks it, or opens its page with a single click; the launcher minimizes and stays out of the way until the game ends.
 - Steam games are started through the Steam client, so the overlay, cloud saves and updates keep working.
 - Libraries run to thousands of games.
 - The interface is in English or Russian, chosen in settings independently of the Windows display language.
@@ -54,7 +54,8 @@ Version 1, specified in `.scratch/launcher-v1/spec.md`:
 - A cover grid with a left navigation pane; search, three sort orders, and views for favorites, recent, hidden and each source.
 - Favorites and hidden games; uninstalled Steam games stay in the library as not installed.
 - Time played, counted for games started from the launcher.
-- Single click selects, double-click launches, right-click opens the actions menu. There is no separate game page.
+- A single click on a cover opens the game's page; double-click and Enter start the game; right-click opens the actions menu.
+- A game page, specified after v1 in `.scratch/game-page/spec.md`: the cover with a glow of its own colour, the name, the time played and when it was last played, Play, favorite, hide and, for a game added by hand, remove and its details, changed in place.
 
 Constraints:
 
