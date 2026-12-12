@@ -89,6 +89,9 @@ public sealed partial class MainWindow : Window
         };
         GameView.Play += Launch;
         GameView.SaveDetails = SaveDetails;
+        // A field still being typed in when the window closes is saved, as Back saves it: before the library closes,
+        // whose handler the application adds after this one.
+        Closed += (_, _) => GameView.SaveFields();
         // Alt+Left in a field of the page leads back too: a field with text in it would take it as Left, and the
         // accelerator would never hear it.
         GameView.PreviewKeyDown += (_, e) =>
