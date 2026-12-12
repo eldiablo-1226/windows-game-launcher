@@ -19,6 +19,10 @@ The page's Details section takes over from the "Edit" dialog.
 - A picture that cannot be read is not saved, and the page says so.
 - "Edit" leaves the context menu; `GameDialog` keeps adding only, its editing branch removed.
 - Steam games have no Details section.
+- From ticket 03: the Details rows lie under the lower part of the grid's first row of tiles. The second press of a
+  double-click that opened the page can land in a text field: the game starts (right) and the field takes the focus
+  and the caret (wrong). Ticket 03 lets a pressed button go in that case (`GamePage.Page_PointerPressed`); fields
+  need the same, so that a double-click only starts the game.
 
 ## Acceptance criteria
 
@@ -26,6 +30,7 @@ The page's Details section takes over from the "Edit" dialog.
 - [ ] By hand: an empty name, a missing working folder and an executable already in the library are each refused at their field, announced by Narrator, and leave the game as it was; Esc restores the field.
 - [ ] By hand: changing the cover or the name updates the header at once; "Use the icon" shows the executable's icon.
 - [ ] By hand: the context menu has no Edit; Add game still adds through the dialog.
+- [ ] By hand: a double-click on a first-row tile whose second press lands on a Details field starts the game once and leaves no field focused.
 - [ ] `dotnet test` passes. If a single-field edit call is added to Core instead, it has behaviour tests through the library interface (a refusal keeps the saved value; an accepted change survives reopening).
 
 ## Notes

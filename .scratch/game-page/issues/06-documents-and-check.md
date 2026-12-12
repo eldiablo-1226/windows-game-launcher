@@ -22,6 +22,9 @@ The product's documents say what the launcher now does, and the whole page is ch
     Windows Settings does; that reverses the design's "Back shows only on the game page", so ask the author first.
 - Left over from ticket 02, to settle here:
   - One frame with no cover at all as the opening flight begins.
+- Left over from ticket 03, to watch for here: once, a single scripted click on a tile was followed by a launch from
+  the page (not seen again in 42 tries; someone was using the machine then, so a key reaching the focused Play button
+  is the likely cause). If it shows up again, find out why.
   - The flight has been seen only through the check build; look at it with Windows' Animation effects really on,
     both ways, in light theme and at 100 % too.
 
