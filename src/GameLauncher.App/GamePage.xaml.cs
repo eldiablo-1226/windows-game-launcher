@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using GameLauncher.Core;
+using Microsoft.UI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -12,6 +13,8 @@ using Microsoft.Windows.ApplicationModel.Resources;
 using Microsoft.Windows.Storage.Pickers;
 using Windows.Foundation;
 using Windows.System;
+using Windows.UI;
+using Windows.UI.ViewManagement;
 
 namespace GameLauncher.App;
 
@@ -19,10 +22,17 @@ namespace GameLauncher.App;
 public sealed partial class GamePage : UserControl
 {
     static readonly ResourceLoader Strings = new();
+    static readonly AccessibilitySettings Contrast = new();
+    static readonly double TintDark = (double)Application.Current.Resources["CoverTintDark"],
+        TintLight = (double)Application.Current.Resources["CoverTintLight"];
+    // The glow's middle, behind the cover's (the page's padding and half the cover), and how far it reaches from there.
+    const double MiddleX = 124, MiddleY = 166, ReachX = 640, ReachY = 220;
 
     (string? File, bool IsIcon)? _cover; // what the card shows: a game that changes otherwise keeps its picture
     PointerPoint? _opening; // the press that opened the page: the first of a double-click, until the next press
     string? _pickedCover; // a picture picked as the cover, in the preview until it shows or fails to
+    string? _tinted; // the cover the header's glow is of, or waits for the colour of
+    Color? _tint; // its colour, once known
 
     public GamePage()
     {
@@ -33,6 +43,13 @@ public sealed partial class GamePage : UserControl
             if (ErrorOf(box) is { } error) AutomationProperties.GetDescribedBy(box).Add(error);
         // Heard on the whole page, handled or not: the second press of a double-click lands wherever the tile was.
         AddHandler(PointerPressedEvent, new PointerEventHandler(Page_PointerPressed), handledEventsToo: true);
+        // As large as the glow reaches: the parallax view gives its child the size the child asks for.
+        (Glow.Width, Glow.Height) = (MiddleX + ReachX, MiddleY + ReachY);
+        ActualThemeChanged += (_, _) =>
+        {
+            Paint();
+            Motion.Raise(CoverShadow, this, opening: false);
+        };
     }
 
     /// <summary>The game is to be started: Play, or the second press of a double-click on its tile.</summary>
@@ -55,7 +72,9 @@ public sealed partial class GamePage : UserControl
     {
         _opening = press;
         LaunchFailedBar.IsOpen = RemoveFailedBar.IsOpen = CoverUnreadableBar.IsOpen = false; // another game, or an earlier try
+        Tint(game.Cover); // anew, even for the game shown last
         Show(game);
+        Motion.Raise(CoverShadow, this, opening: true);
         Details.Visibility = game.Manual is null ? Visibility.Collapsed : Visibility.Visible;
         if (game.Manual is null) return;
         foreach (var box in Fields) Restore(box);
@@ -88,12 +107,55 @@ public sealed partial class GamePage : UserControl
         Say(HideButton, HideIcon, HideText, game.Hidden ? ("UnhideMenuItem", "\uE7B3") : ("HideMenuItem", "\uED1A"));
         RemoveButton.Visibility = game.Manual is null ? Visibility.Collapsed : Visibility.Visible;
 
+        if (_tinted != game.Cover) Tint(game.Cover);
         if (_cover == (game.Cover, game.CoverIsIcon)) return;
         _cover = (game.Cover, game.CoverIsIcon);
         Put(CoverImage, game.Cover is null || game.CoverIsIcon ? null : LibraryViewModel.Picture(game.Cover, 300));
         Put(IconImage, LibraryViewModel.IconPicture(game.Cover, game.CoverIsIcon));
         NameOnCard.Visibility = LibraryViewModel.NameInPlaceOfCover(game.Cover);
         if (game.Manual is not null) ShowCoverChoice(game);
+    }
+
+    // The header's glow, of the cover's own colour: none at first, nor for a cover with no colour of its own. It fades
+    // in once the colour is known, which is worked out away from the interface thread; a cover shown meanwhile takes
+    // its place.
+    async void Tint(string? cover)
+    {
+        (_tinted, _tint) = (cover, null);
+        Paint();
+        if (cover is null || await CoverTint.Of(cover) is not { } colour || _tinted != cover) return;
+        _tint = colour;
+        Paint();
+        Motion.Appear(Glow);
+    }
+
+    // The glow at the theme's strength in its middle, behind the cover, and none by the bottom of the header and far
+    // into the page beside it. It falls off as (1 − d²)², flat at both ends, so that no ring shows where it ends. With
+    // high contrast the brush is not set at all.
+    void Paint()
+    {
+        if (_tint is not { } colour || Contrast.HighContrast)
+        {
+            Glow.Fill = null;
+            return;
+        }
+        var strength = ActualTheme == ElementTheme.Light ? TintLight : TintDark;
+        var glow = new RadialGradientBrush
+        {
+            MappingMode = BrushMappingMode.Absolute,
+            Center = new(MiddleX, MiddleY),
+            GradientOrigin = new(MiddleX, MiddleY),
+            RadiusX = ReachX,
+            RadiusY = ReachY,
+            FallbackColor = Colors.Transparent,
+        };
+        for (var step = 0; step <= 8; step++)
+        {
+            var d = step / 8.0;
+            var alpha = (byte)Math.Round(255 * strength * Math.Pow(1 - d * d, 2));
+            glow.GradientStops.Add(new() { Offset = d, Color = colour with { A = alpha } });
+        }
+        Glow.Fill = glow;
     }
 
     // A picture the card does not use is folded away, so that a screen reader does not find an empty one.

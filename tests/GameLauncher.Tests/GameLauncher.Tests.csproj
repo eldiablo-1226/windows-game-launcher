@@ -21,6 +21,11 @@
     <ProjectReference Include="..\..\src\GameLauncher.Core\GameLauncher.Core.csproj" />
   </ItemGroup>
 
+  <!-- The cover tint's colour rule is the interface's, and has no Windows type in it: checked here as App has it. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\GameLauncher.App\CoverTint.Colour.cs" Link="CoverTint.Colour.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>

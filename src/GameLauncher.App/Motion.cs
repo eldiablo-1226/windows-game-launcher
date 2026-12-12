@@ -23,6 +23,7 @@ namespace GameLauncher.App;
 static class Motion
 {
     static readonly UISettings Settings = new();
+    static readonly AccessibilitySettings Contrast = new();
     // The tiles that answer the pointer, and those of them not at rest: weakly, so that a tile the grid lets go of
     // is not kept by them.
     static readonly ConditionalWeakTable<GridViewItem, GridViewItem> Tracked = new(), Raised = new();
@@ -84,6 +85,36 @@ static class Motion
         fade.InsertKeyFrame(0, 0);
         fade.InsertKeyFrame(1, 1, Curve());
         Start(page, fade, "Opacity", Page);
+    }
+
+    /// <summary>Something new on a page, as the glow of a cover once its colour is known, fades in.</summary>
+    public static void Appear(UIElement element)
+    {
+        var fade = Compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0, 0);
+        fade.InsertKeyFrame(1, 1, Curve());
+        Start(element, fade, "Opacity", Page);
+    }
+
+    /// <summary>
+    /// The far shadow of a raised tile, at the strength it has when the tile is up, under the game page's cover: the
+    /// one element of the page that stands above its layer. Made in the shadow's place, a panel behind the cover; its
+    /// strength follows the theme of the owner. It fades in with the page when it opens. None with high contrast.
+    /// </summary>
+    public static void Raise(UIElement place, FrameworkElement owner, bool opening)
+    {
+        var caster = ElementCompositionPreview.GetElementChildVisual(place) as SpriteVisual;
+        if (Contrast.HighContrast)
+        {
+            if (caster is not null) ElementCompositionPreview.SetElementChildVisual(place, null);
+            return;
+        }
+        if (caster is null) ElementCompositionPreview.SetElementChildVisual(place, caster = Caster(FarBlur, FarOffset));
+        var strength = owner.ActualTheme == ElementTheme.Light ? ShadowLight : ShadowDark;
+        var appear = Compositor.CreateScalarKeyFrameAnimation();
+        if (opening) appear.InsertKeyFrame(0, 0);
+        appear.InsertKeyFrame(1, strength, Curve());
+        caster.Shadow.StartAnimation("Opacity", Timed(appear, opening ? Page : TimeSpan.Zero));
     }
 
     /// <summary>The grid has been given a new list: the tiles it shows first rise into place.</summary>
@@ -199,17 +230,11 @@ static class Motion
     {
         if (ElementCompositionPreview.GetElementChildVisual(place) is not ContainerVisual layers)
         {
-            if (state == TileState.Rest || new AccessibilitySettings().HighContrast) yield break;
+            if (state == TileState.Rest || Contrast.HighContrast) yield break;
             layers = Compositor.CreateContainerVisual();
             layers.RelativeSizeAdjustment = Vector2.One;
-            foreach (var (blur, offset) in new[] { (NearBlur, 1f), (FarBlur, FarOffset) })
-            {
-                var drop = Compositor.CreateDropShadow();
-                (drop.BlurRadius, drop.Offset, drop.Color, drop.Opacity) = (blur, new Vector3(0, offset, 0), Colors.Black, 0);
-                var caster = Compositor.CreateSpriteVisual();
-                (caster.RelativeSizeAdjustment, caster.Shadow) = (Vector2.One, drop);
-                layers.Children.InsertAtTop(caster);
-            }
+            layers.Children.InsertAtTop(Caster(NearBlur, 1));
+            layers.Children.InsertAtTop(Caster(FarBlur, FarOffset));
             ElementCompositionPreview.SetElementChildVisual(place, layers);
         }
         var strength = tile.ActualTheme == ElementTheme.Light ? ShadowLight : ShadowDark;
@@ -219,6 +244,16 @@ static class Motion
             yield return ((DropShadow)((SpriteVisual)caster).Shadow, near ? strength / 2 : strength);
             near = false;
         }
+    }
+
+    // A shadow the size of its place, not showing yet.
+    static SpriteVisual Caster(float blur, float offset)
+    {
+        var drop = Compositor.CreateDropShadow();
+        (drop.BlurRadius, drop.Offset, drop.Color, drop.Opacity) = (blur, new Vector3(0, offset, 0), Colors.Black, 0);
+        var caster = Compositor.CreateSpriteVisual();
+        (caster.RelativeSizeAdjustment, caster.Shadow) = (Vector2.One, drop);
+        return caster;
     }
 
     static Vector3KeyFrameAnimation To(Vector3 value)
