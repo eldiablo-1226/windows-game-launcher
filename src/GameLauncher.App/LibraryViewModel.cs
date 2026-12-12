@@ -112,9 +112,12 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     public string LogFolder => _library.LogFolder;
 
-    /// <summary>The line under a tile's name.</summary>
-    public static string TimePlayedText(TimeSpan time) =>
-        time == TimeSpan.Zero ? Strings.GetString("TimePlayed_Never")
+    /// <summary>
+    /// The line under a tile's name. A game played for less than a minute, here or in its store, says so rather than
+    /// that it was never played: it is in the recent view.
+    /// </summary>
+    public static string TimePlayedText(TimeSpan time, DateTimeOffset? lastPlayed) =>
+        time == TimeSpan.Zero && lastPlayed is null ? Strings.GetString("TimePlayed_Never")
         : time < TimeSpan.FromMinutes(1) ? Strings.GetString("TimePlayed_UnderAMinute")
         : time < TimeSpan.FromHours(1) ? string.Format(Strings.GetString("TimePlayed_Minutes"), time.Minutes)
         : string.Format(Strings.GetString("TimePlayed_Hours"), (int)time.TotalHours, time.Minutes);

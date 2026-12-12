@@ -56,7 +56,13 @@ public partial class App : Application
                 InterfaceLanguage.Russian => "ru-RU",
                 _ => null,
             };
-            if (language is not null) ApplicationLanguages.PrimaryLanguageOverride = language;
+            if (language is not null)
+            {
+                ApplicationLanguages.PrimaryLanguageOverride = language;
+                // Numbers are written the way the chosen language writes them: "1,234 h", «1 234 ч».
+                System.Globalization.CultureInfo.DefaultThreadCurrentCulture =
+                    System.Globalization.CultureInfo.CurrentCulture = new(language);
+            }
         }
         catch (Exception e)
         {

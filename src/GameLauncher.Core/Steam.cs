@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
@@ -94,7 +95,62 @@ sealed class SteamIntegration(Func<string?> folder) : IIntegration
                 let about = known.GetValueOrDefault(app.Key)
                 where app.Key != CommonRedistributables && !(about.Kind is { } kind && NotPlayed.Contains(kind))
                 select WithCover(app, steam, about.Cover)],
-            unsure);
+            unsure,
+            Played(steam, note));
+    }
+
+    // What Steam recorded as played by the account that signed in to it last on this machine. Each account that
+    // ever signed in here has its own record, "userdata\<account id>\config\localconfig.vdf": per app "Playtime"
+    // in minutes and "LastPlayed" in Unix seconds, each left out when there is nothing to say. The account id is the
+    // low 32 bits of the 64-bit id that config\loginusers.vdf lists the accounts by, with when each last signed in.
+    // Steam writes the record when it chooses, so a Steam that is running may hold more than the file does; the
+    // file's last write time says as of when it holds what it holds. Null when any of it cannot be read or is not
+    // understood: nothing is then imported, and the next refresh tries again. Whatever goes wrong here costs the
+    // import, never the games.
+    // ponytail: the account is the one with the latest "timestamp", without asking a running Steam who is signed in
+    // (HKCU\Software\Valve\Steam\ActiveProcess\ActiveUser). On the one machine looked at, both named the same account.
+    static PlayRecord? Played(string steam, Action<string> note)
+    {
+        try
+        {
+            var accounts = Vdf.Block(Vdf.Parse(ReadText(Path.Combine(steam, "config", "loginusers.vdf"))), "users");
+            var latest = accounts.MaxBy(account => Number(Block(account.Value), "Timestamp")).Key;
+            if (!ulong.TryParse(latest, NumberStyles.None, CultureInfo.InvariantCulture, out var steamId))
+                throw new InvalidDataException("No account has signed in to Steam here.");
+
+            var file = Path.Combine(
+                steam, "userdata", ((uint)steamId).ToString(CultureInfo.InvariantCulture), "config", "localconfig.vdf");
+            var asOf = new DateTimeOffset(File.GetLastWriteTimeUtc(file));
+            var apps = Vdf.Parse(ReadText(file));
+            foreach (var key in (string[])["UserLocalConfigStore", "Software", "Valve", "Steam", "apps"]) apps = Vdf.Block(apps, key);
+
+            var games = new Dictionary<string, (uint, DateTimeOffset?)>();
+            foreach (var (app, value) in apps)
+            {
+                if (value is not Dictionary<string, object> record) continue;
+                var lastPlayed = Number(record, "LastPlayed");
+                games[app] = (Number(record, "Playtime"), lastPlayed == 0 ? null : DateTimeOffset.FromUnixTimeSeconds(lastPlayed));
+            }
+            return new(games, asOf);
+        }
+        catch (Exception e)
+        {
+            // Not the file's path, nor the text of an error about a file: both name the account.
+            note("Steam's record of play time could not be read, so nothing is imported until a refresh can read it: " +
+                (e is InvalidDataException ? e.Message : e.GetType().Name));
+            return null;
+        }
+
+        static Dictionary<string, object> Block(object value) =>
+            value as Dictionary<string, object> ?? throw new InvalidDataException("A word where a block should be.");
+
+        // A count Steam wrote down: none is 0, and anything but digits is not understood.
+        static uint Number(Dictionary<string, object> block, string key) => block.GetValueOrDefault(key) switch
+        {
+            null => 0,
+            string text when uint.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var number) => number,
+            _ => throw new InvalidDataException($"\"{key}\" is not a number."),
+        };
     }
 
     // Steam's list of its library folders, which every installation has.

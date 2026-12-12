@@ -52,7 +52,7 @@
   <data name="TimePlayed_Never" xml:space="preserve"><value>Not played yet</value></data>
   <data name="TimePlayed_UnderAMinute" xml:space="preserve"><value>Less than a minute</value></data>
   <data name="TimePlayed_Minutes" xml:space="preserve"><value>{0} min</value></data>
-  <data name="TimePlayed_Hours" xml:space="preserve"><value>{0} h {1} min</value></data>
+  <data name="TimePlayed_Hours" xml:space="preserve"><value>{0:N0} h {1} min</value></data>
   <data name="LaunchFailed_ExecutableMissing" xml:space="preserve"><value>Could not start {0}: its executable file was not found.</value></data>
   <data name="LaunchFailed_WorkingFolderMissing" xml:space="preserve"><value>Could not start {0}: its working folder was not found.</value></data>
   <data name="LaunchFailed_CouldNotStart" xml:space="preserve"><value>Could not start {0}: Windows could not run its executable file.</value></data>

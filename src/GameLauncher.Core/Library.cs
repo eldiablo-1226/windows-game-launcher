@@ -7,8 +7,14 @@ using Microsoft.Data.Sqlite;
 namespace GameLauncher.Core;
 
 /// <summary>One entry in the library.</summary>
-/// <param name="TimePlayed">The sum of the game's sessions.</param>
-/// <param name="LastPlayed">When the latest session started; null for a game that was never launched.</param>
+/// <param name="TimePlayed">
+/// What its store had recorded as played when the game came into the library, taken once, plus the sum of the
+/// game's sessions.
+/// </param>
+/// <param name="LastPlayed">
+/// When the latest session started, or when its store last saw it played if that was later; null for a game never
+/// played anywhere the launcher knows of.
+/// </param>
 /// <param name="Cover">The file of the game's cover, inside the data folder; null for a game that has none.</param>
 /// <param name="CoverIsIcon">
 /// True when the cover is the icon of the game's executable: small and square, where other covers are portraits.
@@ -54,7 +60,9 @@ public enum View
     /// <summary>The favorites.</summary>
     Favorites,
 
-    /// <summary>The games that were played, the most recent first, whatever order the query asks for.</summary>
+    /// <summary>
+    /// The games that were played, here or in their store, the most recent first, whatever order the query asks for.
+    /// </summary>
     Recent,
 
     /// <summary>The hidden games, and only those.</summary>
@@ -153,7 +161,14 @@ sealed record FoundGame(string Key, string Name, string InstallFolder, CoverSour
 /// these or lies inside one, keeps the state it had. Null when it could not look at all: then no game of its source
 /// changes state. Anywhere else, a known game that was not found is no longer installed.
 /// </param>
-sealed record Findings(IReadOnlyList<FoundGame> Installed, IReadOnlyList<string>? Unsure);
+/// <param name="Played">What the store recorded as played; null when that could not be read this time.</param>
+sealed record Findings(IReadOnlyList<FoundGame> Installed, IReadOnlyList<string>? Unsure, PlayRecord? Played = null);
+
+/// <summary>
+/// What a store recorded as played by its player, as of when it last wrote that down: per game, by the store's key,
+/// the minutes and when it was last played. A game it has no entry for was never played there.
+/// </summary>
+sealed record PlayRecord(IReadOnlyDictionary<string, (uint Minutes, DateTimeOffset? LastPlayed)> Games, DateTimeOffset AsOf);
 
 /// <summary>
 /// Where a store has the cover of a game: a file the store keeps on this machine, which need not be there, and the
@@ -243,6 +258,12 @@ public sealed class Library : IDisposable
         """
         ALTER TABLE games ADD COLUMN arguments TEXT;
         ALTER TABLE games ADD COLUMN working_folder TEXT
+        """,
+        // What the store had recorded as played, taken once: milliseconds, less what the launcher's own sessions had
+        // already added to the store's count, and when it was last played. No time: not imported yet.
+        """
+        ALTER TABLE games ADD COLUMN imported_time INTEGER;
+        ALTER TABLE games ADD COLUMN imported_last_played INTEGER
         """,
     ];
 
@@ -505,7 +526,7 @@ public sealed class Library : IDisposable
                 WHERE (g.installed = 1 OR $all) AND g.hidden = $hidden AND (g.favorite = 1 OR NOT $favorites)
                   AND (g.source = $source OR $source IS NULL)
                 GROUP BY g.id
-                HAVING MAX(s.started) IS NOT NULL OR NOT $recent
+                HAVING MAX(s.started) IS NOT NULL OR g.imported_last_played IS NOT NULL OR NOT $recent
                 """,
                 ("$all", includeNotInstalled), ("$hidden", view == View.Hidden), ("$favorites", view == View.Favorites),
                 ("$recent", view == View.Recent),
@@ -537,7 +558,8 @@ public sealed class Library : IDisposable
     // The columns a game is read from, for GameFrom; the caller adds the conditions and "GROUP BY g.id".
     const string GameRows =
         """
-        SELECT g.id, g.name, COALESCE(SUM(s.last_seen - s.started), 0), MAX(s.started), g.cover, g.cover_is_icon,
+        SELECT g.id, g.name, COALESCE(g.imported_time, 0) + COALESCE(SUM(s.last_seen - s.started), 0),
+               NULLIF(MAX(COALESCE(MAX(s.started), 0), COALESCE(g.imported_last_played, 0)), 0), g.cover, g.cover_is_icon,
                g.installed, g.favorite, g.hidden, g.source = 'Manual', g.executable, g.arguments, g.working_folder
         FROM games g LEFT JOIN sessions s ON s.game_id = g.id
 
@@ -788,8 +810,10 @@ public sealed class Library : IDisposable
     /// <summary>
     /// Asks every integration which games it has installed now, and adds them to the library or brings them up to
     /// date. A game of the source that it no longer has installed is marked not installed; nothing is ever removed.
-    /// The asking happens in the background. An integration that fails or takes too long never makes this throw: it
-    /// is reported for its source and logged, and everything already in the library stays as it was.
+    /// Once in each game's life, at the first refresh that can read it, what the store recorded as played becomes
+    /// the game's starting value. The asking happens in the background. An integration that fails or takes too long
+    /// never makes this throw: it is reported for its source and logged, and everything already in the library stays
+    /// as it was.
     /// </summary>
     public async Task<IReadOnlyList<RefreshResult>> Refresh() =>
         // Every integration is started, and its time limit set, before the first one is waited for.
@@ -820,11 +844,13 @@ public sealed class Library : IDisposable
             return new(integration.Source, failure);
         }
 
-        var (changed, gone) = Save(integration.Source, found);
+        var (changed, gone, imported, recorded) = Save(integration.Source, found);
+        // Counts only: what was played, and by which account, stays out of the log.
         Note($"Refresh: {integration.Source} has {found.Installed.Count} game(s) installed, {changed} of them new or " +
             $"changed; {gone} no longer installed; " +
-            (found.Unsure is { } unsure ? $"{unsure.Count} folder(s) could not be looked into." : "nowhere to look."));
-        if (changed + gone > 0) Changed?.Invoke();
+            (found.Unsure is { } unsure ? $"{unsure.Count} folder(s) could not be looked into." : "nowhere to look.") +
+            (found.Played is null ? "" : $" Play time imported for {imported} game(s), {recorded} of them with a record in {integration.Source}."));
+        if (changed + gone + recorded > 0) Changed?.Invoke();
         _ = GetCovers(integration.Source, found.Installed); // not waited for: the games are there, their covers follow
         return new(integration.Source, null);
     }
@@ -911,14 +937,15 @@ public sealed class Library : IDisposable
         }
     }
 
-    // Adds the games an integration found, or brings them up to date and marks them installed; and marks the ones
-    // it had installed and did not find as no longer installed. All or nothing. Returns how many were new or
-    // changed, and how many are no longer installed.
-    (int Changed, int Gone) Save(string source, Findings found)
+    // Adds the games an integration found, or brings them up to date and marks them installed; marks the ones it
+    // had installed and did not find as no longer installed; and imports what the store recorded as played for the
+    // games that have had no import yet. All or nothing. Returns how many were new or changed, how many are no
+    // longer installed, how many had their import, and how many of those had a record in the store.
+    (int Changed, int Gone, int Imported, int Recorded) Save(string source, Findings found)
     {
         lock (_gate)
         {
-            if (_disposed) return (0, 0); // the launcher was closed while the integration was still looking
+            if (_disposed) return (0, 0, 0, 0); // the launcher was closed while the integration was still looking
             using var transaction = _db.BeginTransaction();
             var changed = 0;
             foreach (var game in found.Installed)
@@ -950,8 +977,42 @@ public sealed class Library : IDisposable
                 }
             }
             foreach (var id in gone) Execute("UPDATE games SET installed = 0 WHERE id = $id", ("$id", id));
+
+            // Once in a game's life, at the first refresh that can read the store's record: the games just found,
+            // and the ones found before it could be read or before there was an import at all, installed or not.
+            // The store's count already holds the sessions played here up to when it wrote it down; those are
+            // taken off it, to be counted once, as sessions.
+            // ponytail: a session that was running when the store wrote its record is taken off whole or not at
+            // all, by its last-seen time.
+            var (imported, recorded) = (0, 0);
+            if (found.Played is { } played)
+            {
+                var pending = new List<(long Id, string Key, long Counted)>();
+                using (var command = Command(
+                    """
+                    SELECT g.id, g.source_key, COALESCE(SUM(s.last_seen - s.started) FILTER (WHERE s.last_seen <= $asOf), 0)
+                    FROM games g LEFT JOIN sessions s ON s.game_id = g.id
+                    WHERE g.source = $source AND g.imported_time IS NULL
+                    GROUP BY g.id
+                    """,
+                    ("$source", source), ("$asOf", played.AsOf.ToUnixTimeMilliseconds())))
+                using (var reader = command.ExecuteReader())
+                {
+                    while (reader.Read()) pending.Add((reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2)));
+                }
+                foreach (var (id, key, counted) in pending)
+                {
+                    // A game the store has no record of was never played there: it starts from nothing, for good.
+                    var (minutes, last) = played.Games.GetValueOrDefault(key);
+                    Execute("UPDATE games SET imported_time = $time, imported_last_played = $last WHERE id = $id",
+                        ("$time", Math.Max(0, minutes * 60_000L - counted)),
+                        ("$last", (object?)last?.ToUnixTimeMilliseconds() ?? DBNull.Value), ("$id", id));
+                    if (minutes > 0 || last is not null) recorded++;
+                }
+                imported = pending.Count;
+            }
             transaction.Commit();
-            return (changed, gone.Count);
+            return (changed, gone.Count, imported, recorded);
         }
 
         // Folders are compared as Windows compares them, and with the separator at the end, so that "Game" is not

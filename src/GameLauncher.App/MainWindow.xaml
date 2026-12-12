@@ -198,7 +198,7 @@
                                     <StackPanel>
                                         <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
                                                    Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                        <TextBlock Text="{x:Bind local:LibraryViewModel.TimePlayedText(TimePlayed)}"
+                                        <TextBlock Text="{x:Bind local:LibraryViewModel.TimePlayedText(TimePlayed, LastPlayed)}"
                                                    Style="{StaticResource CaptionTextBlockStyle}"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
