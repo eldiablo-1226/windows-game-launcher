@@ -28,8 +28,9 @@
         <!-- An item's tag is the name of the view it shows, one of Core's View. Its own Settings item, in the footer,
              shows the settings in place of the library. The icons are the system's. The pane folds the way the
              control decides by the window's width: open beside the content, a strip of icons, or behind its button.
-             Its Back button is there while a game's page is, and only then. -->
-        <NavigationView x:Name="Navigation" Grid.Row="1" OpenPaneLength="240" IsBackButtonVisible="Collapsed"
+             Its Back button is always there, as in Windows Settings, and enabled while a game's page is shown: a button
+             that came and went moved the pane's menu button under the pointer. -->
+        <NavigationView x:Name="Navigation" Grid.Row="1" OpenPaneLength="240" IsBackButtonVisible="Visible"
                         IsBackEnabled="False" BackRequested="Navigation_BackRequested" ItemInvoked="Navigation_ItemInvoked"
                         DisplayModeChanged="Navigation_DisplayModeChanged">
             <NavigationView.MenuItems>

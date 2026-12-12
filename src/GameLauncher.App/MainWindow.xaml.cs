@@ -133,12 +133,11 @@ public sealed partial class MainWindow : Window
         presenter.PreferredMinimumHeight = (int)(500 * root.RasterizationScale);
     }
 
-    // Folded behind its button, the pane leaves the button over the top left corner of the content: the titles move
-    // clear of it. A game's page, whose cover is in that corner and which has the Back button there too, moves down
-    // below both.
+    // Folded behind its button, the pane leaves Back and the menu button side by side over the top left corner of the
+    // content: the titles move clear of both. A game's page, whose cover is in that corner, moves down below them.
     void Navigation_DisplayModeChanged(NavigationView sender, NavigationViewDisplayModeChangedEventArgs e)
     {
-        var clear = e.DisplayMode == NavigationViewDisplayMode.Minimal ? 32 : 0;
+        var clear = e.DisplayMode == NavigationViewDisplayMode.Minimal ? 72 : 0;
         LibraryHeader.Margin = new(clear, 0, 24, 0);
         SettingsTitle.Margin = new(clear, 0, 0, 12);
         GameView.Margin = new(0, clear > 0 ? 40 : 0, 0, 0);
@@ -314,7 +313,7 @@ public sealed partial class MainWindow : Window
         Motion.CoverTo(GameView.CoverCard);
     }
 
-    // The page of the open game takes the place of the library, with the pane's Back button, and gives it back once
+    // The page of the open game takes the place of the library, the pane's Back button enabled, and gives it back once
     // the game is closed. It follows every change to the game.
     void ShowGame(Game? game)
     {
@@ -322,7 +321,6 @@ public sealed partial class MainWindow : Window
         var shown = game is not null;
         GameView.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         LibraryView.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
-        Navigation.IsBackButtonVisible = shown ? NavigationViewBackButtonVisible.Visible : NavigationViewBackButtonVisible.Collapsed;
         Navigation.IsBackEnabled = shown;
     }
 
