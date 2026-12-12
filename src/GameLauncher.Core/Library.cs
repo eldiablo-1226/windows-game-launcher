@@ -1078,6 +1078,8 @@ public sealed class Library : IDisposable
         }
         catch (Exception e)
         {
+            // A part written before the failure is not left behind.
+            try { File.Delete(part); } catch (Exception gone) when (gone is IOException or UnauthorizedAccessException) { }
             lock (_gate)
             {
                 _heroDownloads.Remove(key);
