@@ -623,3 +623,16 @@ judgement call.
   - Step 0 covers `.scratch/game-page/spec.md`.
   - `CoverTint.Blur` is named correctly.
   - An AC 19 check is added.
+- Spike outcomes (ticket 05, 2026-12-13):
+  - D2: A fails, so B is built. The `TitleBar` control centres its content's desired width in its own column: an
+    `AutoSuggestBox` with `MaxWidth=800` came out 96 epx wide, its middle 32 epx left of the window's. It leaves the
+    caption buttons 32 epx high. Its Back and toggle tooltips are fixed in the template; their UIA names are
+    localized. Back's visibility and enabled state can be set. B passed its own checks: the passthrough regions
+    follow a resize, Back appearing and the narrow search unfolding. A change of scale was not tried (one display).
+  - D4: A passes every criterion: the label sits under the icon in a 108 epx rail; pill and fill; the Settings item
+    keeps its look and name through a resize and a Minimal round trip; the rail stays 108 epx at 2560 epx; Minimal
+    with the title bar's hamburger under 641 epx; arrow keys; UIA names.
+  - Found on the way: a content-only item selected in markup (`IsSelected="True"`) stops the app at start with
+    `COMException 0x80040111` naming `LimitedAccessFeatures`; selecting it from code after load works.
+  - The narrow-window fold of the search follows the rail's `DisplayMode`: an `AdaptiveTrigger` on the window's root
+    did not apply at 600 epx.

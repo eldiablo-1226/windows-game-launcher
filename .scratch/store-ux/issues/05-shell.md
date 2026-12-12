@@ -43,25 +43,33 @@ rail with labels under icons.
 
 ## Acceptance criteria
 
-- [ ] By hand at 1600 × 1000: the title bar drags everywhere except the search, Back and the pane button; the search
+- [x] By hand at 1600 × 1000: the title bar drags everywhere except the search, Back and the pane button; the search
   takes clicks and typing. (AC 1)
-- [ ] Ctrl+F puts focus in the search from the grid, the settings and the game page, in wide and narrow windows.
-  (AC 2)
-- [ ] The rail matches AC 3. The selected item shows the accent pill and the filled tile (AC 4), in light, dark and
-  high contrast.
-- [ ] Back: enabled on the game page, and it returns to the grid with focus on the game's tile. In a wide window it
+  *(Real mouse drags moved the window from the bar's empty parts and not from the search; Windows' hit test says
+  caption there and client over the search, Back and the menu button; a click and typing filtered the grid. See
+  Comments.)*
+- [x] Ctrl+F puts focus in the search from the grid, the settings and the game page, in wide and narrow windows.
+  (AC 2) *(All six, read through UI Automation; in a narrow window it unfolds the search first.)*
+- [x] The rail matches AC 3. The selected item shows the accent pill and the filled tile (AC 4), in light, dark and
+  high contrast. *(Screenshots in all three; the rail is 108 epx with no wide pane at 2560 epx.)*
+- [x] Back: enabled on the game page, and it returns to the grid with focus on the game's tile. In a wide window it
   is hidden off the game page; in Minimal mode it is visible and disabled. Alt+Left and the mouse's back button
-  work. (AC 5 as amended)
-- [ ] A narrow window shows the hamburger and the search icon button. (AC 6)
-- [ ] Settings:
+  work. (AC 5 as amended) *(Each case seen through UI Automation, the focus back on the tile after all three ways
+  back.)*
+- [x] A narrow window shows the hamburger and the search icon button. (AC 6) *(Screenshot at 600 × 1000 epx.)*
+- [x] Settings:
   - searching while Settings shows, with Hidden as the last view, selects Hidden without an exception;
   - the empty library's "Open settings" link opens Settings;
   - the Settings item keeps its look and name through a resize and a Minimal round trip.
+  *(All three seen; no crash log written. The link was checked on an emptied copy of the test library.)*
 - [ ] Tab goes title bar → rail → content. Every rail item has a UIA name. Narrator reads the rail.
+  *(Tab order and the names were read through UI Automation, the source Narrator reads; nobody listened to Narrator.
+  See Comments.)*
 - [ ] Step M's measure, five runs, medians compared: the GPU pass rule (design step 4) holds against ticket 02's
   baseline on the integrated GPU. `first-frame-ms` ≤ 1000, and no UI-thread frame over 33 ms. The medians go in
-  Comments.
-- [ ] `dotnet test` passes; every new string is in EN and RU.
+  Comments. *(Waits for ticket 02's integrated-GPU baseline runs. The default-GPU figures, for information, are in
+  Comments.)*
+- [x] `dotnet test` passes; every new string is in EN and RU. *(272 passed.)*
 
 ## Notes
 
@@ -79,3 +87,138 @@ rail with labels under icons.
 - The raised, rounded content layer is `NavigationView`'s default: check it, do not add it.
 
 ## Comments
+
+### 2026-12-13 — implemented on branch `store-ux/05-shell`
+
+The window has the Store's frame: a 48 epx title bar of the app's own with the search centred on the window, and a
+108 epx rail with labels under icons. Checked on the Release build; Core is unchanged; 272 tests, green. The GPU
+check waits for ticket 02's integrated-GPU baseline.
+
+**Spike outcomes** (both throwaway, reverted; also in `design.md`'s Changelog)
+
+- **D2: A fails, B built.** The `TitleBar` control, with the `AutoSuggestBox` (`MaxWidth=800`) as its content, set as
+  the window's title bar, in Russian at 1600 × 1000 epx:
+  - the box came out 96 epx wide, its desired width, centred in the control's content column: its middle 32 epx
+    left of the window's;
+  - the caption buttons stayed 46 × 32 epx;
+  - Back and the toggle have fixed English tooltips in the template (`generic.xaml:23426-23427`), though their UIA
+    names were localized ("Назад", "Переключить способ навигации");
+  - Back's visibility and enabled state can be set (`IsBackButtonVisible`, `IsBackButtonEnabled`).
+- **D4: A passes every criterion.** Content-only items in a 108 epx `NavigationView`, with an own footer
+  `SettingsNavItem`:
+  - the label sits under the icon; the selected item shows the accent pill and the selected fill;
+  - the Settings item matches the others, and keeps its look and its name "Settings" through a resize to 600 epx,
+    the pane opened in Minimal mode, and back;
+  - at 2560 epx the rail stays 108 epx; under 641 epx it folds behind the title bar's hamburger;
+  - Down moves Library → Favorites → Recent; every item has its UIA name.
+- **Found on the way.** A content-only item selected in markup (`IsSelected="True"`) stops the app at start with
+  `COMException 0x80040111`, "ClassFactory cannot supply requested class", naming `LimitedAccessFeatures`, raised from
+  native code with no managed frame. An icon on the item, or a string as its content, avoids it. Selecting the item
+  from code once the window has loaded works; that is what the app does.
+
+**What exists now**
+
+- **Title bar** (`MainWindow.xaml`, `TitleBarArea`): a 48 epx row holding Back, the menu button and the name on the
+  left (`TitleStart`), the search, and the narrow window's search button.
+  - Back and the menu button use the system's own title-bar button styles (`TitleBarBackButtonStyle`,
+    `TitleBarPaneToggleButtonStyle`). Names and tooltips are localized: "Back", "Navigation"; «Назад», «Навигация».
+  - The caption buttons are 48 epx high (`PreferredHeightOption = Tall`).
+  - `UpdateTitleBar` gives the search equal side margins: the wider of the bar's start and the caption buttons, plus
+    16 epx. So it is centred on the window, at most 800 epx wide, and clear of both sides.
+  - The same method gives Windows the passthrough regions (`InputNonClientPointerSource`): Back, the menu button, the
+    search and the search button, whichever are shown. It runs when any of them, the bar or its start changes size,
+    and when the scale changes (`XamlRoot.Changed`).
+- **Back** (`UpdateBack`): enabled while a game's page shows. In a wide window it is there only then; in Minimal mode
+  always. Its click is `GoBack`. Alt+Left and the mouse's back button are as they were. `Navigation_BackRequested`
+  and the pane's own Back are gone.
+- **Narrow window** (Minimal mode, under 641 epx): the menu button opens the rail over the content. The search folds
+  behind a magnifier button. The button or Ctrl+F unfolds it, hiding the name to give it room, until the keyboard
+  leaves it (`ShowSearch`).
+  - The design's `AdaptiveTrigger` on the window's root did not apply: at 600 epx the box stayed. The fold follows
+    the rail's `DisplayMode` instead, at the same 641 epx.
+- **Rail:** `OpenPaneLength` and `CompactPaneLength` 108, `ExpandedModeThresholdWidth` 100000,
+  `IsSettingsVisible=False`, the pane's own Back and toggle off.
+  - Library, Favorites, Recent, Steam and Manual are at the top; Hidden and `SettingsNavItem` are at the foot.
+    There is no header and no separator.
+  - Each item is an icon (20 epx) over a caption label. The panel is moved 8 epx left, by the icon column the
+    control keeps for an item without an icon.
+  - Labels: Library, Favorites, Recent, Steam, Manual, Hidden, Settings; Библиотека, Избранное, Недавние, Steam,
+    Вручную, Скрытые, Параметры. The UIA names are the full ones (Manual is "Added manually").
+- **Callers:**
+  - The view title comes from `ViewTitle_<tag>` in the resources; the full names stay there.
+  - One `settings` local, `ReferenceEquals(e.SelectedItemContainer, SettingsNavItem)`, replaces the five
+    `IsSettingsSelected` reads.
+  - `SettingsNavItem` replaces `Navigation.SettingsItem` in both places.
+  - The search from Settings looks in `MenuItems` and `FooterMenuItems`.
+  - The 72 and 40 px clearances and `PageMargin` are gone.
+  - The `*NavItem.Content` and `SourcesHeader.Content` keys gave way to `*NavItem` names and `*NavLabel.Text`.
+- **Search:** out of the pane, in the title bar; Ctrl+F (`FocusSearch`) no longer opens the pane. The connected
+  flight and focus-on-return code (`ShowGame`, `GoBack`, `BackToGrid`) is unchanged but for `UpdateBack`.
+- **The raised, rounded content layer** is `NavigationView`'s default, seen in the wide screenshots.
+
+**How it was checked**
+
+- The data: a copy of the 5,000-game test library in a temporary folder, its Steam folder pointed at the copy's
+  made-up Steam. The app was started with `--data-folder` on that copy, in English unless said.
+- The build: Release, window 2400 × 1500 px at 150 % (1600 × 1000 epx); narrow is 900 × 1500 px (600 × 1000 epx).
+- A PowerShell script sent real mouse and keyboard input, read UI Automation, asked Windows' hit test (`WM_NCHITTEST`
+  at the point) and took screenshots (`PrintWindow`, kept outside the repository).
+- Only page opening was used on games (Space on a tile); nothing was launched.
+
+| Done | Seen |
+|---|---|
+| Hit test along the bar, wide | caption (2) left of the search and right of it; client (1) over the search; with a page open, client over Back |
+| Real drags, wide | from the empty bar left of the search and right of it: the window moved with the pointer (197, 100 and −153, 80 px); from the search: did not move |
+| Click on the search, type "Ae" | focus in the box, its text "Ae", "Games: 1"; cleared: 5,000; Enter: focus on the first tile |
+| Ctrl+F from the grid, Settings and a game's page, wide | focus in "Search games" each time |
+| Ctrl+F from the grid, Settings (opened through the hamburger) and a game's page, narrow | the box unfolds (398 px wide, centred, the name hidden) with the focus in it each time; Tab out folds it back to the button |
+| Hit test, narrow | client over Back (disabled), the menu button, the search button and the unfolded box; caption where the folded box was |
+| Search box geometry | wide: 800 epx wide (600–1800 px of 2400), its middle on the window's; caption buttons 48 × 48 epx |
+| Back, wide | absent off the page; on a page, shown and enabled. Back's click, Alt+Left and the mouse's back button each returned to the grid, with the focus on the game's tile, and Back gone |
+| Back, narrow | shown and disabled off the page, enabled on it; its click returned to the grid |
+| Tab, wide, from the search | the selected rail item (Library), the foot's item (Hidden), then the content (Add game). With a page open: Back, the search, the rail. Shift+Tab goes back the same way |
+| Rail UIA names, English and Russian | Library, Favorites, Recent, Steam, Added manually, Hidden, Settings; Библиотека, Избранное, Недавние, Steam, Добавленные вручную, Скрытые, Параметры. Every item 100 × 64 epx, Settings too |
+| Tooltips (hovered) | Back, Navigation, Search; Назад, Навигация, Поиск. Back has none while disabled |
+| Hidden, then Settings, then a letter typed in the search | Hidden selected, its title shown, no exception and no crash log |
+| An emptied copy of the library (no games, a Steam folder that does not exist), the link "Choose the Steam folder in Settings" clicked | Settings selected and shown, focus on "Choose the Steam folder" |
+| Settings item through 600 epx, the pane opened, Settings chosen there, back to 1600 epx | named "Settings", selected, with the pill and fill the others get |
+| Screenshots, dark, light (app mode switched and put back) and high contrast (turned on and off) | accent pill and filled tile on the selected item in all three; in high contrast a cyan fill with a dark pill, the label on the system's backplate |
+
+Screenshots:
+- 1600 × 1000: `C:\Users\el-diablo\AppData\Local\Temp\claude\s\516710597540\scratchpad\shots\en-library-1600x1000.png`
+  and `ru-library-1600x1000.png`.
+- Narrow: `en-narrow-600x1000.png`, `ru-narrow-600x1000.png` and `c3-narrow-search.png`.
+- Themes: `light-library.png`, `hc-settings.png`.
+
+**Benchmark, for information** (not the GPU check)
+
+Five rounds of `--benchmark`. The builds were this branch's published Release build and the one in
+`.omc\baseline-build\` (main at `4077f9c`), alternating, their order swapped each round. All runs were on the default
+GPU (RX 9070 XT, 100 % share). Every run got a frame every 31.0 ms, the 32 Hz clock of ticket 02's runs with the
+monitor off: as there, a cost under some 25 ms per frame would not show.
+
+Median, with the worst in brackets:
+
+| | first frame, ms | longest frame, ms | frames over 33 ms | hover: longest, ms | hover: over 33 ms | GPU ms per frame (scroll / hover) |
+|---|---|---|---|---|---|---|
+| before | 381 (393) | 31.9 (32.3) | 0 (0) | 36.6 (46.8) | 1 (1) | 0.690 / 0.769 |
+| after | 393 (735) | 31.7 (31.8) | 0 (0) | 46.1 (46.6) | 1 (2) | 0.688 / 0.776 |
+
+- The 735 ms is the first run of the freshly copied build; the other four are 388–398.
+- The hover pass's one or two frames of 46 ms are in both builds: a frame that missed one tick of that clock.
+- The looking pass: 46.9 ms longest, median 12 frames over 33 ms after; 46.8 ms and 11 before. Ticket 02 saw the
+  same there.
+- Memory after the scroll: 380 MB after, 379 MB before.
+- The published build's version string still says `4077f9c`: it was published before the commit.
+
+**Left over**
+
+- The GPU box: step M's measure on the integrated GPU against ticket 02's integrated baseline, which does not exist
+  yet. Status stays `ready-for-agent`.
+- Narrator was not listened to; it would speak aloud on this machine. A person can check it in a minute: with
+  Narrator on (Ctrl+Win+Enter), Tab to the rail and press Down. Expect each item read by its name ("Library", …,
+  "Added manually") as a list item, and "selected" on the current one.
+- A change of display scale was not tried: there is one display, and the system scale was left alone. The regions
+  are recomputed on `XamlRoot.Changed`, as the minimum size already was.
+- Not tried: resizing to narrow while typing in the box (the code keeps it unfolded until the keyboard leaves it),
+  and a window that starts narrow (the app starts at the system's default size).
