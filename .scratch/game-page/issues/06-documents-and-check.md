@@ -25,6 +25,14 @@ The product's documents say what the launcher now does, and the whole page is ch
 - Left over from ticket 03, to watch for here: once, a single scripted click on a tile was followed by a launch from
   the page (not seen again in 42 tries; someone was using the machine then, so a key reaching the focused Play button
   is the likely cause). If it shows up again, find out why.
+- Left over from ticket 04, to settle here:
+  - Listen to Narrator on a refused detail (ticket 04 saw one announcement per refusal through UI Automation only).
+  - Closing the window while typing in a Details field was not tried; the typed value is probably lost. Save the
+    fields on the window's close, as Back already does (`GamePage.SaveFields`), if so.
+  - When a game's saved working folder has since been deleted, saving any other detail is refused at the Working
+    folder row until it is fixed. Core's rule; decide whether that is right or record it as a ticket.
+  - Older than the game page: after Add game, the keyboard goes to the first tile rather than the new one when the
+    new tile is far down the grid. Record it as a ticket if it holds.
   - The flight has been seen only through the check build; look at it with Windows' Animation effects really on,
     both ways, in light theme and at 100 % too.
 
