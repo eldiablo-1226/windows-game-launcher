@@ -79,7 +79,7 @@ Core does not change. The page calls what the menu and the dialog call today: `L
 - Double-click: the page notes when and where the opening press was. A press on the page within the system's
   double-click time (`GetDoubleClickTime`) and within the system's double-click rectangle (`SM_CXDOUBLECLK` ×
   `SM_CYDOUBLECLK`) of it launches the game, as Play would. Any later press is an ordinary press.
-- Leaving: the Back button of the navigation pane (visible and enabled only while the page shows), Alt+Left, the
+- Leaving: the Back button of the navigation pane (always visible; enabled only while the page shows — the author's decision of 2026-12-12, so that the menu button never slides under the pointer), Alt+Left, the
   mouse's back button, and the page's own end states (hidden, removed). The page prepares the animation on its
   cover; the library view shows, the grid's offset is put back without animation, the item is scrolled into view
   if it is not, and the grid starts the animation on that item; focus goes to its tile.

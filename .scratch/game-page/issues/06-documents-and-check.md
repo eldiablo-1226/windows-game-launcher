@@ -18,8 +18,8 @@ The product's documents say what the launcher now does, and the whole page is ch
 - Left over from ticket 01, to settle here:
   - Listen to Narrator on the page's header (ticket 01 read heading level and order through UI Automation only).
   - Back disappears when the grid returns, and the pane's menu button slides under the pointer: a quick second
-    click on Back opens the pane. Candidate fix: keep the Back button in place, disabled, while the grid shows, as
-    Windows Settings does; that reverses the design's "Back shows only on the game page", so ask the author first.
+    click on Back opens the pane. **Decided by the author on 2026-12-12:** keep the Back button always visible,
+    disabled while the grid or the settings show, as Windows Settings does (design.md updated). Build it here.
 - Left over from ticket 02, to settle here:
   - One frame with no cover at all as the opening flight begins.
 - Left over from ticket 03, to watch for here: once, a single scripted click on a tile was followed by a launch from
@@ -36,7 +36,7 @@ The product's documents say what the launcher now does, and the whole page is ch
 - Left over from ticket 05, to settle here:
   - The glow lowers secondary text contrast in the dark theme from 9.48:1 to 5.21:1 at worst on the test covers
     (4.81:1 for the worst colour the rule keeps); ticket 05 read "never harder to read" as staying above 4.5:1.
-    The author decides; `CoverTintDark`/`CoverTintLight` are the knob.
+    **Decided by the author on 2026-12-12:** keep the tokens as they are (0.25 / 0.2); above 4.5:1 is the bar.
   - Faint rings in the glow's outer part (an 8-bit gradient this dim has few steps).
   - The cover's shadow shows through the not-quite-opaque card of an icon cover and of the no-cover card.
   - Not looked at: a not-installed Steam game's page with the glow, 100 % scale, a narrow window; the fade-in only
