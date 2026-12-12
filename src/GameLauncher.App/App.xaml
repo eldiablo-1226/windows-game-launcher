@@ -41,6 +41,26 @@
             <x:Double x:Key="TileShadowLight">0.16</x:Double>
             <CornerRadius x:Key="TileCornerRadius">8</CornerRadius>
 
+            <!-- A row of settings, as Windows 11 lays its own out: what it is on the left, the control that changes it
+                 on the right. The settings page and a game's details use it. -->
+            <Style x:Key="Card" TargetType="Grid">
+                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
+                <Setter Property="Padding" Value="16,12" />
+                <Setter Property="MinHeight" Value="68" />
+                <Setter Property="ColumnSpacing" Value="16" />
+            </Style>
+            <!-- What is wrong with the field above it, said when the library refuses it. A screen reader hears it as it
+                 appears. -->
+            <Style x:Key="FieldError" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Setter Property="AutomationProperties.LiveSetting" Value="Assertive" />
+            </Style>
+
             <!-- The edge of a cover: light falls from above, so its top catches the light and its bottom is in
                  shade, instead of one flat line all round. The highlight is the edge under the pointer. -->
             <ResourceDictionary.ThemeDictionaries>

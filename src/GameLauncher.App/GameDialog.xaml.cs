@@ -9,8 +9,8 @@ using Microsoft.Windows.Storage.Pickers;
 namespace GameLauncher.App;
 
 /// <summary>
-/// The details of a game added by hand: to add one, or to edit one. The dialog closes only once the library has taken
-/// what it holds; a refusal is shown at the field it is about, and the dialog stays open.
+/// The details of a game to add by hand. The dialog closes only once the library has taken what it holds; a refusal
+/// is shown at the field it is about, and the dialog stays open. A game in the library is changed on its page.
 /// </summary>
 public sealed partial class GameDialog : ContentDialog
 {
@@ -18,27 +18,14 @@ public sealed partial class GameDialog : ContentDialog
     readonly Func<GameDialog, ManualGameFailure?> _save;
     string? _shownCover; // the last picture the preview could show; null for none
 
-    /// <param name="editing">The game to edit; null to add one with <paramref name="executable"/>.</param>
     /// <param name="save">Hands the dialog's details to the library, and returns its refusal if it refuses.</param>
-    public GameDialog(
-        WindowId window, string executable, string name, Game? editing, Func<GameDialog, ManualGameFailure?> save)
+    public GameDialog(WindowId window, string executable, string name, Func<GameDialog, ManualGameFailure?> save)
     {
         _window = window;
         _save = save;
         InitializeComponent();
         ExecutableBox.Text = executable;
         NameBox.Text = name;
-        if (editing?.Manual is { } manual)
-        {
-            var strings = new ResourceLoader();
-            Title = strings.GetString("EditGameDialog_Title");
-            PrimaryButtonText = strings.GetString("EditGameDialog_Save");
-            ChooseExecutableButton.Visibility = Visibility.Visible;
-            ArgumentsBox.Text = manual.Arguments;
-            WorkingFolderBox.Text = manual.WorkingFolder ?? "";
-            // The cover it has is shown, and kept unless the player changes it. An icon is not previewed.
-            ShowCover(editing.CoverIsIcon ? null : editing.Cover);
-        }
     }
 
     public string Executable => ExecutableBox.Text;
@@ -72,15 +59,6 @@ public sealed partial class GameDialog : ContentDialog
         field.Focus(FocusState.Programmatic);
     }
 
-    async void ChooseExecutable_Click(object sender, RoutedEventArgs e)
-    {
-        var picker = new FileOpenPicker(_window);
-        picker.FileTypeFilter.Add(".exe");
-        if (await picker.PickSingleFileAsync() is not { } file) return;
-        ExecutableBox.Text = file.Path;
-        ExecutableError.Visibility = Visibility.Collapsed;
-    }
-
     async void ChooseWorkingFolder_Click(object sender, RoutedEventArgs e)
     {
         if (await new FolderPicker(_window).PickSingleFolderAsync() is not { } folder) return;
@@ -88,10 +66,13 @@ public sealed partial class GameDialog : ContentDialog
         WorkingFolderError.Visibility = Visibility.Collapsed;
     }
 
+    /// <summary>The kinds of picture offered as a cover, here and on a game's page.</summary>
+    internal static readonly string[] CoverTypes = [".png", ".jpg", ".jpeg", ".bmp", ".webp"];
+
     async void ChooseCover_Click(object sender, RoutedEventArgs e)
     {
         var picker = new FileOpenPicker(_window);
-        foreach (var type in (string[])[".png", ".jpg", ".jpeg", ".bmp", ".webp"]) picker.FileTypeFilter.Add(type);
+        foreach (var type in CoverTypes) picker.FileTypeFilter.Add(type);
         if (await picker.PickSingleFileAsync() is { } file) ShowCover(file.Path);
     }
 
@@ -100,8 +81,7 @@ public sealed partial class GameDialog : ContentDialog
     void CoverPreview_ImageOpened(object sender, RoutedEventArgs e) => _shownCover = CoverImage;
 
     // A file that turns out not to be a picture is not kept as the choice, and the dialog says so. The choice goes
-    // back to the picture shown before it, which, when editing, may be the cover the game has; and to none if that
-    // one cannot be shown any more either.
+    // back to the picture shown before it.
     void CoverPreview_ImageFailed(object sender, ExceptionRoutedEventArgs e)
     {
         var before = _shownCover;

@@ -6,34 +6,15 @@
     Style="{StaticResource DefaultContentDialogStyle}"
     DefaultButton="Primary"
     PrimaryButtonClick="Dialog_PrimaryButtonClick">
-    <ContentDialog.Resources>
-        <!-- What is wrong with the field above it, said when the player tries to save. A screen reader hears it as it
-             appears. -->
-        <Style x:Key="FieldError" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-            <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="Visibility" Value="Collapsed" />
-            <Setter Property="AutomationProperties.LiveSetting" Value="Assertive" />
-        </Style>
-    </ContentDialog.Resources>
-
     <StackPanel MinWidth="400" Spacing="12">
         <StackPanel Spacing="4">
             <TextBox x:Name="NameBox" x:Uid="AddGameNameBox" />
             <TextBlock x:Name="NameError" Style="{StaticResource FieldError}" />
         </StackPanel>
-        <!-- Read only, so that the keyboard and a screen reader reach the path too. Another executable is chosen
-             with the file picker, when editing. -->
+        <!-- Read only, so that the keyboard and a screen reader reach the path too: it was chosen with the file
+             picker before the dialog opened. -->
         <StackPanel Spacing="4">
-            <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBox x:Name="ExecutableBox" x:Uid="GameExecutableBox" IsReadOnly="True" />
-                <Button x:Name="ChooseExecutableButton" x:Uid="ChooseExecutableButton" Grid.Column="1"
-                        VerticalAlignment="Bottom" Visibility="Collapsed" Click="ChooseExecutable_Click" />
-            </Grid>
+            <TextBox x:Name="ExecutableBox" x:Uid="GameExecutableBox" IsReadOnly="True" />
             <TextBlock x:Name="ExecutableError" Style="{StaticResource FieldError}" />
         </StackPanel>
         <TextBox x:Name="ArgumentsBox" x:Uid="GameArgumentsBox" />

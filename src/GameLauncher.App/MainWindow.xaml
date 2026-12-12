@@ -187,9 +187,8 @@
                                         <FontIcon Glyph="&#xE7B3;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
-                                <!-- For games added by hand only. -->
+                                <!-- For games added by hand only. Their details are changed on their page. -->
                                 <MenuFlyoutSeparator x:Name="ManualSeparator" />
-                                <MenuFlyoutItem x:Name="EditItem" x:Uid="EditMenuItem" Icon="Edit" Click="Edit_Click" />
                                 <MenuFlyoutItem x:Name="RemoveItem" x:Uid="RemoveMenuItem" Icon="Delete" Click="Remove_Click" />
                             </MenuFlyout>
                         </FlyoutBase.AttachedFlyout>
@@ -273,15 +272,6 @@
                 <ScrollViewer x:Name="SettingsView" Visibility="Collapsed">
                     <Grid Padding="24,16,24,24">
                         <Grid.Resources>
-                            <Style x:Key="Card" TargetType="Grid">
-                                <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
-                                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
-                                <Setter Property="BorderThickness" Value="1" />
-                                <Setter Property="CornerRadius" Value="{StaticResource ControlCornerRadius}" />
-                                <Setter Property="Padding" Value="16,12" />
-                                <Setter Property="MinHeight" Value="68" />
-                                <Setter Property="ColumnSpacing" Value="16" />
-                            </Style>
                             <Style x:Key="CardHint" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
                                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
                                 <Setter Property="TextWrapping" Value="Wrap" />

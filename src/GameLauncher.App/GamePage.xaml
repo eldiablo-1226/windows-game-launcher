@@ -13,6 +13,10 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
             <!-- The cover, as a tile has it but larger: a neutral card, and on it a cover that fills it, the icon of the
                  game at its own size and never stretched, or the name of a game that has neither, or whose picture
@@ -77,6 +81,113 @@
                 <InfoBar x:Name="LaunchFailedBar" x:FieldModifier="internal" Margin="0,8,0,0" Severity="Error" />
                 <InfoBar x:Name="RemoveFailedBar" x:FieldModifier="internal" Margin="0,8,0,0" Severity="Warning" />
             </StackPanel>
+
+            <!-- The details of a game added by hand, in the rows of the settings page: what each is on the left, its
+                 field on the right, as wide as the window allows. Each is saved on its own, with the others as they
+                 are saved: a text field when the keyboard leaves it or on Enter, a path once it is picked, "Use the
+                 icon" at once. Esc puts back what is saved. A refusal is said under the field it is about, and the
+                 typed text stays until it is corrected or Esc is pressed. A store's game has no details here. -->
+            <Grid x:Name="Details" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,32,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="1000" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="4">
+                    <TextBlock x:Uid="GameDetailsHeader" Margin="0,0,0,4" Style="{StaticResource BodyStrongTextBlockStyle}"
+                               AutomationProperties.HeadingLevel="Level2" />
+
+                    <Grid Style="{StaticResource Card}" Tag="{x:Bind NameBox}" KeyDown="Row_KeyDown">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="2*" MaxWidth="400" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="NameTitle" x:Uid="GameNameTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                            <TextBox x:Name="NameBox" AutomationProperties.LabeledBy="{x:Bind NameTitle}" LostFocus="Field_LostFocus" />
+                            <TextBlock x:Name="NameError" Style="{StaticResource FieldError}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- The preview has a tile's shape. A picture just picked shows there first, and is saved once it
+                         shows: one that cannot be read is not. An icon is seen in the header only. -->
+                    <Grid Style="{StaticResource Card}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="2*" MaxWidth="400" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Uid="GameCoverTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Grid Grid.Column="1" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Width="48" Height="72" CornerRadius="4" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                                <SymbolIcon x:Name="NoCoverIcon" Symbol="Pictures" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                <Image x:Name="CoverPreview" x:Uid="CoverPreview" Stretch="UniformToFill" HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" ImageOpened="CoverPreview_ImageOpened" ImageFailed="CoverPreview_ImageFailed" />
+                                <Border CornerRadius="4" BorderThickness="1" BorderBrush="{ThemeResource TileStrokeBrush}" />
+                            </Grid>
+                            <local:WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                                <Button x:Name="ChooseCoverButton" x:Uid="ChooseCoverButton" Click="ChooseCover_Click" />
+                                <Button x:Name="UseIconButton" x:Uid="UseIconButton" Click="UseIcon_Click" />
+                            </local:WrapPanel>
+                        </Grid>
+                    </Grid>
+                    <!-- Folded away while closed: a closed bar would still take the panel's spacing. -->
+                    <InfoBar x:Name="CoverUnreadableBar" x:Uid="CoverUnreadableBar" Severity="Warning"
+                             Visibility="{x:Bind CoverUnreadableBar.IsOpen, Mode=OneWay}" />
+
+                    <!-- Read only: another executable is picked, and saved once it is. -->
+                    <Grid Style="{StaticResource Card}" Tag="{x:Bind ExecutableBox}" KeyDown="Row_KeyDown">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="2*" MaxWidth="400" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ExecutableTitle" x:Uid="GameExecutableTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="ExecutableBox" IsReadOnly="True" AutomationProperties.LabeledBy="{x:Bind ExecutableTitle}" />
+                                <Button x:Uid="ChooseExecutableButton" Grid.Column="1" Click="ChooseExecutable_Click" />
+                            </Grid>
+                            <TextBlock x:Name="ExecutableError" Style="{StaticResource FieldError}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Style="{StaticResource Card}" Tag="{x:Bind ArgumentsBox}" KeyDown="Row_KeyDown">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="2*" MaxWidth="400" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ArgumentsTitle" x:Uid="GameArgumentsTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <TextBox x:Name="ArgumentsBox" x:Uid="GameArgumentsField" Grid.Column="1" VerticalAlignment="Center"
+                                 AutomationProperties.LabeledBy="{x:Bind ArgumentsTitle}" LostFocus="Field_LostFocus" />
+                    </Grid>
+
+                    <!-- Empty: the folder of the executable. -->
+                    <Grid Style="{StaticResource Card}" Tag="{x:Bind WorkingFolderBox}" KeyDown="Row_KeyDown">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="2*" MaxWidth="400" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="WorkingFolderTitle" x:Uid="GameWorkingFolderTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="WorkingFolderBox" x:Uid="GameWorkingFolderField"
+                                         AutomationProperties.LabeledBy="{x:Bind WorkingFolderTitle}" LostFocus="Field_LostFocus" />
+                                <Button x:Uid="ChooseWorkingFolderButton" Grid.Column="1" Click="ChooseWorkingFolder_Click" />
+                            </Grid>
+                            <TextBlock x:Name="WorkingFolderError" Style="{StaticResource FieldError}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Grid>
         </Grid>
     </ScrollViewer>
 </UserControl>

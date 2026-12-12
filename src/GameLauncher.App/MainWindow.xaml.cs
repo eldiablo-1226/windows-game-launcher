@@ -88,6 +88,15 @@ public sealed partial class MainWindow : Window
             if (onTile) FocusSelected();
         };
         GameView.Play += Launch;
+        GameView.SaveDetails = SaveDetails;
+        // Alt+Left in a field of the page leads back too: a field with text in it would take it as Left, and the
+        // accelerator would never hear it.
+        GameView.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Left || !e.KeyStatus.IsMenuKeyDown || e.OriginalSource is not TextBox) return;
+            e.Handled = true;
+            GoBack();
+        };
         GameView.FavoriteButton.Click += PageFavorite_Click;
         GameView.HideButton.Click += PageHide_Click;
         GameView.RemoveButton.Click += PageRemove_Click;
@@ -171,7 +180,7 @@ public sealed partial class MainWindow : Window
         if (file is null) return;
 
         // An added game is selected, and the keyboard goes to its tile: the empty library's own button is gone.
-        if (await new GameDialog(AppWindow.Id, file.Path, Library.SuggestName(file.Path), null, dialog =>
+        if (await new GameDialog(AppWindow.Id, file.Path, Library.SuggestName(file.Path), dialog =>
                 ViewModel.AddGame(dialog.Executable, dialog.GameName, dialog.CoverImage, dialog.Arguments, dialog.WorkingFolder))
             { XamlRoot = Content.XamlRoot }.ShowAsync() == ContentDialogResult.Primary)
         {
@@ -179,15 +188,15 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    async void Edit(Game game)
+    // A detail changed on a game's page goes to the library with the game's other details as they are saved; the page
+    // follows the game the library returns. A bar that named the game as it was goes.
+    ManualGameFailure? SaveDetails(Game game, Game wanted)
     {
-        if (await new GameDialog(AppWindow.Id, game.Manual!.Executable, game.Name, game, dialog =>
-                ViewModel.EditGame(game, dialog.Executable, dialog.GameName, dialog.CoverImage, dialog.Arguments, dialog.WorkingFolder))
-            { XamlRoot = Content.XamlRoot }.ShowAsync() == ContentDialogResult.Primary)
-        {
-            CloseBarsAbout(game);
-        }
-        FocusSelected(); // its tile was made anew when it changed
+        var manual = wanted.Manual!;
+        var failure = ViewModel.EditGame(game, manual.Executable, wanted.Name, wanted.CoverIsIcon ? null : wanted.Cover,
+            manual.Arguments, manual.WorkingFolder ?? "");
+        if (failure is null) CloseBarsAbout(game);
+        return failure;
     }
 
     // Removing loses the hours for good, so the question says so, and the safe answer is the one Enter and Escape give.
@@ -320,6 +329,7 @@ public sealed partial class MainWindow : Window
     void GoBack()
     {
         if (ViewModel.Opened is not { } opened) return;
+        GameView.SaveFields(); // a field still being typed in is saved, as leaving it would
         Motion.CoverFrom(GameView.CoverCard);
         ViewModel.Close();
         BackToGrid(opened);
@@ -408,7 +418,7 @@ public sealed partial class MainWindow : Window
         RemoveFavoriteItem.Visibility = game.Favorite ? Visibility.Visible : Visibility.Collapsed;
         HideItem.Visibility = game.Hidden ? Visibility.Collapsed : Visibility.Visible;
         UnhideItem.Visibility = game.Hidden ? Visibility.Visible : Visibility.Collapsed;
-        ManualSeparator.Visibility = EditItem.Visibility = RemoveItem.Visibility =
+        ManualSeparator.Visibility = RemoveItem.Visibility =
             game.Manual is null ? Visibility.Collapsed : Visibility.Visible;
         var options = new FlyoutShowOptions();
         if (e.TryGetPosition(tile, out var point)) options.Position = point;
@@ -432,8 +442,6 @@ public sealed partial class MainWindow : Window
     void Hide_Click(object sender, RoutedEventArgs e) => _afterMenu = game => Organize(() => ViewModel.SetHidden(game, true));
 
     void Unhide_Click(object sender, RoutedEventArgs e) => _afterMenu = game => Organize(() => ViewModel.SetHidden(game, false));
-
-    void Edit_Click(object sender, RoutedEventArgs e) => _afterMenu = Edit;
 
     void Remove_Click(object sender, RoutedEventArgs e) => _afterMenu = Remove;
 

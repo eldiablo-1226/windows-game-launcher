@@ -35,20 +35,26 @@
   <data name="GameFailure_NameMissing" xml:space="preserve"><value>Enter a name.</value></data>
   <data name="GameFailure_WorkingFolderNotFound" xml:space="preserve"><value>This folder was not found. Enter the full path of a folder that exists, or leave the field empty to use the folder of the executable file.</value></data>
   <data name="GameFailure_AlreadyInLibrary" xml:space="preserve"><value>Another game in the library already uses this file.</value></data>
-  <data name="EditGameDialog_Title" xml:space="preserve"><value>Edit game</value></data>
-  <data name="EditGameDialog_Save" xml:space="preserve"><value>Save</value></data>
   <data name="PlayMenuItem.Text" xml:space="preserve"><value>Play</value></data>
   <data name="AddFavoriteMenuItem.Text" xml:space="preserve"><value>Add to favorites</value></data>
   <data name="RemoveFavoriteMenuItem.Text" xml:space="preserve"><value>Remove from favorites</value></data>
   <data name="HideMenuItem.Text" xml:space="preserve"><value>Hide</value></data>
   <data name="UnhideMenuItem.Text" xml:space="preserve"><value>Unhide</value></data>
-  <data name="EditMenuItem.Text" xml:space="preserve"><value>Edit</value></data>
   <data name="RemoveMenuItem.Text" xml:space="preserve"><value>Remove from library</value></data>
   <data name="GamePlayButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Play</value></data>
   <data name="GamePlayText.Text" xml:space="preserve"><value>Play</value></data>
   <data name="GameSource_Steam" xml:space="preserve"><value>Steam</value></data>
   <data name="GameSource_Manual" xml:space="preserve"><value>Added manually</value></data>
   <data name="GameLastPlayed" xml:space="preserve"><value>Last played {0:d}</value></data>
+  <data name="GameDetailsHeader.Text" xml:space="preserve"><value>Details</value></data>
+  <data name="GameNameTitle.Text" xml:space="preserve"><value>Name</value></data>
+  <data name="GameCoverTitle.Text" xml:space="preserve"><value>Cover</value></data>
+  <data name="UseIconButton.Content" xml:space="preserve"><value>Use the icon</value></data>
+  <data name="GameExecutableTitle.Text" xml:space="preserve"><value>Executable file</value></data>
+  <data name="GameArgumentsTitle.Text" xml:space="preserve"><value>Launch arguments</value></data>
+  <data name="GameArgumentsField.PlaceholderText" xml:space="preserve"><value>None</value></data>
+  <data name="GameWorkingFolderTitle.Text" xml:space="preserve"><value>Working folder</value></data>
+  <data name="GameWorkingFolderField.PlaceholderText" xml:space="preserve"><value>The folder of the executable file</value></data>
   <data name="RemoveGame_Title" xml:space="preserve"><value>Remove {0} from the library?</value></data>
   <data name="RemoveGame_Message" xml:space="preserve"><value>The time played recorded for this game will be lost. The game's files stay where they are: nothing is deleted from the disk.</value></data>
   <data name="RemoveGame_Remove" xml:space="preserve"><value>Remove</value></data>
