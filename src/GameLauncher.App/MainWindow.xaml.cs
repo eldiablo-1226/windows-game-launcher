@@ -280,14 +280,19 @@ public sealed partial class MainWindow : Window
         Motion.Arrive(tile);
     }
 
-    // A click, a tap, or Space on a tile opens its game's page, the keyboard on Play. The press that did it may be the
-    // first of a double-click, whose second the page hears: it starts the game.
+    // A click, a tap, or Space on a tile opens its game's page, the keyboard on Play; the tile's cover, put at rest,
+    // flies into the page. The press that did it may be the first of a double-click, whose second the page hears: it
+    // starts the game.
     void Games_ItemClick(object sender, ItemClickEventArgs e)
     {
+        var game = (Game)e.ClickedItem;
         _gridOffset = ScrollerOf(GamesGrid)?.VerticalOffset ?? 0;
-        GameView.Open((Game)e.ClickedItem, _press);
-        ViewModel.Open((Game)e.ClickedItem);
+        if (GamesGrid.ContainerFromItem(game) is GridViewItem tile) Motion.Settle(tile);
+        Motion.CoverFrom(GamesGrid, game);
+        GameView.Open(game, _press);
+        ViewModel.Open(game);
         GameView.FocusPlay();
+        Motion.CoverTo(GameView.CoverCard);
     }
 
     // The page of the open game takes the place of the library, with the pane's Back button, and gives it back once
@@ -302,20 +307,24 @@ public sealed partial class MainWindow : Window
         Navigation.IsBackEnabled = shown;
     }
 
-    // Back to the grid as it was left: scrolled to where it was, the keyboard on the game's tile. A tile the pointer
-    // was over when the page took its place is at rest.
+    // Back to the grid as it was left: scrolled to where it was, the keyboard on the game's tile, and the page's cover
+    // flying back into it. A tile the pointer was over when the page took its place is at rest.
     void GoBack()
     {
         if (ViewModel.Opened is null) return;
+        Motion.CoverFrom(GameView.CoverCard);
         ViewModel.Close();
         GamesGrid.UpdateLayout();
         ScrollerOf(GamesGrid)?.ChangeView(null, _gridOffset, null, disableAnimation: true);
         GamesGrid.UpdateLayout();
-        if (ViewModel.Selected is { } game)
+        var game = ViewModel.Selected;
+        if (game is not null && GamesGrid.ContainerFromItem(game) is null)
         {
-            if (GamesGrid.ContainerFromItem(game) is GridViewItem tile) Motion.Settle(tile);
-            else GamesGrid.ScrollIntoView(game);
+            GamesGrid.ScrollIntoView(game);
+            GamesGrid.UpdateLayout();
         }
+        if (game is not null && GamesGrid.ContainerFromItem(game) is GridViewItem tile) Motion.Settle(tile);
+        Motion.CoverTo(GamesGrid, game);
         FocusSelected();
     }
 

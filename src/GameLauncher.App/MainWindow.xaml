@@ -210,11 +210,12 @@
                                          system's filled star in a corner, on a plate that keeps it apart from the
                                          cover. The edge is lit from above (TileStrokeBrush). Under the pointer the
                                          whole of it comes up by its middle, Motion casts its shadow from the first
-                                         child, and its top edge brightens: the last child. -->
+                                         child, and its top edge brightens: the last child. The card is what
+                                         flies into a game's page and back (CoverCard). -->
                                     <Grid Width="150" Height="225" CenterPoint="75,112.5,0">
                                         <!-- Where Motion puts the tile's shadow, behind the card. -->
                                         <Border />
-                                        <Grid CornerRadius="{StaticResource TileCornerRadius}" Opacity="{x:Bind local:LibraryViewModel.CardOpacity(Installed)}"
+                                        <Grid x:Name="CoverCard" CornerRadius="{StaticResource TileCornerRadius}" Opacity="{x:Bind local:LibraryViewModel.CardOpacity(Installed)}"
                                               Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                                             <TextBlock Text="{x:Bind Name}" Margin="12"
                                                        Visibility="{x:Bind local:LibraryViewModel.NameInPlaceOfCover(Cover)}"

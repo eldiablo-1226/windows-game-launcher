@@ -15,8 +15,9 @@
 
             <!-- The cover, as a tile has it but larger: a neutral card, and on it a cover that fills it, the icon of the
                  game at its own size and never stretched, or the name of a game that has neither, or whose picture
-                 cannot be shown. The card's edge, lit from above, lies on top of them all. -->
-            <Grid Width="200" Height="300" VerticalAlignment="Top" CornerRadius="{StaticResource TileCornerRadius}"
+                 cannot be shown. The card's edge, lit from above, lies on top of them all. The cover of the tile that
+                 opened the page flies into it, and it flies back into the tile (Motion). -->
+            <Grid x:Name="CoverCard" x:FieldModifier="internal" Width="200" Height="300" VerticalAlignment="Top" CornerRadius="{StaticResource TileCornerRadius}"
                   Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                 <!-- Said once, by the heading: not again from the card. -->
                 <TextBlock x:Name="NameOnCard" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center"

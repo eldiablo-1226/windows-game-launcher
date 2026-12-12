@@ -9,14 +9,16 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Windows.UI.ViewManagement;
 
 namespace GameLauncher.App;
 
 /// <summary>
-/// The launcher's own motion, by the tokens in App.xaml: a cover tile that answers the pointer, and a page that rises
-/// into place. It runs on the compositor and changes transforms and opacities only, so a busy interface thread does
-/// not stall it. With "Animation effects" off in Windows, every change is taken at once.
+/// The launcher's own motion, by the tokens in App.xaml: a cover tile that answers the pointer, a page that rises
+/// into place, and a cover that flies between its tile and its game's page. It runs on the compositor and changes
+/// transforms and opacities only, so a busy interface thread does not stall it. With "Animation effects" off in
+/// Windows, every change is taken at once.
 /// </summary>
 static class Motion
 {
@@ -108,6 +110,60 @@ static class Motion
             animation.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
             Start(tile, animation, property, Page);
         }
+    }
+
+    // The key of the cover's flight, and the name of the card that flies: a tile's (see the item template in
+    // MainWindow.xaml) and the game page's.
+    const string Flight = "Cover", Card = "CoverCard";
+
+    /// <summary>
+    /// A game's page opens: the card of the item's tile is taken, to fly into the page (CoverTo). The tile is to be
+    /// at rest. It flies the platform's own way, rising a little on its way.
+    /// </summary>
+    public static void CoverFrom(ListViewBase grid, object item)
+    {
+        if (!Settings.AnimationsEnabled) return;
+        Configure();
+        grid.PrepareConnectedAnimation(Flight, item, Card);
+    }
+
+    /// <summary>The page goes back to the grid: its cover is taken, to fly straight back into its tile (CoverTo).</summary>
+    public static void CoverFrom(UIElement cover)
+    {
+        if (!Settings.AnimationsEnabled) return;
+        Configure();
+        // The basic flight rather than the platform's "direct" one, which keeps its own 150 ms and curve.
+        ConnectedAnimationService.GetForCurrentView().PrepareToAnimate(Flight, cover).Configuration =
+            new BasicConnectedAnimationConfiguration();
+    }
+
+    /// <summary>The cover taken lands on the page's cover.</summary>
+    public static void CoverTo(UIElement cover)
+    {
+        if (Settings.AnimationsEnabled) ConnectedAnimationService.GetForCurrentView().GetAnimation(Flight)?.TryStart(cover);
+    }
+
+    /// <summary>
+    /// The cover taken lands on the item's tile: with no tile, it does not fly. A tile cut off by the edge of the grid
+    /// is brought whole into view first, the least way: the flight would squeeze the cover into the part that shows.
+    /// </summary>
+    public static async void CoverTo(ListViewBase grid, object? item)
+    {
+        if (!Settings.AnimationsEnabled || ConnectedAnimationService.GetForCurrentView().GetAnimation(Flight) is not { } flight) return;
+        if (item is not null && grid.ContainerFromItem(item) is not null)
+        {
+            grid.ScrollIntoView(item);
+            grid.UpdateLayout();
+            if (await grid.TryStartConnectedAnimationAsync(flight, item, Card)) return;
+        }
+        flight.Cancel();
+    }
+
+    // The platform's flights take the time of a page and the launcher's curve.
+    static void Configure()
+    {
+        var service = ConnectedAnimationService.GetForCurrentView();
+        (service.DefaultDuration, service.DefaultEasingFunction) = (Page, Curve());
     }
 
     enum TileState { Rest, Up, Down }
