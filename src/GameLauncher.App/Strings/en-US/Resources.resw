@@ -44,6 +44,11 @@
   <data name="UnhideMenuItem.Text" xml:space="preserve"><value>Unhide</value></data>
   <data name="EditMenuItem.Text" xml:space="preserve"><value>Edit</value></data>
   <data name="RemoveMenuItem.Text" xml:space="preserve"><value>Remove from library</value></data>
+  <data name="GamePlayButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Play</value></data>
+  <data name="GamePlayText.Text" xml:space="preserve"><value>Play</value></data>
+  <data name="GameSource_Steam" xml:space="preserve"><value>Steam</value></data>
+  <data name="GameSource_Manual" xml:space="preserve"><value>Added manually</value></data>
+  <data name="GameLastPlayed" xml:space="preserve"><value>Last played {0:d}</value></data>
   <data name="RemoveGame_Title" xml:space="preserve"><value>Remove {0} from the library?</value></data>
   <data name="RemoveGame_Message" xml:space="preserve"><value>The time played recorded for this game will be lost. The game's files stay where they are: nothing is deleted from the disk.</value></data>
   <data name="RemoveGame_Remove" xml:space="preserve"><value>Remove</value></data>

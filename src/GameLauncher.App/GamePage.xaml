@@ -1,0 +1,53 @@
+<UserControl
+    x:Class="GameLauncher.App.GamePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- The page of one game, in the content area in place of the grid. One scroller holds all of it; for a screen
+         reader it is the main landmark, named by the game. The left edge and the top are the library view's, so the
+         cover stands where the view's title was. -->
+    <ScrollViewer x:Name="Scroller" AutomationProperties.LandmarkType="Main">
+        <Grid Padding="24,16,24,24" ColumnSpacing="24">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- The cover, as a tile has it but larger: a neutral card, and on it a cover that fills it, the icon of the
+                 game at its own size and never stretched, or the name of a game that has neither, or whose picture
+                 cannot be shown. The card's edge, lit from above, lies on top of them all. -->
+            <Grid Width="200" Height="300" VerticalAlignment="Top" CornerRadius="{StaticResource TileCornerRadius}"
+                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                <!-- Said once, by the heading: not again from the card. -->
+                <TextBlock x:Name="NameOnCard" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                           Style="{StaticResource SubtitleTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           AutomationProperties.AccessibilityView="Raw" />
+                <Image x:Name="CoverImage" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       ImageFailed="Cover_ImageFailed" />
+                <Viewbox MaxWidth="160" MaxHeight="160" StretchDirection="DownOnly">
+                    <Image x:Name="IconImage" Stretch="None" ImageFailed="Cover_ImageFailed" />
+                </Viewbox>
+                <Border CornerRadius="{StaticResource TileCornerRadius}" BorderThickness="1"
+                        BorderBrush="{ThemeResource TileStrokeBrush}" />
+            </Grid>
+
+            <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock x:Name="NameBlock" Style="{StaticResource TitleLargeTextBlockStyle}" TextWrapping="Wrap"
+                           MaxLines="2" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1" />
+                <TextBlock x:Name="PlayedBlock" Style="{StaticResource BodyTextBlockStyle}"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Button x:Name="PlayButton" x:Uid="GamePlayButton" Margin="0,20,0,0" Style="{StaticResource AccentButtonStyle}"
+                        Click="Play_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE768;" FontSize="16" />
+                        <TextBlock x:Uid="GamePlayText" />
+                    </StackPanel>
+                </Button>
+                <!-- Why the game did not start; announced as it opens, the keyboard staying where it is. -->
+                <InfoBar x:Name="LaunchFailedBar" x:FieldModifier="internal" Margin="0,8,0,0" Severity="Error" />
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

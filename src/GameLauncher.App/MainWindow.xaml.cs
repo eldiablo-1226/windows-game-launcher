@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using GameLauncher.Core;
+using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -19,6 +20,8 @@ public sealed partial class MainWindow : Window
     readonly ResourceLoader _strings = new();
     Action<Game>? _afterMenu; // what the item chosen in a tile's menu does, once the menu has closed
     bool _minimizedForGame; // the window went down for a game, and the keyboard is to be back on its tile
+    PointerPoint? _press; // the latest press on the grid: the first of a double-click, when it opens a page
+    double _gridOffset; // where the grid was scrolled to when a game's page took its place
 
     public LibraryViewModel ViewModel { get; }
 
@@ -31,9 +34,11 @@ public sealed partial class MainWindow : Window
         SetTitleBar(TitleBarArea);
         ViewTitle.Text = (string)LibraryItem.Content;
         // The settings take the place of the library while their item in the navigation pane is the selected one.
-        // Any other item is a view of the library. The one that takes the other's place rises into it.
+        // Any other item is a view of the library. The one that takes the other's place rises into it. A game's page
+        // gives way to either.
         Navigation.SelectionChanged += (_, e) =>
         {
+            ViewModel.Close();
             if (e.IsSettingsSelected != (SettingsView.Visibility == Visibility.Visible))
                 Motion.Enter(e.IsSettingsSelected ? SettingsView : LibraryView);
             if (e.IsSettingsSelected) ViewModel.ShowSteamFolder();
@@ -48,14 +53,16 @@ public sealed partial class MainWindow : Window
             LibraryView.Visibility = e.IsSettingsSelected ? Visibility.Collapsed : Visibility.Visible;
         };
         // What a search finds is shown from its start, wherever the grid was scrolled to before: at once, in the
-        // same frame as the tiles. And it is shown: a search typed over the settings leads back to the view that
-        // was shown before them. The count is said aloud while the keyboard stays in the box, as is the count after
-        // the not-installed switch.
+        // same frame as the tiles. And it is shown: a search typed over the settings or a game's page leads back to
+        // the view that was shown before them. The count is said aloud while the keyboard stays in the box, as is the
+        // count after the not-installed switch.
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ViewModel.Games)) Motion.ListLoaded();
             if (e.PropertyName == nameof(ViewModel.ShowNotInstalled)) AnnounceView();
+            if (e.PropertyName == nameof(ViewModel.Opened)) ShowGame(ViewModel.Opened);
             if (e.PropertyName != nameof(ViewModel.Search)) return;
+            ViewModel.Close();
             if (Navigation.SelectedItem == Navigation.SettingsItem)
             {
                 Navigation.SelectedItem = Navigation.MenuItems.OfType<NavigationViewItem>()
@@ -80,6 +87,21 @@ public sealed partial class MainWindow : Window
             show();
             if (onTile) FocusSelected();
         };
+        GameView.Play += Launch;
+        GameView.LaunchFailedBar.Closed += Bar_Closed;
+        // A press on the grid is heard handled or not: a tile marks it handled, for its selection.
+        GamesGrid.AddHandler(UIElement.PointerPressedEvent,
+            new PointerEventHandler((_, e) => _press = e.GetCurrentPoint(null)), handledEventsToo: true);
+        // The mouse's back button leads back from a game's page wherever the pointer is in the window: once the press
+        // is done, for the pane's scroller takes the keyboard on a press over it.
+        Content.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (e.GetCurrentPoint(null).Properties.IsXButton1Pressed && ViewModel.Opened is not null)
+            {
+                e.Handled = true;
+                SynchronizationContext.Current!.Post(_ => GoBack(), null);
+            }
+        }), handledEventsToo: true);
         // The keyboard starts in the library, where arrows and Enter work, rather than on the pane's button.
         ((FrameworkElement)Content).Loaded += (_, _) =>
         {
@@ -99,12 +121,14 @@ public sealed partial class MainWindow : Window
     }
 
     // Folded behind its button, the pane leaves the button over the top left corner of the content: the titles move
-    // clear of it.
+    // clear of it. A game's page, whose cover is in that corner and which has the Back button there too, moves down
+    // below both.
     void Navigation_DisplayModeChanged(NavigationView sender, NavigationViewDisplayModeChangedEventArgs e)
     {
         var clear = e.DisplayMode == NavigationViewDisplayMode.Minimal ? 32 : 0;
         LibraryHeader.Margin = new(clear, 0, 24, 0);
         SettingsTitle.Margin = new(clear, 0, 0, 12);
+        GameView.Margin = new(0, clear > 0 ? 40 : 0, 0, 0);
     }
 
     // The count of the view, or why it is empty, said by a screen reader without moving the keyboard: the latest
@@ -196,7 +220,7 @@ public sealed partial class MainWindow : Window
     // goes, rather than name it by an old name or speak of a game that is gone.
     void CloseBarsAbout(Game game)
     {
-        foreach (var bar in (InfoBar[])[LaunchFailedBar, RemoveFailedBar])
+        foreach (var bar in (InfoBar[])[LaunchFailedBar, RemoveFailedBar, GameView.LaunchFailedBar])
             if (bar.Tag is long id && id == game.Id) bar.IsOpen = false;
     }
 
@@ -256,9 +280,58 @@ public sealed partial class MainWindow : Window
         Motion.Arrive(tile);
     }
 
-    void Games_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    // A click, a tap, or Space on a tile opens its game's page, the keyboard on Play. The press that did it may be the
+    // first of a double-click, whose second the page hears: it starts the game.
+    void Games_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (TileAt(e.OriginalSource)?.Content is Game game) Launch(game);
+        _gridOffset = ScrollerOf(GamesGrid)?.VerticalOffset ?? 0;
+        GameView.Open((Game)e.ClickedItem, _press);
+        ViewModel.Open((Game)e.ClickedItem);
+        GameView.FocusPlay();
+    }
+
+    // The page of the open game takes the place of the library, with the pane's Back button, and gives it back once
+    // the game is closed. It follows every change to the game.
+    void ShowGame(Game? game)
+    {
+        if (game is not null) GameView.Show(game);
+        var shown = game is not null;
+        GameView.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        LibraryView.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
+        Navigation.IsBackButtonVisible = shown ? NavigationViewBackButtonVisible.Visible : NavigationViewBackButtonVisible.Collapsed;
+        Navigation.IsBackEnabled = shown;
+    }
+
+    // Back to the grid as it was left: scrolled to where it was, the keyboard on the game's tile. A tile the pointer
+    // was over when the page took its place is at rest.
+    void GoBack()
+    {
+        if (ViewModel.Opened is null) return;
+        ViewModel.Close();
+        GamesGrid.UpdateLayout();
+        ScrollerOf(GamesGrid)?.ChangeView(null, _gridOffset, null, disableAnimation: true);
+        GamesGrid.UpdateLayout();
+        if (ViewModel.Selected is { } game)
+        {
+            if (GamesGrid.ContainerFromItem(game) is GridViewItem tile) Motion.Settle(tile);
+            else GamesGrid.ScrollIntoView(game);
+        }
+        FocusSelected();
+    }
+
+    void Navigation_BackRequested(NavigationView sender, NavigationViewBackRequestedEventArgs args) => GoBack();
+
+    // The view's own item, chosen again while a game's page is shown, leads back to the grid as Back does. Another
+    // item leads to its own view.
+    void Navigation_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (ReferenceEquals(args.InvokedItemContainer, sender.SelectedItem)) GoBack();
+    }
+
+    void Back_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
+    {
+        e.Handled = ViewModel.Opened is not null;
+        GoBack();
     }
 
     // Enter launches the tile the keyboard is on, which becomes the selection: at start the first tile has the focus
@@ -338,8 +411,10 @@ public sealed partial class MainWindow : Window
     // The keyboard goes on from the selected tile. A view left with no game selected hands it to the grid; one left
     // with no game at all to the empty library's button, or else to the view's own item in the pane, or else to the
     // commands: never to whatever the framework would pick.
+    // On a game's page, the keyboard goes on from Play.
     void FocusSelected()
     {
+        if (ViewModel.Opened is not null && GameView.FocusPlay()) return;
         GamesGrid.UpdateLayout();
         var tile = ViewModel.Selected is { } game ? GamesGrid.ContainerFromItem(game) as GridViewItem : null;
         _ = tile?.Focus(FocusState.Programmatic) == true
@@ -349,15 +424,17 @@ public sealed partial class MainWindow : Window
             || Commands.Focus(FocusState.Programmatic);
     }
 
+    // Why a game did not start is said where it was started from: the grid, or the game's page.
     void Launch(Game game)
     {
+        var bar = ViewModel.Opened is null ? LaunchFailedBar : GameView.LaunchFailedBar;
         if (ViewModel.Launch(game) is { } failure)
         {
-            Open(LaunchFailedBar, game, string.Format(_strings.GetString($"LaunchFailed_{failure}"), game.Name));
+            Open(bar, game, string.Format(_strings.GetString($"LaunchFailed_{failure}"), game.Name));
         }
         else
         {
-            LaunchFailedBar.IsOpen = false;
+            bar.IsOpen = false;
             _minimizedForGame = true;
             (AppWindow.Presenter as OverlappedPresenter)?.Minimize();
         }

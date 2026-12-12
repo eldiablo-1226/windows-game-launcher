@@ -86,6 +86,19 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial Game? Selected { get; set; }
 
+    /// <summary>
+    /// The game whose page is shown in place of the grid; null while the grid is shown. It follows every change to
+    /// the game, out of the view too, and is null once the game has left the library.
+    /// </summary>
+    [ObservableProperty]
+    public partial Game? Opened { get; private set; }
+
+    /// <summary>Shows a game's page. The game becomes the selected one, whose tile the way back leads to.</summary>
+    public void Open(Game game) => (Selected, Opened) = (game, game);
+
+    /// <summary>Goes back from a game's page to the grid.</summary>
+    public void Close() => Opened = null;
+
     /// <summary>The view the grid shows. The search, the order and the not-installed switch work inside it.</summary>
     [ObservableProperty]
     public partial View View { get; set; }
@@ -318,7 +331,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     }
 
     /// <summary>Closes the library when the window closes.</summary>
-    public void Close()
+    public void CloseLibrary()
     {
         _closed = true;
         _library.Dispose();
@@ -342,6 +355,12 @@ public sealed partial class LibraryViewModel : ObservableObject
         CountText = Count();
         ShowEmptyState();
     }
+
+    // ponytail: two reads of the whole library, only while the open game is out of the view. A Library.GetGame(id)
+    // in Core when that is ever felt.
+    Game? Find(long id) => _library.GetGames(includeNotInstalled: true)
+        .Concat(_library.GetGames(includeNotInstalled: true, view: View.Hidden))
+        .FirstOrDefault(game => game.Id == id);
 
     string Count() => string.Format(Strings.GetString("GameCount"), Games.Count);
 
@@ -421,6 +440,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             Games.Insert(i, game);
         }
         Selected = Games.FirstOrDefault(game => game.Id == selected);
+        if (Opened is { } opened) Opened = latest.GetValueOrDefault(opened.Id) ?? Find(opened.Id);
         CountText = Count();
         ShowEmptyState();
 

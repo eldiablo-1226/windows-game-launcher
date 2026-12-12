@@ -27,8 +27,10 @@
 
         <!-- An item's tag is the name of the view it shows, one of Core's View. Its own Settings item, in the footer,
              shows the settings in place of the library. The icons are the system's. The pane folds the way the
-             control decides by the window's width: open beside the content, a strip of icons, or behind its button. -->
+             control decides by the window's width: open beside the content, a strip of icons, or behind its button.
+             Its Back button is there while a game's page is, and only then. -->
         <NavigationView x:Name="Navigation" Grid.Row="1" OpenPaneLength="240" IsBackButtonVisible="Collapsed"
+                        IsBackEnabled="False" BackRequested="Navigation_BackRequested" ItemInvoked="Navigation_ItemInvoked"
                         DisplayModeChanged="Navigation_DisplayModeChanged">
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="LibraryItem" x:Uid="LibraryNavItem" Tag="All" Icon="Library" IsSelected="True" />
@@ -148,12 +150,13 @@
                     </StackPanel>
 
                     <!-- Named by the view's title. Folded away while empty, so that the keyboard does not stop on it.
-                         Moved left by the margin of a tile, so that the covers line up with the title. -->
+                         Moved left by the margin of a tile, so that the covers line up with the title. A click, a tap
+                         or Space on a tile opens the game's page; Enter starts the game. -->
                     <GridView x:Name="GamesGrid" Grid.Row="3" Margin="-4,0,0,0" Padding="0,0,16,24" ItemsSource="{x:Bind ViewModel.Games, Mode=OneWay}"
                               SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}"
                               Visibility="{x:Bind local:LibraryViewModel.Shown(ViewModel.Empty), Mode=OneWay}"
                               AutomationProperties.LabeledBy="{x:Bind ViewTitle}"
-                              DoubleTapped="Games_DoubleTapped" PreviewKeyDown="Games_PreviewKeyDown"
+                              IsItemClickEnabled="True" ItemClick="Games_ItemClick" PreviewKeyDown="Games_PreviewKeyDown"
                               ContextRequested="Games_ContextRequested" ContainerContentChanging="Games_ContainerContentChanging">
                         <!-- The system's transitions of a grid but its entrance: the tiles of a list that has just
                              loaded rise into place one after another, by Motion. -->
@@ -371,6 +374,14 @@
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
+
+                <!-- A game's page, in place of the library. Alt+Left leads back, from anywhere in the window, as the
+                     pane's Back button does; no tooltip of the page says so. -->
+                <local:GamePage x:Name="GameView" Visibility="Collapsed" KeyboardAcceleratorPlacementMode="Hidden">
+                    <local:GamePage.KeyboardAccelerators>
+                        <KeyboardAccelerator Modifiers="Menu" Key="Left" Invoked="Back_Invoked" />
+                    </local:GamePage.KeyboardAccelerators>
+                </local:GamePage>
             </Grid>
         </NavigationView>
     </Grid>

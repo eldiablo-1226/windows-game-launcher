@@ -153,7 +153,7 @@ public partial class App : Application
     {
         var viewModel = new LibraryViewModel(_library);
         _window = new MainWindow(viewModel);
-        _window.Closed += (_, _) => viewModel.Close();
+        _window.Closed += (_, _) => viewModel.CloseLibrary();
         // How a second start tells this window from that of a launcher with another data folder.
         SetPropW(WinRT.Interop.WindowNative.GetWindowHandle(_window), InstanceName, 1);
         if (Benchmark.Kind is not null) Benchmark.Measure((MainWindow)_window, viewModel);
