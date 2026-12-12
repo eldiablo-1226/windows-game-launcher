@@ -12,7 +12,7 @@
   <data name="SteamNavItem.Content" xml:space="preserve"><value>Steam</value></data>
   <data name="ManualNavItem.Content" xml:space="preserve"><value>Added manually</value></data>
   <data name="HiddenNavItem.Content" xml:space="preserve"><value>Hidden</value></data>
-  <data name="AddGameButton.Content" xml:space="preserve"><value>Add game</value></data>
+  <data name="AddGameButton.Label" xml:space="preserve"><value>Add game</value></data>
   <data name="AddGameDialog.Title" xml:space="preserve"><value>Add game</value></data>
   <data name="AddGameDialog.PrimaryButtonText" xml:space="preserve"><value>Add</value></data>
   <data name="AddGameDialog.CloseButtonText" xml:space="preserve"><value>Cancel</value></data>
@@ -61,10 +61,8 @@
   <data name="LaunchFailed_NotInstalled" xml:space="preserve"><value>Could not start {0}: it is not installed. Install it in Steam, then press Refresh.</value></data>
   <data name="NotInstalled" xml:space="preserve"><value>Not installed</value></data>
   <data name="TileName_NotInstalled" xml:space="preserve"><value>{0}, not installed</value></data>
+  <data name="TileName_TimePlayed" xml:space="preserve"><value>{0}, {1}</value></data>
   <data name="TileName_Favorite" xml:space="preserve"><value>{0}, favorite</value></data>
-  <data name="ShowNotInstalledSwitch.OnContent" xml:space="preserve"><value>Show not installed</value></data>
-  <data name="ShowNotInstalledSwitch.OffContent" xml:space="preserve"><value>Show not installed</value></data>
-  <data name="ShowNotInstalledSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Show games that are not installed</value></data>
   <data name="CrashedBar.Message" xml:space="preserve"><value>GameLauncher closed unexpectedly last time. The details are in the log folder.</value></data>
   <data name="OpenLogFolderLink.Content" xml:space="preserve"><value>Open the log folder</value></data>
   <data name="LibraryTooNew" xml:space="preserve"><value>This library was saved by a newer version of GameLauncher. Update GameLauncher to open it. Nothing was changed.</value></data>
@@ -79,17 +77,34 @@ GameLauncher.exe --data-folder C:\Folder</value></data>
   <data name="DataFolderRefused_InsideOwnFolder" xml:space="preserve"><value>The --data-folder switch does not take GameLauncher's own data folder, or a folder inside it. It is there to keep test data away from your library.
 
 Own data folder: {0}</value></data>
-  <data name="RefreshButton.Content" xml:space="preserve"><value>Refresh</value></data>
+  <data name="RefreshButton.Label" xml:space="preserve"><value>Refresh</value></data>
+  <data name="ShowNotInstalledButton.Label" xml:space="preserve"><value>Show not installed</value></data>
   <data name="RefreshFailed_FilesUnreadable" xml:space="preserve"><value>Could not refresh {0} games: the files of {0} could not be read. The library is as it was; the details are in the log folder.</value></data>
   <data name="RefreshFailed_TimedOut" xml:space="preserve"><value>Could not refresh {0} games: reading them took too long. The library is as it was.</value></data>
   <data name="RefreshFailed_Error" xml:space="preserve"><value>Could not refresh {0} games: an unexpected error occurred. The library is as it was; the details are in the log folder.</value></data>
   <data name="SearchBox.PlaceholderText" xml:space="preserve"><value>Search</value></data>
   <data name="SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search games</value></data>
   <data name="GameCount" xml:space="preserve"><value>Games: {0:N0}</value></data>
-  <data name="SortBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Sort</value></data>
-  <data name="SortByName.Content" xml:space="preserve"><value>By name</value></data>
-  <data name="SortByLastPlayed.Content" xml:space="preserve"><value>By last played</value></data>
-  <data name="SortByTimePlayed.Content" xml:space="preserve"><value>By time played</value></data>
+  <data name="SortButton.Label" xml:space="preserve"><value>Sort</value></data>
+  <data name="SortByName.Text" xml:space="preserve"><value>By name</value></data>
+  <data name="SortByLastPlayed.Text" xml:space="preserve"><value>By last played</value></data>
+  <data name="SortByTimePlayed.Text" xml:space="preserve"><value>By time played</value></data>
+  <data name="EmptyLibraryTitle.Text" xml:space="preserve"><value>The library is empty</value></data>
+  <data name="EmptyLibraryHint.Text" xml:space="preserve"><value>Add a game by choosing its executable file. Installed Steam games appear here on their own.</value></data>
+  <data name="EmptyAddGameButton.Content" xml:space="preserve"><value>Add game</value></data>
+  <data name="Steam_FoundNoGames" xml:space="preserve"><value>Steam was found in {0}, with no games installed.</value></data>
+  <data name="Steam_NotFound" xml:space="preserve"><value>Steam was not found on this PC.</value></data>
+  <data name="Steam_NotFoundIn" xml:space="preserve"><value>Steam was not found in {0}.</value></data>
+  <data name="Steam_NotInChosenFolder" xml:space="preserve"><value>Steam was not found in the folder you chose, {0}.</value></data>
+  <data name="OpenSettingsLink.Content" xml:space="preserve"><value>Choose the Steam folder in Settings</value></data>
+  <data name="Empty_NoMatch" xml:space="preserve"><value>No games match "{0}".</value></data>
+  <data name="Empty_NotInstalled" xml:space="preserve"><value>None of the games here is installed. To see them, turn on Show not installed.</value></data>
+  <data name="Empty_All" xml:space="preserve"><value>Every game in the library is hidden.</value></data>
+  <data name="Empty_Favorites" xml:space="preserve"><value>No favorites yet. To add a game, choose Add to favorites in its menu.</value></data>
+  <data name="Empty_Recent" xml:space="preserve"><value>No games played yet.</value></data>
+  <data name="Empty_Steam" xml:space="preserve"><value>No Steam games.</value></data>
+  <data name="Empty_Manual" xml:space="preserve"><value>No games added manually. To add one, choose Add game.</value></data>
+  <data name="Empty_Hidden" xml:space="preserve"><value>No hidden games.</value></data>
   <data name="SettingsTitle.Text" xml:space="preserve"><value>Settings</value></data>
   <data name="SteamFolderHeader.Text" xml:space="preserve"><value>Steam folder</value></data>
   <data name="SteamFolder_Detected" xml:space="preserve"><value>Detected: {0}</value></data>

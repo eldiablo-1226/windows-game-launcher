@@ -456,17 +456,23 @@ public sealed class Library : IDisposable
     public string? DetectedSteamFolder => _steamFolderGiven ?? SteamIntegration.FromRegistry();
 
     /// <summary>
-    /// Whether Steam is in the folder a refresh asks now: the override, else the detected one. False also when
-    /// there is no folder to ask. A refresh of a folder without Steam succeeds and finds nothing, so this is the
-    /// only way to tell "no Steam there" from "Steam with no games".
+    /// Whether Steam is in <see cref="SteamFolder"/>. False also when there is no folder to ask. A refresh of a
+    /// folder without Steam succeeds and finds nothing, so this is the only way to tell "no Steam there" from
+    /// "Steam with no games".
     /// </summary>
     public bool SteamFound
     {
         get { lock (_gate) return SteamIntegration.IsIn(SteamFolder); }
     }
 
-    // Callers hold _gate.
-    string? SteamFolder => Setting("steam_folder") ?? DetectedSteamFolder;
+    /// <summary>
+    /// The folder a refresh looks for Steam in now: <see cref="SteamFolderOverride"/>, else
+    /// <see cref="DetectedSteamFolder"/>; null when there is neither.
+    /// </summary>
+    public string? SteamFolder
+    {
+        get { lock (_gate) return Setting("steam_folder") ?? DetectedSteamFolder; }
+    }
 
     /// <summary>
     /// The language the player chose for the interface. Kept in the library, for the interface to read when it

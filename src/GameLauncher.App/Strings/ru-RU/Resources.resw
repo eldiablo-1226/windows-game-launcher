@@ -12,7 +12,7 @@
   <data name="SteamNavItem.Content" xml:space="preserve"><value>Steam</value></data>
   <data name="ManualNavItem.Content" xml:space="preserve"><value>Добавленные вручную</value></data>
   <data name="HiddenNavItem.Content" xml:space="preserve"><value>Скрытые</value></data>
-  <data name="AddGameButton.Content" xml:space="preserve"><value>Добавить игру</value></data>
+  <data name="AddGameButton.Label" xml:space="preserve"><value>Добавить игру</value></data>
   <data name="AddGameDialog.Title" xml:space="preserve"><value>Добавить игру</value></data>
   <data name="AddGameDialog.PrimaryButtonText" xml:space="preserve"><value>Добавить</value></data>
   <data name="AddGameDialog.CloseButtonText" xml:space="preserve"><value>Отмена</value></data>
@@ -61,10 +61,8 @@
   <data name="LaunchFailed_NotInstalled" xml:space="preserve"><value>Не удалось запустить «{0}»: игра не установлена. Установите её в Steam и нажмите «Обновить».</value></data>
   <data name="NotInstalled" xml:space="preserve"><value>Не установлена</value></data>
   <data name="TileName_NotInstalled" xml:space="preserve"><value>{0}, не установлена</value></data>
+  <data name="TileName_TimePlayed" xml:space="preserve"><value>{0}, {1}</value></data>
   <data name="TileName_Favorite" xml:space="preserve"><value>{0}, в избранном</value></data>
-  <data name="ShowNotInstalledSwitch.OnContent" xml:space="preserve"><value>Показывать неустановленные</value></data>
-  <data name="ShowNotInstalledSwitch.OffContent" xml:space="preserve"><value>Показывать неустановленные</value></data>
-  <data name="ShowNotInstalledSwitch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Показывать неустановленные игры</value></data>
   <data name="CrashedBar.Message" xml:space="preserve"><value>В прошлый раз GameLauncher завершился аварийно. Подробности — в папке журналов.</value></data>
   <data name="OpenLogFolderLink.Content" xml:space="preserve"><value>Открыть папку журналов</value></data>
   <data name="LibraryTooNew" xml:space="preserve"><value>Эта библиотека сохранена более новой версией GameLauncher. Обновите GameLauncher, чтобы открыть её. Ничего не изменено.</value></data>
@@ -79,17 +77,34 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="DataFolderRefused_InsideOwnFolder" xml:space="preserve"><value>Параметр --data-folder не принимает собственную папку данных GameLauncher и папки внутри неё. Он нужен, чтобы тестовые данные не попадали в вашу библиотеку.
 
 Собственная папка данных: {0}</value></data>
-  <data name="RefreshButton.Content" xml:space="preserve"><value>Обновить</value></data>
+  <data name="RefreshButton.Label" xml:space="preserve"><value>Обновить</value></data>
+  <data name="ShowNotInstalledButton.Label" xml:space="preserve"><value>Показывать неустановленные</value></data>
   <data name="RefreshFailed_FilesUnreadable" xml:space="preserve"><value>Не удалось обновить игры {0}: файлы {0} не читаются. Библиотека осталась прежней; подробности — в папке журналов.</value></data>
   <data name="RefreshFailed_TimedOut" xml:space="preserve"><value>Не удалось обновить игры {0}: чтение заняло слишком много времени. Библиотека осталась прежней.</value></data>
   <data name="RefreshFailed_Error" xml:space="preserve"><value>Не удалось обновить игры {0}: произошла непредвиденная ошибка. Библиотека осталась прежней; подробности — в папке журналов.</value></data>
   <data name="SearchBox.PlaceholderText" xml:space="preserve"><value>Поиск</value></data>
   <data name="SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Поиск игр</value></data>
   <data name="GameCount" xml:space="preserve"><value>Игр: {0:N0}</value></data>
-  <data name="SortBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Сортировка</value></data>
-  <data name="SortByName.Content" xml:space="preserve"><value>По названию</value></data>
-  <data name="SortByLastPlayed.Content" xml:space="preserve"><value>По последнему запуску</value></data>
-  <data name="SortByTimePlayed.Content" xml:space="preserve"><value>По времени в игре</value></data>
+  <data name="SortButton.Label" xml:space="preserve"><value>Сортировка</value></data>
+  <data name="SortByName.Text" xml:space="preserve"><value>По названию</value></data>
+  <data name="SortByLastPlayed.Text" xml:space="preserve"><value>По последнему запуску</value></data>
+  <data name="SortByTimePlayed.Text" xml:space="preserve"><value>По времени в игре</value></data>
+  <data name="EmptyLibraryTitle.Text" xml:space="preserve"><value>Библиотека пуста</value></data>
+  <data name="EmptyLibraryHint.Text" xml:space="preserve"><value>Добавьте игру, выбрав её исполняемый файл. Установленные игры Steam появляются здесь сами.</value></data>
+  <data name="EmptyAddGameButton.Content" xml:space="preserve"><value>Добавить игру</value></data>
+  <data name="Steam_FoundNoGames" xml:space="preserve"><value>Steam найден в папке {0}, установленных игр в нём нет.</value></data>
+  <data name="Steam_NotFound" xml:space="preserve"><value>Steam на этом компьютере не найден.</value></data>
+  <data name="Steam_NotFoundIn" xml:space="preserve"><value>Steam не найден в папке {0}.</value></data>
+  <data name="Steam_NotInChosenFolder" xml:space="preserve"><value>Steam не найден в выбранной вами папке {0}.</value></data>
+  <data name="OpenSettingsLink.Content" xml:space="preserve"><value>Выбрать папку Steam в параметрах</value></data>
+  <data name="Empty_NoMatch" xml:space="preserve"><value>По запросу «{0}» игр не найдено.</value></data>
+  <data name="Empty_NotInstalled" xml:space="preserve"><value>Ни одна игра здесь не установлена. Чтобы увидеть их, включите «Показывать неустановленные».</value></data>
+  <data name="Empty_All" xml:space="preserve"><value>Все игры библиотеки скрыты.</value></data>
+  <data name="Empty_Favorites" xml:space="preserve"><value>Избранных игр пока нет. Чтобы добавить игру, выберите «Добавить в избранное» в её меню.</value></data>
+  <data name="Empty_Recent" xml:space="preserve"><value>Сыгранных игр пока нет.</value></data>
+  <data name="Empty_Steam" xml:space="preserve"><value>Игр Steam нет.</value></data>
+  <data name="Empty_Manual" xml:space="preserve"><value>Игр, добавленных вручную, нет. Чтобы добавить игру, нажмите «Добавить игру».</value></data>
+  <data name="Empty_Hidden" xml:space="preserve"><value>Скрытых игр нет.</value></data>
   <data name="SettingsTitle.Text" xml:space="preserve"><value>Параметры</value></data>
   <data name="SteamFolderHeader.Text" xml:space="preserve"><value>Папка Steam</value></data>
   <data name="SteamFolder_Detected" xml:space="preserve"><value>Найдена автоматически: {0}</value></data>

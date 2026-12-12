@@ -2,6 +2,8 @@ using System.Diagnostics;
 using GameLauncher.Core;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -16,6 +18,7 @@ public sealed partial class MainWindow : Window
 {
     readonly ResourceLoader _strings = new();
     Action<Game>? _afterMenu; // what the item chosen in a tile's menu does, once the menu has closed
+    bool _minimizedForGame; // the window went down for a game, and the keyboard is to be back on its tile
 
     public LibraryViewModel ViewModel { get; }
 
@@ -36,16 +39,19 @@ public sealed partial class MainWindow : Window
             {
                 ViewModel.View = Enum.Parse<View>(view);
                 ViewTitle.Text = (string)item.Content;
-                SortBox.Visibility = ViewModel.View == View.Recent ? Visibility.Collapsed : Visibility.Visible;
+                SortButton.Visibility = ViewModel.View == View.Recent ? Visibility.Collapsed : Visibility.Visible;
+                AnnounceView();
             }
             SettingsView.Visibility = e.IsSettingsSelected ? Visibility.Visible : Visibility.Collapsed;
             LibraryView.Visibility = e.IsSettingsSelected ? Visibility.Collapsed : Visibility.Visible;
         };
         // What a search finds is shown from its start, wherever the grid was scrolled to before: at once, in the
         // same frame as the tiles. And it is shown: a search typed over the settings leads back to the view that
-        // was shown before them.
+        // was shown before them. The count is said aloud while the keyboard stays in the box, as is the count after
+        // the not-installed switch.
         ViewModel.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(ViewModel.ShowNotInstalled)) AnnounceView();
             if (e.PropertyName != nameof(ViewModel.Search)) return;
             if (Navigation.SelectedItem == Navigation.SettingsItem)
             {
@@ -53,7 +59,69 @@ public sealed partial class MainWindow : Window
                     .First(item => item.Tag as string == ViewModel.View.ToString());
             }
             ScrollerOf(GamesGrid)?.ChangeView(null, 0, null, disableAnimation: true);
+            AnnounceView();
         };
+        // Back from being minimized by a launch, the keyboard goes on from the game's tile, and not from the pane's
+        // button, where the framework would put it. So it does when the game ends and its tile is made anew with the
+        // new time, and when anything else the library announces remakes the tile the keyboard is on.
+        Activated += (_, e) =>
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated || !_minimizedForGame) return;
+            _minimizedForGame = false;
+            SynchronizationContext.Current!.Post(_ => FocusSelected(), null);
+        };
+        ViewModel.AroundLibraryChange = show =>
+        {
+            // A refresh may report before the window is shown, when there is no focus to keep.
+            var onTile = Content.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is GridViewItem;
+            show();
+            if (onTile) FocusSelected();
+        };
+        // The keyboard starts in the library, where arrows and Enter work, rather than on the pane's button.
+        ((FrameworkElement)Content).Loaded += (_, _) =>
+        {
+            KeepMinimumSize();
+            Content.XamlRoot.Changed += (_, _) => KeepMinimumSize();
+            FocusSelected();
+        };
+    }
+
+    // The smallest window that still shows the title with its count, the commands and a row of tiles. The presenter
+    // counts in pixels of the screen, so the size follows the scale of the display the window is on.
+    void KeepMinimumSize()
+    {
+        if (AppWindow.Presenter is not OverlappedPresenter presenter || Content.XamlRoot is not { } root) return;
+        presenter.PreferredMinimumWidth = (int)(500 * root.RasterizationScale);
+        presenter.PreferredMinimumHeight = (int)(500 * root.RasterizationScale);
+    }
+
+    // Folded behind its button, the pane leaves the button over the top left corner of the content: the titles move
+    // clear of it.
+    void Navigation_DisplayModeChanged(NavigationView sender, NavigationViewDisplayModeChangedEventArgs e)
+    {
+        var clear = e.DisplayMode == NavigationViewDisplayMode.Minimal ? 32 : 0;
+        LibraryHeader.Margin = new(clear, 0, 24, 0);
+        SettingsTitle.Margin = new(clear, 0, 0, 12);
+    }
+
+    // The count of the view, or why it is empty, said by a screen reader without moving the keyboard: the latest
+    // only, while the player is still typing.
+    void AnnounceView() => Announce(
+        ViewModel.Empty && !ViewModel.LibraryEmpty && ViewModel.EmptyText != "" ? ViewModel.EmptyText : ViewModel.CountText);
+
+    // What a view emptied by the player's own change says, said aloud too: the keyboard has moved away from it.
+    void AnnounceIfEmpty()
+    {
+        if (ViewModel.Empty)
+            Announce(ViewModel.LibraryEmpty ? _strings.GetString("EmptyLibraryTitle/Text") : ViewModel.EmptyText);
+    }
+
+    void Announce(string text)
+    {
+        if (text == "") return;
+        (FrameworkElementAutomationPeer.FromElement(CountBlock) ?? FrameworkElementAutomationPeer.CreatePeerForElement(CountBlock))
+            .RaiseNotificationEvent(AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent,
+                text, "GameLauncher.View");
     }
 
     async void ChooseSteamFolder_Click(object sender, RoutedEventArgs e)
@@ -71,16 +139,23 @@ public sealed partial class MainWindow : Window
         var file = await picker.PickSingleFileAsync();
         if (file is null) return;
 
-        await new GameDialog(AppWindow.Id, file.Path, Library.SuggestName(file.Path), null, dialog =>
-            ViewModel.AddGame(dialog.Executable, dialog.GameName, dialog.CoverImage, dialog.Arguments, dialog.WorkingFolder))
-        { XamlRoot = Content.XamlRoot }.ShowAsync();
+        // An added game is selected, and the keyboard goes to its tile: the empty library's own button is gone.
+        if (await new GameDialog(AppWindow.Id, file.Path, Library.SuggestName(file.Path), null, dialog =>
+                ViewModel.AddGame(dialog.Executable, dialog.GameName, dialog.CoverImage, dialog.Arguments, dialog.WorkingFolder))
+            { XamlRoot = Content.XamlRoot }.ShowAsync() == ContentDialogResult.Primary)
+        {
+            FocusSelected();
+        }
     }
 
     async void Edit(Game game)
     {
-        await new GameDialog(AppWindow.Id, game.Manual!.Executable, game.Name, game, dialog =>
-            ViewModel.EditGame(game, dialog.Executable, dialog.GameName, dialog.CoverImage, dialog.Arguments, dialog.WorkingFolder))
-        { XamlRoot = Content.XamlRoot }.ShowAsync();
+        if (await new GameDialog(AppWindow.Id, game.Manual!.Executable, game.Name, game, dialog =>
+                ViewModel.EditGame(game, dialog.Executable, dialog.GameName, dialog.CoverImage, dialog.Arguments, dialog.WorkingFolder))
+            { XamlRoot = Content.XamlRoot }.ShowAsync() == ContentDialogResult.Primary)
+        {
+            CloseBarsAbout(game);
+        }
         FocusSelected(); // its tile was made anew when it changed
     }
 
@@ -99,24 +174,64 @@ public sealed partial class MainWindow : Window
         };
         if (await question.ShowAsync() != ContentDialogResult.Primary) return;
 
-        if (ViewModel.RemoveGame(game)) RemoveFailedBar.IsOpen = false;
-        else
-        {
-            RemoveFailedBar.Message = string.Format(_strings.GetString("RemoveFailed_Running"), game.Name);
-            RemoveFailedBar.IsOpen = true;
-        }
+        if (ViewModel.RemoveGame(game)) CloseBarsAbout(game);
+        else Open(RemoveFailedBar, game, string.Format(_strings.GetString("RemoveFailed_Running"), game.Name));
         FocusSelected();
+        AnnounceIfEmpty();
     }
 
-    // Ctrl+F, from anywhere in the window.
+    // A bar about a game is opened anew each time, even over itself, so that a screen reader tells it again.
+    static void Open(InfoBar bar, Game game, string message)
+    {
+        bar.IsOpen = false;
+        bar.Message = message;
+        bar.Tag = game.Id;
+        bar.IsOpen = true;
+    }
+
+    // A bar that names a game does not outlive the game as it was: once the player changes or removes it, the bar
+    // goes, rather than name it by an old name or speak of a game that is gone.
+    void CloseBarsAbout(Game game)
+    {
+        foreach (var bar in (InfoBar[])[LaunchFailedBar, RemoveFailedBar])
+            if (bar.Tag is long id && id == game.Id) bar.IsOpen = false;
+    }
+
+    // A bar closed with its own button had the keyboard: it goes back to the grid.
+    void Bar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        if (args.Reason == InfoBarCloseReason.CloseButton) FocusSelected();
+    }
+
+    // Ctrl+F, from anywhere in the window. A pane folded away is opened first: the box is in it.
     void SearchShortcut_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
     {
+        Navigation.IsPaneOpen = true;
+        Navigation.UpdateLayout();
         SearchBox.Focus(FocusState.Keyboard);
         e.Handled = true;
     }
 
-    void Sort_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        ViewModel.Sort = (SortOrder)((ComboBox)sender).SelectedIndex;
+    // Enter in the search box: the keyboard goes to what was found, the selected game if it was found, or else the
+    // first one. A pane that lies over the content folds away.
+    void Search_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (ViewModel.Games.Count == 0) return;
+        if (Navigation.DisplayMode != NavigationViewDisplayMode.Expanded) Navigation.IsPaneOpen = false;
+        ViewModel.Selected ??= ViewModel.Games[0];
+        FocusSelected();
+    }
+
+    void Sort_Click(object sender, RoutedEventArgs e) =>
+        ViewModel.Sort = Enum.Parse<SortOrder>((string)((FrameworkElement)sender).Tag);
+
+    // Steam was not found where the launcher looked: the way to the setting, with the keyboard on its button.
+    void OpenSettings_Click(object sender, RoutedEventArgs e)
+    {
+        Navigation.SelectedItem = Navigation.SettingsItem;
+        SettingsView.UpdateLayout();
+        ChooseSteamFolderButton.Focus(FocusState.Programmatic);
+    }
 
     void OpenLogFolder_Click(object sender, RoutedEventArgs e)
     {
@@ -129,12 +244,15 @@ public sealed partial class MainWindow : Window
         if (TileAt(e.OriginalSource)?.Content is Game game) Launch(game);
     }
 
-    // Enter launches the selection. The preview event, so that the grid sees the key whatever the focused tile
-    // does with it; a key held down launches once.
+    // Enter launches the tile the keyboard is on, which becomes the selection: at start the first tile has the focus
+    // and nothing is selected yet. The preview event, so that the grid sees the key whatever the focused tile does
+    // with it; a key held down launches once.
     void Games_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key != VirtualKey.Enter || e.KeyStatus.WasKeyDown || ViewModel.Selected is not { } game) return;
+        if (e.Key != VirtualKey.Enter || e.KeyStatus.WasKeyDown
+            || (TileAt(e.OriginalSource)?.Content ?? ViewModel.Selected) is not Game game) return;
         e.Handled = true;
+        ViewModel.Selected = game;
         Launch(game);
     }
 
@@ -156,6 +274,14 @@ public sealed partial class MainWindow : Window
         var options = new FlyoutShowOptions();
         if (e.TryGetPosition(tile, out var point)) options.Position = point;
         FlyoutBase.GetAttachedFlyout(GamesGrid).ShowAt(tile, options);
+    }
+
+    // An open menu is named for a screen reader by what it acts on: the game, or the order of the grid.
+    void Menu_Opened(object? sender, object e)
+    {
+        var name = ReferenceEquals(sender, SortButton.Flyout) ? SortButton.Label : ViewModel.Selected?.Name ?? "";
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Content.XamlRoot))
+            if (popup.Child is MenuFlyoutPresenter menu) AutomationProperties.SetName(menu, name);
     }
 
     void Play_Click(object sender, RoutedEventArgs e) => _afterMenu = Launch;
@@ -189,25 +315,33 @@ public sealed partial class MainWindow : Window
     {
         change();
         FocusSelected();
+        AnnounceIfEmpty();
     }
 
+    // The keyboard goes on from the selected tile. A view left with no game selected hands it to the grid; one left
+    // with no game at all to the empty library's button, or else to the view's own item in the pane, or else to the
+    // commands: never to whatever the framework would pick.
     void FocusSelected()
     {
         GamesGrid.UpdateLayout();
-        if (ViewModel.Selected is { } game && GamesGrid.ContainerFromItem(game) is GridViewItem tile)
-            tile.Focus(FocusState.Programmatic);
+        var tile = ViewModel.Selected is { } game ? GamesGrid.ContainerFromItem(game) as GridViewItem : null;
+        _ = tile?.Focus(FocusState.Programmatic) == true
+            || ViewModel.Games.Count > 0 && GamesGrid.Focus(FocusState.Programmatic)
+            || ViewModel.LibraryEmpty && EmptyAddGameButton.Focus(FocusState.Programmatic)
+            || Navigation.SelectedItem is Control item && item.Focus(FocusState.Programmatic)
+            || Commands.Focus(FocusState.Programmatic);
     }
 
     void Launch(Game game)
     {
         if (ViewModel.Launch(game) is { } failure)
         {
-            LaunchFailedBar.Message = string.Format(_strings.GetString($"LaunchFailed_{failure}"), game.Name);
-            LaunchFailedBar.IsOpen = true;
+            Open(LaunchFailedBar, game, string.Format(_strings.GetString($"LaunchFailed_{failure}"), game.Name));
         }
         else
         {
             LaunchFailedBar.IsOpen = false;
+            _minimizedForGame = true;
             (AppWindow.Presenter as OverlappedPresenter)?.Minimize();
         }
     }

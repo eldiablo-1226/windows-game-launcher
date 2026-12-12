@@ -8,7 +8,12 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
+    <!-- Ctrl+F leads to the search from anywhere in the window. The shortcut lives here, on an element that is always
+         shown: in a narrow window the search box is folded away with the pane. -->
     <Grid>
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Modifiers="Control" Key="F" Invoked="SearchShortcut_Invoked" />
+        </Grid.KeyboardAccelerators>
         <Grid.RowDefinitions>
             <RowDefinition Height="32" />
             <RowDefinition Height="*" />
@@ -20,9 +25,10 @@
         </Grid>
 
         <!-- An item's tag is the name of the view it shows, one of Core's View. Its own Settings item, in the footer,
-             shows the settings in place of the library. The icons are the system's. -->
-        <NavigationView x:Name="Navigation" Grid.Row="1" PaneDisplayMode="Left" OpenPaneLength="240"
-                        IsBackButtonVisible="Collapsed">
+             shows the settings in place of the library. The icons are the system's. The pane folds the way the
+             control decides by the window's width: open beside the content, a strip of icons, or behind its button. -->
+        <NavigationView x:Name="Navigation" Grid.Row="1" OpenPaneLength="240" IsBackButtonVisible="Collapsed"
+                        DisplayModeChanged="Navigation_DisplayModeChanged">
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="LibraryItem" x:Uid="LibraryNavItem" Tag="All" Icon="Library" IsSelected="True" />
                 <NavigationViewItem x:Uid="FavoritesNavItem" Tag="Favorites" Icon="Favorite" />
@@ -50,80 +56,107 @@
                 </NavigationViewItem>
             </NavigationView.MenuItems>
             <!-- Bound to the text itself, which changes with every keystroke: the box's TextChanged event is
-                 held back for a moment, for boxes that look their suggestions up. The shortcut gets no tooltip: it
-                 would open over the box each time the keyboard brings the focus there, and stay while typing. -->
+                 held back for a moment, for boxes that look their suggestions up. Enter takes the keyboard to what
+                 the search found. -->
             <NavigationView.AutoSuggestBox>
-                <AutoSuggestBox x:Name="SearchBox" x:Uid="SearchBox" QueryIcon="Find" KeyboardAcceleratorPlacementMode="Hidden"
-                                Text="{x:Bind ViewModel.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
-                    <AutoSuggestBox.KeyboardAccelerators>
-                        <KeyboardAccelerator Modifiers="Control" Key="F" Invoked="SearchShortcut_Invoked" />
-                    </AutoSuggestBox.KeyboardAccelerators>
-                </AutoSuggestBox>
+                <AutoSuggestBox x:Name="SearchBox" x:Uid="SearchBox" QueryIcon="Find" QuerySubmitted="Search_QuerySubmitted"
+                                Text="{x:Bind ViewModel.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             </NavigationView.AutoSuggestBox>
 
             <Grid>
-                <Grid x:Name="LibraryView" Padding="24,16,0,0" RowSpacing="12">
+                <Grid x:Name="LibraryView" Padding="24,16,0,0" RowSpacing="8">
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <Grid Padding="0,0,24,0" ColumnSpacing="12">
+                    <!-- The name of the view, as its item in the navigation pane has it, and the count right after it,
+                         on a line of their own: they are seen at every width of the window. Only a name longer than
+                         the line is cut short. -->
+                    <Grid x:Name="LibraryHeader" HorizontalAlignment="Left" Margin="0,0,24,0" ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <!-- The name of the view, as its item in the navigation pane has it, and the count right after
-                             it. Where the window is too narrow for them and the commands, the name is cut short; the
-                             count and the commands stay whole. -->
-                        <Grid HorizontalAlignment="Left" ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="ViewTitle" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="NoWrap"
-                                       TextTrimming="CharacterEllipsis" />
-                            <!-- On the baseline of the title. -->
-                            <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.CountText, Mode=OneWay}" VerticalAlignment="Bottom"
-                                       Margin="0,0,0,5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </Grid>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                            <!-- Its label is its content, on and off alike: it says what the switch does. -->
-                            <ToggleSwitch x:Uid="ShowNotInstalledSwitch" MinWidth="0" VerticalAlignment="Center"
-                                          IsOn="{x:Bind ViewModel.ShowNotInstalled, Mode=TwoWay}" />
-                            <!-- The items are in the order of Core's SortOrder. Not shown in the recent view, which has
-                                 an order of its own. -->
-                            <ComboBox x:Name="SortBox" x:Uid="SortBox" SelectedIndex="0" SelectionChanged="Sort_SelectionChanged">
-                                <ComboBoxItem x:Uid="SortByName" />
-                                <ComboBoxItem x:Uid="SortByLastPlayed" />
-                                <ComboBoxItem x:Uid="SortByTimePlayed" />
-                            </ComboBox>
-                            <Button x:Uid="RefreshButton" Command="{x:Bind ViewModel.RefreshCommand}" />
-                            <Button x:Uid="AddGameButton" Click="AddGame_Click" />
-                        </StackPanel>
+                        <TextBlock x:Name="ViewTitle" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="NoWrap"
+                                   TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1" />
+                        <!-- On the baseline of the title. -->
+                        <TextBlock x:Name="CountBlock" Grid.Column="1" Text="{x:Bind ViewModel.CountText, Mode=OneWay}"
+                                   VerticalAlignment="Bottom" Margin="0,0,0,5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </Grid>
 
-                    <StackPanel Grid.Row="1" Margin="0,0,24,0" Spacing="4">
-                        <InfoBar x:Uid="CrashedBar" Severity="Warning" IsOpen="{x:Bind ViewModel.PreviousRunCrashed}">
+                    <!-- The commands, under the title. What the window has no room for moves into the bar's "See more"
+                         menu, last command first, so that every command stays at hand at any width. -->
+                    <CommandBar x:Name="Commands" Grid.Row="1" HorizontalAlignment="Left" Margin="-4,0,24,0"
+                                DefaultLabelPosition="Right">
+                        <AppBarButton x:Uid="AddGameButton" Icon="Add" Click="AddGame_Click" />
+                        <AppBarButton x:Uid="RefreshButton" Icon="Refresh" Command="{x:Bind ViewModel.RefreshCommand}" />
+                        <!-- The items are Core's SortOrder by name. Not shown in the recent view, which has an order of
+                             its own. -->
+                        <AppBarButton x:Name="SortButton" x:Uid="SortButton" Icon="Sort">
+                            <AppBarButton.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opened="Menu_Opened">
+                                    <RadioMenuFlyoutItem x:Uid="SortByName" Tag="Name" GroupName="Sort" IsChecked="True"
+                                                         Click="Sort_Click" />
+                                    <RadioMenuFlyoutItem x:Uid="SortByLastPlayed" Tag="LastPlayed" GroupName="Sort"
+                                                         Click="Sort_Click" />
+                                    <RadioMenuFlyoutItem x:Uid="SortByTimePlayed" Tag="TimePlayed" GroupName="Sort"
+                                                         Click="Sort_Click" />
+                                </MenuFlyout>
+                            </AppBarButton.Flyout>
+                        </AppBarButton>
+                        <AppBarToggleButton x:Uid="ShowNotInstalledButton" IsChecked="{x:Bind ViewModel.ShowNotInstalled, Mode=TwoWay}">
+                            <AppBarToggleButton.Icon>
+                                <FontIcon Glyph="&#xE71C;" />
+                            </AppBarToggleButton.Icon>
+                        </AppBarToggleButton>
+                    </CommandBar>
+
+                    <!-- A bar that opens is announced by a screen reader without taking the keyboard from where it is.
+                         Closing one with its button leaves the keyboard on the grid. -->
+                    <StackPanel Grid.Row="2" Margin="0,0,24,0" Spacing="4">
+                        <InfoBar x:Uid="CrashedBar" Severity="Warning" IsOpen="{x:Bind ViewModel.PreviousRunCrashed}"
+                                 Closed="Bar_Closed">
                             <InfoBar.ActionButton>
                                 <HyperlinkButton x:Uid="OpenLogFolderLink" Click="OpenLogFolder_Click" />
                             </InfoBar.ActionButton>
                         </InfoBar>
                         <InfoBar Severity="Warning" Message="{x:Bind ViewModel.RefreshFailures, Mode=OneWay}"
-                                 IsOpen="{x:Bind ViewModel.RefreshFailed, Mode=TwoWay}" />
-                        <InfoBar x:Name="LaunchFailedBar" Severity="Error" />
-                        <InfoBar x:Name="RemoveFailedBar" Severity="Warning" />
+                                 IsOpen="{x:Bind ViewModel.RefreshFailed, Mode=TwoWay}" Closed="Bar_Closed" />
+                        <InfoBar x:Name="LaunchFailedBar" Severity="Error" Closed="Bar_Closed" />
+                        <InfoBar x:Name="RemoveFailedBar" Severity="Warning" Closed="Bar_Closed" />
                     </StackPanel>
 
-                    <GridView x:Name="GamesGrid" Grid.Row="2" Padding="0,0,16,24" ItemsSource="{x:Bind ViewModel.Games, Mode=OneWay}"
+                    <!-- In place of an empty grid: why the view is empty, in one line; for a library with no game at
+                         all, how to add one and what is known of Steam. -->
+                    <StackPanel Grid.Row="3" Margin="0,40,24,0" MaxWidth="480" Spacing="12" HorizontalAlignment="Center"
+                                VerticalAlignment="Top" Visibility="{x:Bind ViewModel.Empty, Mode=OneWay}">
+                        <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.LibraryEmpty, Mode=OneWay}">
+                            <TextBlock x:Uid="EmptyLibraryTitle" Style="{StaticResource SubtitleTextBlockStyle}"
+                                       TextAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
+                            <TextBlock x:Uid="EmptyLibraryHint" TextWrapping="Wrap" TextAlignment="Center" />
+                            <Button x:Name="EmptyAddGameButton" x:Uid="EmptyAddGameButton" HorizontalAlignment="Center"
+                                    Style="{StaticResource AccentButtonStyle}" Click="AddGame_Click" />
+                        </StackPanel>
+                        <TextBlock Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}" TextWrapping="Wrap" TextAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <HyperlinkButton x:Uid="OpenSettingsLink" HorizontalAlignment="Center" Click="OpenSettings_Click"
+                                         Visibility="{x:Bind ViewModel.OffersSettings, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <!-- Named by the view's title. Folded away while empty, so that the keyboard does not stop on it. -->
+                    <GridView x:Name="GamesGrid" Grid.Row="3" Padding="0,0,16,24" ItemsSource="{x:Bind ViewModel.Games, Mode=OneWay}"
                               SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}"
+                              Visibility="{x:Bind local:LibraryViewModel.Shown(ViewModel.Empty), Mode=OneWay}"
+                              AutomationProperties.LabeledBy="{x:Bind ViewTitle}"
                               DoubleTapped="Games_DoubleTapped" PreviewKeyDown="Games_PreviewKeyDown"
                               ContextRequested="Games_ContextRequested">
                         <!-- Attached rather than set as the context flyout, which the framework would open by itself. -->
                         <FlyoutBase.AttachedFlyout>
                             <!-- Of each pair, the item that says what will happen to the game is shown. -->
-                            <MenuFlyout Closed="TileMenu_Closed">
+                            <MenuFlyout Opened="Menu_Opened" Closed="TileMenu_Closed">
                                 <MenuFlyoutItem x:Name="PlayItem" x:Uid="PlayMenuItem" Icon="Play" Click="Play_Click" />
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutItem x:Name="AddFavoriteItem" x:Uid="AddFavoriteMenuItem" Icon="Favorite"
@@ -149,7 +182,7 @@
                         <GridView.ItemTemplate>
                             <DataTemplate x:DataType="core:Game">
                                 <StackPanel Width="150" Margin="4" Spacing="6"
-                                            AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, Installed, Favorite)}">
+                                            AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, TimePlayed, LastPlayed, Installed, Favorite)}">
                                     <!-- A neutral card, and on it one of three: a cover that fills it, cropped around
                                          its middle; the icon of the game at its own size, never stretched to the
                                          card; or the name of a game that has neither, or whose picture cannot be
@@ -233,7 +266,7 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="4">
-                            <TextBlock x:Uid="SettingsTitle" Margin="0,0,0,12" Style="{StaticResource TitleTextBlockStyle}"
+                            <TextBlock x:Name="SettingsTitle" x:Uid="SettingsTitle" Margin="0,0,0,12" Style="{StaticResource TitleTextBlockStyle}"
                                        AutomationProperties.HeadingLevel="Level1" />
 
                             <Grid Style="{StaticResource Card}">
@@ -249,7 +282,7 @@
                                                Style="{StaticResource CardHint}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                    <Button x:Uid="ChooseSteamFolderButton" Click="ChooseSteamFolder_Click" />
+                                    <Button x:Name="ChooseSteamFolderButton" x:Uid="ChooseSteamFolderButton" Click="ChooseSteamFolder_Click" />
                                     <Button x:Uid="ResetSteamFolderButton" Click="ResetSteamFolder_Click"
                                             IsEnabled="{x:Bind ViewModel.SteamFolderChosen, Mode=OneWay}" />
                                 </StackPanel>

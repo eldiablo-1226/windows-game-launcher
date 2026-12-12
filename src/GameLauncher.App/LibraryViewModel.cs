@@ -17,6 +17,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     readonly Library _library;
     readonly SynchronizationContext _interfaceThread = SynchronizationContext.Current!;
     bool _closed;
+    bool _looked; // the first refresh has finished: what it found, and what it did not, is known
     int _changesQueued; // 1 while a look at the changed library is waiting for the interface thread
 
     public LibraryViewModel(Library library)
@@ -25,16 +26,23 @@ public sealed partial class LibraryViewModel : ObservableObject
         // The library as it was last saved is on screen at once...
         Games = new(library.GetGames());
         CountText = Count();
+        ShowEmptyState();
         ShowSteamFolder();
         // ...and is brought up to date when something changes it. That comes from a background thread: a session
         // ending, a refresh finding games, a cover arriving. Covers arrive in bursts, and one look at the library
         // shows all that has changed: while a look is waiting for the interface thread, no second one is queued.
         library.Changed += () =>
         {
-            if (Interlocked.Exchange(ref _changesQueued, 1) == 0) _interfaceThread.Post(_ => ShowChanges(), null);
+            if (Interlocked.Exchange(ref _changesQueued, 1) == 0) _interfaceThread.Post(_ => AroundLibraryChange(ShowChanges), null);
         };
         RefreshCommand.Execute(null);
     }
+
+    /// <summary>
+    /// Runs each update of the grid that the library itself asked for, the player having done nothing: the window
+    /// keeps the keyboard on the tile it was on, which the update may have made anew.
+    /// </summary>
+    public Action<Action> AroundLibraryChange { get; set; } = show => show();
 
     /// <summary>
     /// The games of the current view: the ones the search finds, in the order chosen; the ones that are not
@@ -46,6 +54,28 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>How many games the current view has, as the line next to its title.</summary>
     [ObservableProperty]
     public partial string CountText { get; private set; }
+
+    /// <summary>Set while the view has no game to show: the grid gives its place to what is said about it.</summary>
+    [ObservableProperty]
+    public partial bool Empty { get; private set; }
+
+    /// <summary>
+    /// Set while the library has no game at all, once the first refresh is done: the content area says how to add
+    /// one. Until then a new library shows nothing, rather than guidance the refresh may prove wrong a moment later.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool LibraryEmpty { get; private set; }
+
+    /// <summary>
+    /// Why the view is empty, in one line; under the guidance of an empty library, what is known of Steam. Empty
+    /// when there is nothing true to say.
+    /// </summary>
+    [ObservableProperty]
+    public partial string EmptyText { get; private set; } = "";
+
+    /// <summary>Whether the empty view offers the way to the settings: Steam was not found where the launcher looked.</summary>
+    [ObservableProperty]
+    public partial bool OffersSettings { get; private set; }
 
     [ObservableProperty]
     public partial Game? Selected { get; set; }
@@ -144,20 +174,29 @@ public sealed partial class LibraryViewModel : ObservableObject
     // A game that is not installed is told by two things, so that neither colour nor dimness alone has to carry it:
     // its card is dimmed, and a label on it says so. A screen reader hears it with the name.
 
-    /// <summary>How much of a tile's card shows: all of it, or a dimmed card for a game that is not installed.</summary>
-    public static double CardOpacity(bool installed) => installed ? 1 : 0.4;
+    /// <summary>
+    /// How much of a tile's card shows: all of it, or a dimmed card for a game that is not installed. Not dimmed in
+    /// high contrast, whose colours must show as the player set them: the label says it alone there.
+    /// </summary>
+    public static double CardOpacity(bool installed) => installed || Contrast.HighContrast ? 1 : 0.4;
+
+    static readonly Windows.UI.ViewManagement.AccessibilitySettings Contrast = new();
 
     /// <summary>Whether a tile carries the "Not installed" label.</summary>
     public static Visibility NotInstalledMark(bool installed) => installed ? Visibility.Collapsed : Visibility.Visible;
 
     public static string NotInstalledText { get; } = Strings.GetString("NotInstalled");
 
-    /// <summary>The name of a tile for a screen reader.</summary>
-    public static string TileName(string name, bool installed, bool favorite)
+    /// <summary>The name of a tile for a screen reader: what the tile shows, and what its marks say.</summary>
+    public static string TileName(string name, TimeSpan time, DateTimeOffset? lastPlayed, bool installed, bool favorite)
     {
+        name = string.Format(Strings.GetString("TileName_TimePlayed"), name, TimePlayedText(time, lastPlayed));
         if (favorite) name = string.Format(Strings.GetString("TileName_Favorite"), name);
         return installed ? name : string.Format(Strings.GetString("TileName_NotInstalled"), name);
     }
+
+    /// <summary>Whether the grid is shown: not while its view is empty.</summary>
+    public static Visibility Shown(bool empty) => empty ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>
     /// A picture file as a bitmap that is decoded at the size it is shown at, not the size of the file: a picture
@@ -173,7 +212,11 @@ public sealed partial class LibraryViewModel : ObservableObject
     public ManualGameFailure? AddGame(string executablePath, string name, string? coverImage, string arguments, string workingFolder)
     {
         var result = _library.AddManualGame(executablePath, name, coverImage, arguments, workingFolder);
-        if (result.Game is not null) ShowChanges(); // at its place in the order, if the search finds it
+        if (result.Game is { } added)
+        {
+            ShowChanges(); // at its place in the order, if the search finds it, and selected there
+            Selected = Games.FirstOrDefault(game => game.Id == added.Id) ?? Selected;
+        }
         return result.Failure;
     }
 
@@ -231,6 +274,8 @@ public sealed partial class LibraryViewModel : ObservableObject
             where result.Failure is not null
             select string.Format(Strings.GetString($"RefreshFailed_{result.Failure}"), result.Source));
         RefreshFailed = RefreshFailures != "";
+        _looked = true;
+        ShowEmptyState(); // what was found reached the grid through Changed; what was not is said now
     }
 
     /// <summary>
@@ -285,9 +330,49 @@ public sealed partial class LibraryViewModel : ObservableObject
         Games = new(_library.GetGames(Search, Sort, ShowNotInstalled, View));
         Selected = Games.FirstOrDefault(game => game.Id == selected);
         CountText = Count();
+        ShowEmptyState();
     }
 
     string Count() => string.Format(Strings.GetString("GameCount"), Games.Count);
+
+    // An empty view says why, in one line: nothing matches the search, the games it has are not installed, or the view
+    // itself has none. A library with no game at all says how to add one and what is known of Steam. The library is
+    // asked again only while the view is empty.
+    void ShowEmptyState()
+    {
+        Empty = Games.Count == 0;
+        LibraryEmpty = OffersSettings = false;
+        EmptyText = "";
+        if (!Empty) return;
+
+        var search = Search.Trim();
+        if (_library.GetGames("", Sort, true, View).Count > 0)
+        {
+            EmptyText = search != "" && _library.GetGames(search, Sort, true, View).Count == 0
+                ? string.Format(Strings.GetString("Empty_NoMatch"), search)
+                : Strings.GetString("Empty_NotInstalled");
+            return;
+        }
+        var libraryEmpty = _library.GetGames(includeNotInstalled: true).Count == 0
+            && _library.GetGames(includeNotInstalled: true, view: View.Hidden).Count == 0;
+        if (!libraryEmpty && View != View.Steam)
+        {
+            EmptyText = Strings.GetString($"Empty_{View}");
+            return;
+        }
+
+        // About Steam, once a refresh has looked, and unless it failed: its bar says so.
+        var found = _library.SteamFound;
+        var folder = _library.SteamFolder;
+        var steam = !_looked || RefreshFailures != "" ? null
+            : found ? (libraryEmpty ? string.Format(Strings.GetString("Steam_FoundNoGames"), folder) : null)
+            : _library.SteamFolderOverride is not null ? string.Format(Strings.GetString("Steam_NotInChosenFolder"), folder)
+            : folder is null ? Strings.GetString("Steam_NotFound")
+            : string.Format(Strings.GetString("Steam_NotFoundIn"), folder);
+        LibraryEmpty = libraryEmpty && _looked;
+        EmptyText = steam ?? (libraryEmpty ? "" : Strings.GetString("Empty_Steam"));
+        OffersSettings = _looked && !found;
+    }
 
     // Brings the tiles up to date in place: the grid is told of each game that went, came or changed, and of
     // nothing else. A game that stays keeps its tile, its picture and its selection, and the grid its scroll
@@ -327,6 +412,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
         Selected = Games.FirstOrDefault(game => game.Id == selected);
         CountText = Count();
+        ShowEmptyState();
 
         static bool Moves(Game was, Game now) =>
             was.Name != now.Name || was.TimePlayed != now.TimePlayed || was.LastPlayed != now.LastPlayed;

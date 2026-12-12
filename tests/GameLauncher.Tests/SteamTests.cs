@@ -358,6 +358,57 @@ public sealed class SteamTests : IDisposable
         Assert.False(library.SteamFound);
     }
 
+    // What an empty library can truthfully say about Steam: whether it is there, and where the launcher looked. The
+    // three cases differ in what the player should do next, so the library tells them apart.
+
+    [Fact]
+    public async Task Steam_that_is_found_with_no_games_is_reported_with_the_folder_it_is_in()
+    {
+        WriteLibraryFolders(Steam); // Steam, with no game installed
+        var library = Open();
+
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+
+        Assert.True(library.SteamFound);
+        Assert.Equal(Steam, library.SteamFolder);
+        Assert.Null(library.SteamFolderOverride);
+        Assert.Empty(library.GetGames(includeNotInstalled: true, view: View.Steam));
+    }
+
+    [Fact]
+    public async Task Steam_that_is_not_found_is_reported_with_the_folder_that_was_looked_in()
+    {
+        var library = Open(); // detection names a folder that has no Steam in it
+
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+
+        Assert.False(library.SteamFound);
+        Assert.Equal(Steam, library.SteamFolder);
+        Assert.Null(library.SteamFolderOverride);
+    }
+
+    [Fact]
+    public async Task A_chosen_folder_without_Steam_is_reported_as_the_folder_looked_in_and_the_detected_one_is_not()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        var library = Open();
+        var chosen = Directory.CreateDirectory(Path.Combine(_root, "Not Steam")).FullName;
+
+        library.SteamFolderOverride = chosen;
+
+        Assert.Equal(SteamRefreshed, await library.Refresh());
+        Assert.False(library.SteamFound);
+        Assert.Equal(chosen, library.SteamFolder);
+        Assert.Equal(chosen, library.SteamFolderOverride);
+        Assert.Equal(Steam, library.DetectedSteamFolder);
+
+        // Back to detection: Steam is found where it was detected.
+        library.SteamFolderOverride = null;
+        Assert.True(library.SteamFound);
+        Assert.Equal(Steam, library.SteamFolder);
+    }
+
     // --- Covers. They are looked for once the games are in the library: in Steam's own cache of library pictures
     // first, and on the network when the cache does not have one.
 
