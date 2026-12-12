@@ -1,0 +1,204 @@
+using System.Globalization;
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using Microsoft.UI;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI.ViewManagement;
+
+namespace GameLauncher.App;
+
+/// <summary>
+/// The launcher's own motion, by the tokens in App.xaml: a cover tile that answers the pointer, and a page that rises
+/// into place. It runs on the compositor and changes transforms and opacities only, so a busy interface thread does
+/// not stall it. With "Animation effects" off in Windows, every change is taken at once.
+/// </summary>
+static class Motion
+{
+    static readonly UISettings Settings = new();
+    // The tiles that answer the pointer, and those of them not at rest: weakly, so that a tile the grid lets go of
+    // is not kept by them.
+    static readonly ConditionalWeakTable<GridViewItem, GridViewItem> Tracked = new(), Raised = new();
+    static readonly float[] Ease = [.. Token<string>("MotionEase").Split(',').Select(n => float.Parse(n, CultureInfo.InvariantCulture))];
+    static readonly TimeSpan Press = Duration("MotionPress"), Hover = Duration("MotionHover"), Page = Duration("MotionPage"),
+        Stagger = Duration("MotionStagger"), StaggerLimit = Duration("MotionStaggerLimit");
+    static readonly float HoverScale = Number("TileHoverScale"), HoverLift = Number("TileHoverLift"),
+        PressedScale = Number("TilePressedScale"), NearBlur = Number("TileShadowNearBlur"),
+        FarBlur = Number("TileShadowFarBlur"), FarOffset = Number("TileShadowFarOffset"),
+        ShadowDark = Number("TileShadowDark"), ShadowLight = Number("TileShadowLight"),
+        PageOffset = Number("PageEntranceOffset"), TileOffset = Number("TileEntranceOffset");
+
+    // When the grid's list was last loaded, and how many of its tiles have come in since. The first list is the one
+    // the window opens with.
+    static long _loaded = Environment.TickCount64;
+    static int _arrived;
+
+    // The compositor of the window, not of an element's own visual: an element whose Scale, Translation or
+    // CenterPoint is in use refuses to hand that visual out.
+    static Compositor Compositor => CompositionTarget.GetCompositorForCurrentThread();
+
+    /// <summary>
+    /// Makes a tile of the grid answer the pointer: up under the mouse or pen, down while pressed with the left
+    /// button, back at rest when it leaves. Once for each tile the grid makes; the grid uses its tiles again for
+    /// other games. The keyboard has the system's focus rectangle instead.
+    /// </summary>
+    public static void Track(GridViewItem tile)
+    {
+        if (!Tracked.TryAdd(tile, tile)) return;
+        tile.PointerEntered += (_, e) => { if (Hovers(e)) Lift(tile, TileState.Up); };
+        tile.PointerExited += (_, _) => Lift(tile, TileState.Rest);
+        tile.PointerCanceled += (_, _) => Lift(tile, TileState.Rest);
+        // The tile marks a press handled, for its selection, and keeps the pointer until it is let go: so these are
+        // heard on the tile itself, handled or not.
+        tile.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
+        {
+            if (e.GetCurrentPoint(tile).Properties.IsLeftButtonPressed) Lift(tile, TileState.Down);
+        }), handledEventsToo: true);
+        tile.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
+            Lift(tile, Hovers(e) ? TileState.Up : TileState.Rest)), handledEventsToo: true);
+    }
+
+    /// <summary>Puts a tile that goes to be used for another game at rest, at once. Scrolling hands many tiles on
+    /// each frame, nearly all of them at rest already: those are left alone.</summary>
+    public static void Settle(GridViewItem tile)
+    {
+        if (Raised.TryGetValue(tile, out _)) Lift(tile, TileState.Rest, TimeSpan.Zero);
+    }
+
+    /// <summary>A page shown in place of another rises a little way into place as it fades in.</summary>
+    public static void Enter(UIElement page)
+    {
+        if (!Settings.AnimationsEnabled) return;
+        var rise = Compositor.CreateVector3KeyFrameAnimation();
+        rise.InsertKeyFrame(0, new Vector3(0, PageOffset, 0));
+        rise.InsertKeyFrame(1, Vector3.Zero, Curve());
+        Start(page, rise, "Translation", Page);
+        var fade = Compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0, 0);
+        fade.InsertKeyFrame(1, 1, Curve());
+        Start(page, fade, "Opacity", Page);
+    }
+
+    /// <summary>The grid has been given a new list: the tiles it shows first rise into place.</summary>
+    public static void ListLoaded() => (_loaded, _arrived) = (Environment.TickCount64, 0);
+
+    /// <summary>
+    /// A tile of a list that has just loaded rises into place after the ones before it. Tiles that come later,
+    /// as the list is scrolled or searched, are simply there.
+    /// </summary>
+    public static void Arrive(GridViewItem tile)
+    {
+        if (Environment.TickCount64 - _loaded > StaggerLimit.TotalMilliseconds || !Settings.AnimationsEnabled) return;
+        var delay = Stagger * _arrived++;
+        var rise = Compositor.CreateVector3KeyFrameAnimation();
+        rise.InsertKeyFrame(0, new Vector3(0, TileOffset, 0));
+        rise.InsertKeyFrame(1, Vector3.Zero, Curve());
+        var fade = Compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0, 0);
+        fade.InsertKeyFrame(1, 1, Curve());
+        foreach (var (animation, property) in new (KeyFrameAnimation, string)[] { (rise, "Translation"), (fade, "Opacity") })
+        {
+            // Hidden while it waits its turn.
+            animation.DelayTime = delay < StaggerLimit ? delay : StaggerLimit;
+            animation.DelayBehavior = AnimationDelayBehavior.SetInitialValueBeforeDelay;
+            Start(tile, animation, property, Page);
+        }
+    }
+
+    enum TileState { Rest, Up, Down }
+
+    // A touch has no hover: a finger that lands is already pressing.
+    static bool Hovers(PointerRoutedEventArgs e) => e.Pointer.PointerDeviceType != PointerDeviceType.Touch;
+
+    // The cover of a tile is the first child of its template: a panel of the shadow's place, the card, its labels
+    // and the bright edge, in that order (see the item template in MainWindow.xaml).
+    static void Lift(GridViewItem tile, TileState state, TimeSpan? time = null)
+    {
+        if (tile.ContentTemplateRoot is not Panel { Children: [Panel { Children: [var place, .., var edge] } cover, ..] }) return;
+        if (state == TileState.Rest) Raised.Remove(tile);
+        else Raised.AddOrUpdate(tile, tile);
+        var (scale, lift, shadow, duration) = state switch
+        {
+            TileState.Up => (HoverScale, -HoverLift, 1f, Hover),
+            TileState.Down => (PressedScale, 0f, 0.4f, Press),
+            _ => (1f, 0f, 0f, Hover),
+        };
+        duration = time ?? duration;
+        Start(cover, To(new Vector3(scale, scale, 1)), "Scale", duration);
+        Start(cover, To(new Vector3(0, lift, 0)), "Translation", duration);
+        Start(edge, To(state == TileState.Rest ? 0 : 1), "Opacity", duration);
+        foreach (var (drop, strength) in Shadows(place, tile, state))
+            drop.StartAnimation("Opacity", Timed(To(strength * shadow), duration));
+    }
+
+    // The tile's two shadows, each with the opacity it has when the tile is up: made the first time the tile leaves
+    // its rest, as a visual of their own in the shadow's place, which no XAML property touches. None with high
+    // contrast.
+    static IEnumerable<(DropShadow, float)> Shadows(UIElement place, FrameworkElement tile, TileState state)
+    {
+        if (ElementCompositionPreview.GetElementChildVisual(place) is not ContainerVisual layers)
+        {
+            if (state == TileState.Rest || new AccessibilitySettings().HighContrast) yield break;
+            layers = Compositor.CreateContainerVisual();
+            layers.RelativeSizeAdjustment = Vector2.One;
+            foreach (var (blur, offset) in new[] { (NearBlur, 1f), (FarBlur, FarOffset) })
+            {
+                var drop = Compositor.CreateDropShadow();
+                (drop.BlurRadius, drop.Offset, drop.Color, drop.Opacity) = (blur, new Vector3(0, offset, 0), Colors.Black, 0);
+                var caster = Compositor.CreateSpriteVisual();
+                (caster.RelativeSizeAdjustment, caster.Shadow) = (Vector2.One, drop);
+                layers.Children.InsertAtTop(caster);
+            }
+            ElementCompositionPreview.SetElementChildVisual(place, layers);
+        }
+        var strength = tile.ActualTheme == ElementTheme.Light ? ShadowLight : ShadowDark;
+        var near = true;
+        foreach (var caster in layers.Children)
+        {
+            yield return ((DropShadow)((SpriteVisual)caster).Shadow, near ? strength / 2 : strength);
+            near = false;
+        }
+    }
+
+    static Vector3KeyFrameAnimation To(Vector3 value)
+    {
+        var animation = Compositor.CreateVector3KeyFrameAnimation();
+        animation.InsertKeyFrame(1, value, Curve());
+        return animation;
+    }
+
+    static ScalarKeyFrameAnimation To(float value)
+    {
+        var animation = Compositor.CreateScalarKeyFrameAnimation();
+        animation.InsertKeyFrame(1, value, Curve());
+        return animation;
+    }
+
+    // From wherever the property is now, so that a change midway turns back smoothly.
+    static void Start(UIElement element, KeyFrameAnimation animation, string property, TimeSpan duration)
+    {
+        animation.Target = property;
+        element.StartAnimation(Timed(animation, duration));
+    }
+
+    // A key frame animation needs a duration: "at once" is one millisecond.
+    static KeyFrameAnimation Timed(KeyFrameAnimation animation, TimeSpan duration)
+    {
+        animation.Duration = Settings.AnimationsEnabled && duration > TimeSpan.Zero ? duration : TimeSpan.FromMilliseconds(1);
+        return animation;
+    }
+
+    static CubicBezierEasingFunction Curve() =>
+        Compositor.CreateCubicBezierEasingFunction(new(Ease[0], Ease[1]), new(Ease[2], Ease[3]));
+
+    static T Token<T>(string key) => (T)Application.Current.Resources[key];
+
+    static float Number(string key) => (float)Token<double>(key);
+
+    static TimeSpan Duration(string key) => TimeSpan.Parse(Token<string>(key), CultureInfo.InvariantCulture);
+}

@@ -31,9 +31,11 @@ public sealed partial class MainWindow : Window
         SetTitleBar(TitleBarArea);
         ViewTitle.Text = (string)LibraryItem.Content;
         // The settings take the place of the library while their item in the navigation pane is the selected one.
-        // Any other item is a view of the library.
+        // Any other item is a view of the library. The one that takes the other's place rises into it.
         Navigation.SelectionChanged += (_, e) =>
         {
+            if (e.IsSettingsSelected != (SettingsView.Visibility == Visibility.Visible))
+                Motion.Enter(e.IsSettingsSelected ? SettingsView : LibraryView);
             if (e.IsSettingsSelected) ViewModel.ShowSteamFolder();
             else if (e.SelectedItemContainer is { Tag: string view } item)
             {
@@ -51,6 +53,7 @@ public sealed partial class MainWindow : Window
         // the not-installed switch.
         ViewModel.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(ViewModel.Games)) Motion.ListLoaded();
             if (e.PropertyName == nameof(ViewModel.ShowNotInstalled)) AnnounceView();
             if (e.PropertyName != nameof(ViewModel.Search)) return;
             if (Navigation.SelectedItem == Navigation.SettingsItem)
@@ -237,6 +240,20 @@ public sealed partial class MainWindow : Window
     {
         Directory.CreateDirectory(ViewModel.LogFolder); // the player may have deleted it
         Process.Start(new ProcessStartInfo(ViewModel.LogFolder) { UseShellExecute = true })?.Dispose();
+    }
+
+    // Each tile answers the pointer, and rises into place when its list has just loaded; one that is used again for
+    // another game starts at rest.
+    void Games_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.ItemContainer is not GridViewItem tile) return;
+        if (args.InRecycleQueue)
+        {
+            Motion.Settle(tile);
+            return;
+        }
+        Motion.Track(tile);
+        Motion.Arrive(tile);
     }
 
     void Games_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)

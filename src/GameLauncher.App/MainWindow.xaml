@@ -9,8 +9,9 @@
     </Window.SystemBackdrop>
 
     <!-- Ctrl+F leads to the search from anywhere in the window. The shortcut lives here, on an element that is always
-         shown: in a narrow window the search box is folded away with the pane. -->
-    <Grid>
+         shown: in a narrow window the search box is folded away with the pane. Its tooltip is the search box's: on
+         this element, the whole window, every pause of the pointer on an empty spot would say "Ctrl+F". -->
+    <Grid KeyboardAcceleratorPlacementTarget="{x:Bind SearchBox}">
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Modifiers="Control" Key="F" Invoked="SearchShortcut_Invoked" />
         </Grid.KeyboardAccelerators>
@@ -146,13 +147,23 @@
                                          Visibility="{x:Bind ViewModel.OffersSettings, Mode=OneWay}" />
                     </StackPanel>
 
-                    <!-- Named by the view's title. Folded away while empty, so that the keyboard does not stop on it. -->
-                    <GridView x:Name="GamesGrid" Grid.Row="3" Padding="0,0,16,24" ItemsSource="{x:Bind ViewModel.Games, Mode=OneWay}"
+                    <!-- Named by the view's title. Folded away while empty, so that the keyboard does not stop on it.
+                         Moved left by the margin of a tile, so that the covers line up with the title. -->
+                    <GridView x:Name="GamesGrid" Grid.Row="3" Margin="-4,0,0,0" Padding="0,0,16,24" ItemsSource="{x:Bind ViewModel.Games, Mode=OneWay}"
                               SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}"
                               Visibility="{x:Bind local:LibraryViewModel.Shown(ViewModel.Empty), Mode=OneWay}"
                               AutomationProperties.LabeledBy="{x:Bind ViewTitle}"
                               DoubleTapped="Games_DoubleTapped" PreviewKeyDown="Games_PreviewKeyDown"
-                              ContextRequested="Games_ContextRequested">
+                              ContextRequested="Games_ContextRequested" ContainerContentChanging="Games_ContainerContentChanging">
+                        <!-- The system's transitions of a grid but its entrance: the tiles of a list that has just
+                             loaded rise into place one after another, by Motion. -->
+                        <GridView.ItemContainerTransitions>
+                            <TransitionCollection>
+                                <AddDeleteThemeTransition />
+                                <ContentThemeTransition />
+                                <ReorderThemeTransition />
+                            </TransitionCollection>
+                        </GridView.ItemContainerTransitions>
                         <!-- Attached rather than set as the context flyout, which the framework would open by itself. -->
                         <FlyoutBase.AttachedFlyout>
                             <!-- Of each pair, the item that says what will happen to the game is shown. -->
@@ -181,7 +192,9 @@
                         </FlyoutBase.AttachedFlyout>
                         <GridView.ItemTemplate>
                             <DataTemplate x:DataType="core:Game">
-                                <StackPanel Width="150" Margin="4" Spacing="6"
+                                <!-- More room under a tile than over it: its name goes with its own cover, not with
+                                     the one below. -->
+                                <StackPanel Width="150" Margin="4,4,4,14" Spacing="6"
                                             AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, TimePlayed, LastPlayed, Installed, Favorite)}">
                                     <!-- A neutral card, and on it one of three: a cover that fills it, cropped around
                                          its middle; the icon of the game at its own size, never stretched to the
@@ -192,9 +205,13 @@
                                          card from rounding the cover's corners. A game that is not installed has
                                          its card dimmed and a label over it, which is not dimmed. A favorite has the
                                          system's filled star in a corner, on a plate that keeps it apart from the
-                                         cover. -->
-                                    <Grid Width="150" Height="225">
-                                        <Grid CornerRadius="6" Opacity="{x:Bind local:LibraryViewModel.CardOpacity(Installed)}"
+                                         cover. The edge is lit from above (TileStrokeBrush). Under the pointer the
+                                         whole of it comes up by its middle, Motion casts its shadow from the first
+                                         child, and its top edge brightens: the last child. -->
+                                    <Grid Width="150" Height="225" CenterPoint="75,112.5,0">
+                                        <!-- Where Motion puts the tile's shadow, behind the card. -->
+                                        <Border />
+                                        <Grid CornerRadius="{StaticResource TileCornerRadius}" Opacity="{x:Bind local:LibraryViewModel.CardOpacity(Installed)}"
                                               Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                                             <TextBlock Text="{x:Bind Name}" Margin="12"
                                                        Visibility="{x:Bind local:LibraryViewModel.NameInPlaceOfCover(Cover)}"
@@ -209,8 +226,8 @@
                                                 <Image x:Phase="1" Stretch="None" ImageFailed="Cover_ImageFailed"
                                                        Source="{x:Bind local:LibraryViewModel.IconPicture(Cover, CoverIsIcon)}" />
                                             </Viewbox>
-                                            <Border CornerRadius="6" BorderThickness="1"
-                                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" />
+                                            <Border CornerRadius="{StaticResource TileCornerRadius}" BorderThickness="1"
+                                                    BorderBrush="{ThemeResource TileStrokeBrush}" />
                                         </Grid>
                                         <Border Visibility="{x:Bind local:LibraryViewModel.NotInstalledMark(Installed)}"
                                                 HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="8" Padding="8,2,8,4"
@@ -227,10 +244,15 @@
                                             <FontIcon Glyph="&#xE735;" FontSize="14"
                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                         </Border>
+                                        <Border CornerRadius="{StaticResource TileCornerRadius}" BorderThickness="1" Opacity="0"
+                                                BorderBrush="{ThemeResource TileHighlightBrush}" />
                                     </Grid>
+                                    <!-- The name of a tile under the pointer stays as legible as the others: the
+                                         system's grid would grey it while the cover comes forward. -->
                                     <StackPanel>
                                         <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                                   Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                   Style="{StaticResource BodyStrongTextBlockStyle}"
+                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                                         <TextBlock Text="{x:Bind local:LibraryViewModel.TimePlayedText(TimePlayed, LastPlayed)}"
                                                    Style="{StaticResource CaptionTextBlockStyle}"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

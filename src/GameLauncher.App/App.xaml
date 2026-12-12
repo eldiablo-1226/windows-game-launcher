@@ -7,6 +7,69 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+
+            <!-- The launcher's own tokens, in one place. Everything else is Windows' own: the Mica backdrop, the
+                 acrylic of the menus, the smoke behind a dialog and the motion of the controls come with them.
+
+                 Motion. The curve and the durations are the ones the controls of Windows 11 move by
+                 (ControlFastOutSlowInKeySpline and the Control*AnimationDuration resources): a fast start and a
+                 long, soft stop. Only transform and opacity move, on the compositor. Motion.cs reads them. -->
+            <x:String x:Key="MotionEase">0,0,0,1</x:String>
+            <x:String x:Key="MotionPress">00:00:00.083</x:String>
+            <x:String x:Key="MotionHover">00:00:00.167</x:String>
+            <x:String x:Key="MotionPage">00:00:00.250</x:String>
+            <!-- A page shown in place of another rises this far into place. The tiles of a list that has just loaded
+                 rise a shorter way, one after another by the step; the last of them starts no later than the
+                 limit, so a large window does not keep its last tiles waiting. -->
+            <x:Double x:Key="PageEntranceOffset">24</x:Double>
+            <x:Double x:Key="TileEntranceOffset">12</x:Double>
+            <x:String x:Key="MotionStagger">00:00:00.020</x:String>
+            <x:String x:Key="MotionStaggerLimit">00:00:00.200</x:String>
+
+            <!-- Elevation of a cover tile. Under the pointer it comes up toward the light: a little larger and
+                 higher, its shadow longer, its top edge brighter. Pressed, it goes down under the finger and its
+                 shadow draws in. The shadow is two, as Windows draws elevation: a tight one where the tile nearly
+                 touches the layer and a wide, soft one below it. Opacities are for the dark theme, then the light
+                 one; with high contrast there is none. -->
+            <x:Double x:Key="TileHoverScale">1.015</x:Double>
+            <x:Double x:Key="TileHoverLift">2</x:Double>
+            <x:Double x:Key="TilePressedScale">0.98</x:Double>
+            <x:Double x:Key="TileShadowNearBlur">4</x:Double>
+            <x:Double x:Key="TileShadowFarBlur">24</x:Double>
+            <x:Double x:Key="TileShadowFarOffset">10</x:Double>
+            <x:Double x:Key="TileShadowDark">0.45</x:Double>
+            <x:Double x:Key="TileShadowLight">0.16</x:Double>
+            <CornerRadius x:Key="TileCornerRadius">8</CornerRadius>
+
+            <!-- The edge of a cover: light falls from above, so its top catches the light and its bottom is in
+                 shade, instead of one flat line all round. The highlight is the edge under the pointer. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <LinearGradientBrush x:Key="TileStrokeBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#26FFFFFF" />
+                        <GradientStop Offset="0.4" Color="#0AFFFFFF" />
+                        <GradientStop Offset="1" Color="#40000000" />
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="TileHighlightBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#66FFFFFF" />
+                        <GradientStop Offset="0.35" Color="#00FFFFFF" />
+                    </LinearGradientBrush>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <LinearGradientBrush x:Key="TileStrokeBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#0F000000" />
+                        <GradientStop Offset="1" Color="#33000000" />
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="TileHighlightBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#B3FFFFFF" />
+                        <GradientStop Offset="0.35" Color="#00FFFFFF" />
+                    </LinearGradientBrush>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="TileStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="TileHighlightBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

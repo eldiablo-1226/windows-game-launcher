@@ -55,15 +55,15 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <!-- The chosen picture in the shape of a tile, cropped as the tile will crop it. -->
-            <Grid Width="100" Height="150" CornerRadius="4"
+            <Grid Width="100" Height="150" CornerRadius="{StaticResource TileCornerRadius}"
                   Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                 <SymbolIcon x:Name="NoCoverIcon" Symbol="Pictures"
                             Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                 <Image x:Name="CoverPreview" x:Uid="CoverPreview" Stretch="UniformToFill"
                        HorizontalAlignment="Center" VerticalAlignment="Center"
                        ImageOpened="CoverPreview_ImageOpened" ImageFailed="CoverPreview_ImageFailed" />
-                <Border CornerRadius="4" BorderThickness="1"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Border CornerRadius="{StaticResource TileCornerRadius}" BorderThickness="1"
+                        BorderBrush="{ThemeResource TileStrokeBrush}" />
             </Grid>
             <StackPanel Grid.Column="1" Spacing="8">
                 <TextBlock x:Uid="AddGameCoverHeader" />
