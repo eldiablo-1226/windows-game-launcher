@@ -222,3 +222,60 @@ Median, with the worst in brackets:
   are recomputed on `XamlRoot.Changed`, as the minimum size already was.
 - Not tried: resizing to narrow while typing in the box (the code keeps it unfolded until the keyboard leaves it),
   and a window that starts narrow (the app starts at the system's default size).
+
+### 2026-12-13 — the rail is 72 epx, on branch `store-ux/05-rail-width`
+
+The author found the rail too wide, in a wide window and in the narrow window's pane. The 108 was a misread. The
+Store's UIA dump (`.omc/research/microsoft-store/01-home.uia.txt`) gives physical pixels at 150 %: its caption buttons
+are 69 × 48, the standard 46 epx × 1.5. So its rail items, 108 × 93 there, are 72 × 62 epx, and its rail is 72 epx
+wide. The 108 was those physical pixels read as epx.
+
+The search box's `MaxWidth="800"` came from the same misread: the Store's search is 798 physical px, about 532 epx.
+It is unchanged here; the author has not asked for it.
+
+**What changed** (`MainWindow.xaml`)
+
+- `OpenPaneLength` and `CompactPaneLength` are 72: the rail, and the pane the menu button opens in a narrow window.
+- An item is 62 epx high and its fill 64 × 58 epx, as the Store's. The item's panel (`RailItem`) has a padding of 10
+  above and 8 below (was 12 and 12) and 6 between icon and label (was 4). The icon stays 20 epx. The −8 margin for
+  the control's icon column stays.
+- The labels (`RailLabel`) are 10.5 epx, about the Store's size as measured in its capture; a caption is 12. At 12,
+  «Библиотека» is 64.7 epx wide, more than the 64 epx fill; at 10.5 it is 57.3 epx. No label is trimmed, and none
+  was shortened.
+- `NavigationViewItemContentPresenterMargin` is `0,0,-14,0` in the rail's resources. In the open pane of a narrow
+  window, the control gives an item's content a margin of 4 and 8 epx and keeps 14 epx on the right for a chevron.
+  At 108 that put the content 9 epx left of the item's centre; at 72 it would have left the label 38 epx. Now the
+  content has the item's whole width and is centred on it, in the rail and in the open pane alike.
+
+**How it was checked**
+
+- The data: the copy of the 5,000-game test library in a temporary folder, with `--data-folder`.
+- The build: Release, window 2400 × 1500 px at 150 % (1600 × 1000 epx); narrow 900 × 1500 px (600 × 1000 epx).
+- A PowerShell script read UI Automation and took screenshots (`PrintWindow`).
+
+| Done | Seen |
+|---|---|
+| Items, wide, EN and RU | each fill 96 × 87 px (64 × 58 epx), one every 93 px (62 epx): the Store's 108 × 93 items. Before: 150 × 96 px, one every 102 px |
+| Labels, wide (their ink in the screenshots) | EN 44–64 px wide, RU 44–86 px; «Библиотека» 86 px in the 96 px fill, 5 px from its left edge and 6 from its right. Each centred on its item within 1 epx, no ellipsis |
+| Narrow, pane open, EN and RU | the pane 72 epx wide; the same items and labels, centred within 1 epx |
+| Where the content starts | the rail's edge at x = 120 px, the content layer from 121: the same pixels as in the Store's capture. The view's title is 24 epx after the rail (157 px; 211 before) |
+| Title bar's left part | unchanged: the name at 35 px in a wide window; Back at 17, the menu button at 83, the name at 167 in a narrow one, as with the 108 rail |
+| Selected item, dark and light (app mode switched and put back) | pill and fill inside the rail, on Library and on Settings |
+| Side by side with `01-home.png` | the same rail width, item height, fill and icon size; the labels about the Store's size, where the Store puts them within 1 epx |
+| `dotnet test GameLauncher.slnx -p:Platform=x64` | 272 passed |
+
+Screenshots, in `C:\Users\el-diablo\AppData\Local\Temp\claude\s\516710597540\scratchpad\shots\`:
+- 1600 × 1000: `rail72-en-library-1600x1000.png`, `rail72-ru-library-1600x1000.png`; beside the Store's,
+  `rail72-compare-store-en-ru.png`.
+- Narrow with the pane open: `rail72-en-narrow-pane-open.png`, `rail72-ru-narrow-pane-open.png`; together,
+  `rail72-compare-narrow-en-ru.png`.
+- Themes: `rail72-dark-library-selected.png`, `rail72-light-library-selected.png`, the same with Settings selected,
+  and `rail72-themes-selected.png`.
+- The 108 rail, for comparison: `before108-library-1600x1000.png`, `before108-narrow-pane-open.png`.
+
+**Still unlike the Store** (not asked, not changed)
+
+- The first item starts about 5 epx lower than the Store's, as it did with the 108 rail: space the control keeps above
+  its items.
+- The Store draws its unselected icons and labels grey, and shows the selected item's icon alone, filled in the accent
+  colour, without its label.

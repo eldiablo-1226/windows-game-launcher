@@ -10,7 +10,7 @@ names the steps below that it builds. The Store captures are in the main checkou
 
 Three active parts (two deferred: home showcase, library rows):
 
-1. **Shell** — 48 px title bar, wide centred search, Back on the game page; an always-compact rail (~108 px) with
+1. **Shell** — 48 px title bar, wide centred search, Back on the game page; an always-compact rail (~72 epx) with
    labels under icons: Library, Favorites, Recent, Steam, Manual on top, Hidden and Settings in the footer, no
    "Sources" header; narrow window → hamburger + search icon; Ctrl+F.
 2. **Tile** — shimmer while the cover decodes; glow of the cover's colour under a lifted tile; name on a blurred strip
@@ -117,18 +117,18 @@ app's GPU time; EN/RU strings; PRODUCT.md updated first.
 - **A. `NavigationView` with content-only items and an own Settings item (chosen).**
   - Each item: `Icon` unset (the `IconCollapsed` state shrinks the icon column, `generic.xaml:34497-34500`);
     `Content` is an icon-over-label panel; `AutomationProperties.Name` set by hand.
-  - `OpenPaneLength` and `CompactPaneLength` are both 108; `ExpandedModeThresholdWidth=100000`, so the pane never
+  - `OpenPaneLength` and `CompactPaneLength` are both 72 epx; `ExpandedModeThresholdWidth=100000`, so the pane never
     opens wide.
   - Settings is an ordinary footer item, `SettingsNavItem`, with `IsSettingsVisible=False`. It is not the built-in
     item re-dressed: the control re-sets the built-in item's icon, content, name and tag whenever the template is
     applied, `PaneDisplayMode` changes or the footer items change, and adds a tooltip of its own on every pane open
     and close. Its callers move to it (step 3).
-  - The Store itself is a `NavigationView` (UIA: `NavigationViewItem`, 108×93).
+  - The Store itself is a `NavigationView` (UIA: `NavigationViewItem`, 108×93 physical px at 150 %, so 72×62 epx).
 - **B. Fork the item template (~600 lines).** A VisualState sets the presenter style with a `StaticResource`
   (`generic.xaml:18000`), so a style alone cannot replace it. The fork would drift with SDK updates. **Rejected.**
 - **C. Own rail** (`ListView` + `SplitView`). It re-implements what A keeps. **Rejected** unless A's spike fails.
 - **Spike pass criteria for A:**
-  - the label sits under the icon at 108 px;
+  - the label sits under the icon at 72 epx;
   - the selected item shows the accent pill and the selected fill (AC 4);
   - the Settings item matches the others and keeps its look and name through a window resize and a
     `PaneDisplayMode` round trip (Minimal and back);
@@ -496,7 +496,7 @@ The spec's 24 items (as amended above), plus:
 **Decision.** Rebuild the shell, the tile and the game page in the Store's manner. Use only the platform's own
 pieces and add no package:
 - the shell: the `TitleBar` control, or a custom title bar if its spike fails, with a centred search; a
-  `NavigationView` held as a 108 px labelled rail, with content-only items and an own Settings item;
+  `NavigationView` held as a 72 epx labelled rail, with content-only items and an own Settings item;
 - the tile: the name on a strip over the cover; a hover strip with time played and a round Play; a shimmer driven by
   the compositor; a glow in the cover's colour;
 - the game page: Steam hero art, loaded lazily (Steam cache by key, then CDN) and faded into the page with a
@@ -636,3 +636,7 @@ judgement call.
     `COMException 0x80040111` naming `LimitedAccessFeatures`; selecting it from code after load works.
   - The narrow-window fold of the search follows the rail's `DisplayMode`: an `AdaptiveTrigger` on the window's root
     did not apply at 600 epx.
+- Rail width (2026-12-13): the rail is 72 epx, not 108. The Store's UIA dump (`01-home.uia.txt`) gives physical
+  pixels at 150 %: its caption buttons are 69×48, the standard 46 epx × 1.5, so its 108×93 rail items are 72×62 epx.
+  The 108 was those physical pixels read as epx. D4, the summary, the ADR and spec AC 3 now say 72 epx. The search's
+  `MaxWidth=800` came from the same misread (the Store's box is 798 physical px, about 532 epx); it is unchanged.

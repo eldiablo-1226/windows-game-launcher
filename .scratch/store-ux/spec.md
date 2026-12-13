@@ -60,8 +60,9 @@ Shell
 - [ ] 1. (Amended, 1.) The title bar is 48 px high and holds the app icon and name on the left and a wide search box centred; the
       search box takes clicks and typing while the rest of the bar still drags the window.
 - [ ] 2. Ctrl+F puts focus in the search box from anywhere in the window.
-- [ ] 3. The navigation is an always-compact rail (~108 px) with labels under icons: Library, Favorites, Recent,
-      Steam, Manual at the top; Hidden and Settings at the bottom. The "Sources" header is gone.
+- [ ] 3. The navigation is an always-compact rail (~72 epx (the Store's 108 physical px at 150 %)) with labels under
+      icons: Library, Favorites, Recent, Steam, Manual at the top; Hidden and Settings at the bottom. The "Sources"
+      header is gone.
 - [ ] 4. The selected item shows the Store's selection (filled tile and pill), driven by the system accent.
 - [ ] 5. (Amended, 2.) On the game page a Back arrow appears in the title bar left of the icon; Alt+Left and the mouse's back button
       still go back.

@@ -47,26 +47,35 @@
             </Button>
         </Grid>
 
-        <!-- The rail, as the Store's: always a strip, each item an icon over its label, with no wide pane at any width;
-             behind the menu button in a narrow window. An item's tag is the name of the view it shows, one of Core's
-             View; its own Settings item, at the bottom, shows the settings in place of the library. The items have no
-             Icon, so that the label can sit under the icon, and are named by hand. The first is selected from code
-             (MainWindow): a selected item with such content, selected in markup, stops the app at start. -->
-        <NavigationView x:Name="Navigation" Grid.Row="1" OpenPaneLength="108" CompactPaneLength="108"
+        <!-- The rail, as the Store's: always a strip 72 wide, each item an icon over its label, with no wide pane at any
+             width; behind the menu button in a narrow window, where the pane it opens is as wide. An item's tag is the
+             name of the view it shows, one of Core's View; its own Settings item, at the bottom, shows the settings in
+             place of the library. The items have no Icon, so that the label can sit under the icon, and are named by
+             hand. The first is selected from code (MainWindow): a selected item with such content, selected in markup,
+             stops the app at start. -->
+        <NavigationView x:Name="Navigation" Grid.Row="1" OpenPaneLength="72" CompactPaneLength="72"
                         ExpandedModeThresholdWidth="100000" IsSettingsVisible="False" IsBackButtonVisible="Collapsed"
                         IsPaneToggleButtonVisible="False" ItemInvoked="Navigation_ItemInvoked"
                         DisplayModeChanged="Navigation_DisplayModeChanged">
             <NavigationView.Resources>
-                <!-- Moved left by the icon column the control keeps for an item without an icon, so as to be centred. -->
+                <!-- The pane open in a narrow window gives an item's content less room than the rail does: a margin of
+                     4 and 8, and 14 kept on the right for a chevron these items never have. Taken back, so that the
+                     content has the item's whole width, and is centred on it, in both. -->
+                <Thickness x:Key="NavigationViewItemContentPresenterMargin">0,0,-14,0</Thickness>
+                <!-- Moved left by the icon column the control keeps for an item without an icon, so as to be centred.
+                     The padding and spacing make an item 62 high, as the Store's, its icon and label where the Store has
+                     them. -->
                 <Style x:Key="RailItem" TargetType="StackPanel">
-                    <Setter Property="Spacing" Value="4" />
-                    <Setter Property="Padding" Value="0,12" />
+                    <Setter Property="Spacing" Value="6" />
+                    <Setter Property="Padding" Value="0,10,0,8" />
                     <Setter Property="Margin" Value="-8,0,0,0" />
                 </Style>
                 <Style x:Key="RailIcon" TargetType="FontIcon">
                     <Setter Property="FontSize" Value="20" />
                 </Style>
+                <!-- Smaller than a caption, as the Store's: the longest label, "Библиотека", fits in the item whole. -->
                 <Style x:Key="RailLabel" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                    <Setter Property="FontSize" Value="10.5" />
                     <Setter Property="HorizontalAlignment" Value="Center" />
                     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                 </Style>
