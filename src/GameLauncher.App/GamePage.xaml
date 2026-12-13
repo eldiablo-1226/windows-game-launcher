@@ -8,17 +8,23 @@
          reader it is the main landmark, named by the game. The left edge and the top are the library view's, so the
          cover stands where the view's title was. -->
     <Grid>
-        <!-- Behind the page, the cover tint: a glow of the cover's own colour around it, set from code (Tint). It moves
-             half as far as the page scrolls: half the header's height (its top padding and the cover) as the page
-             goes by the header, and on at that pace. Not for a screen reader. -->
+        <!-- Behind the page and across its width, the game's art, faded into the page so that the window's backdrop
+             shows through (code: ShowCoverColour, ShowHero). Two layers: the fallback, painted as soon as the page shows a
+             game (the cover blurred, or its colour alone), and over it the hero art of a Steam game, which fades in
+             once it is found. It moves half as far as the page scrolls: half the header's height (its top padding and
+             the cover) as the page goes by the header, and on at that pace. The view lays its child out at the size
+             the child asks for, so the code gives it the page's width. Not for a screen reader. -->
         <ParallaxView Source="{x:Bind Scroller}" VerticalSourceOffsetKind="Absolute" VerticalSourceStartOffset="0"
                       VerticalSourceEndOffset="316" VerticalShift="158" IsVerticalShiftClamped="False"
                       AutomationProperties.AccessibilityView="Raw">
-            <Rectangle x:Name="Glow" HorizontalAlignment="Left" VerticalAlignment="Top" />
+            <Grid x:Name="Art" HorizontalAlignment="Left" VerticalAlignment="Top" Height="{StaticResource HeroHeight}">
+                <Border x:Name="FallbackHost" />
+                <Border x:Name="HeroHost" />
+            </Grid>
         </ParallaxView>
 
         <ScrollViewer x:Name="Scroller" AutomationProperties.LandmarkType="Main">
-            <Grid Padding="24,16,24,24" ColumnSpacing="24">
+            <Grid x:Name="Header" Padding="24,16,24,24" ColumnSpacing="24">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -51,43 +57,68 @@
                             BorderBrush="{ThemeResource TileStrokeBrush}" />
                 </Grid>
 
+                <!-- Over the art, as the Store's product page has them: the name and the played line beside the cover,
+                     then the actions. The art is held faint as far as they reach (code: Across), and they reach no
+                     further than GameTextWidth. The bars below have colours of their own, and take the column's width. -->
                 <StackPanel Grid.Column="1" Spacing="4">
-                    <TextBlock x:Name="NameBlock" Style="{StaticResource TitleLargeTextBlockStyle}" TextWrapping="Wrap"
-                               MaxLines="2" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1" />
-                    <TextBlock x:Name="PlayedBlock" Style="{StaticResource BodyTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <!-- Play, then what a tile's menu does, in the menu's order, words and icons; the keyboard goes
-                         through them in that order. Favorite and Hide say what they will do; Remove is there for a game
-                         added by hand. A row that does not fit goes on below. -->
-                    <local:WrapPanel Margin="0,20,0,0">
-                        <Button x:Name="PlayButton" x:Uid="GamePlayButton" Style="{StaticResource AccentButtonStyle}" Click="Play_Click">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon Glyph="&#xE768;" FontSize="16" />
-                                <TextBlock x:Uid="GamePlayText" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="FavoriteButton" x:FieldModifier="internal">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
+                    <StackPanel x:Name="TextColumn" Spacing="4" MaxWidth="{StaticResource GameTextWidth}" HorizontalAlignment="Left">
+                        <TextBlock x:Name="NameBlock" Style="{StaticResource TitleLargeTextBlockStyle}" TextWrapping="Wrap"
+                                   MaxLines="2" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1" />
+                        <TextBlock x:Name="PlayedBlock" Style="{StaticResource BodyTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <!-- Play, then what a tile's menu does, in the menu's order and with its icons; the keyboard goes
+                             through them in that order. Favorite and Hide say what they will do, in their tooltips and to a
+                             screen reader; Remove is there for a game added by hand. A row that does not fit goes on
+                             below. -->
+                        <local:WrapPanel Margin="0,20,0,0">
+                            <!-- Two lines, as the Store's: Play and the time played, both in the button's own foreground.
+                                 It is painted in the cover's colour, set by the code on these brushes (ShowPlayColour): the
+                                 accent's colours until a colour is known, or when the cover has none. With high contrast
+                                 it has none of them, and takes the system's. Disabled, it has the system's disabled look. -->
+                            <Button x:Name="PlayButton" x:Uid="GamePlayButton" Style="{StaticResource AccentButtonStyle}" Click="Play_Click"
+                                    MinWidth="200" Height="48" Padding="16,0" HorizontalContentAlignment="Left">
+                                <Button.Resources>
+                                    <ResourceDictionary>
+                                        <ResourceDictionary.ThemeDictionaries>
+                                            <ResourceDictionary x:Key="Default">
+                                                <SolidColorBrush x:Key="AccentButtonBackground" />
+                                                <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" />
+                                                <SolidColorBrush x:Key="AccentButtonBackgroundPressed" />
+                                                <SolidColorBrush x:Key="AccentButtonForeground" />
+                                                <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" />
+                                                <SolidColorBrush x:Key="AccentButtonForegroundPressed" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="Light">
+                                                <SolidColorBrush x:Key="AccentButtonBackground" />
+                                                <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" />
+                                                <SolidColorBrush x:Key="AccentButtonBackgroundPressed" />
+                                                <SolidColorBrush x:Key="AccentButtonForeground" />
+                                                <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" />
+                                                <SolidColorBrush x:Key="AccentButtonForegroundPressed" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="HighContrast" />
+                                        </ResourceDictionary.ThemeDictionaries>
+                                    </ResourceDictionary>
+                                </Button.Resources>
+                                <StackPanel>
+                                    <TextBlock x:Uid="GamePlayText" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock x:Name="PlayTimeText" Style="{StaticResource CaptionTextBlockStyle}" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="FavoriteButton" x:FieldModifier="internal" Style="{StaticResource GameIconButton}">
                                 <FontIcon x:Name="FavoriteIcon" FontSize="16" />
-                                <TextBlock x:Name="FavoriteText" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="HideButton" x:FieldModifier="internal">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
+                            </Button>
+                            <Button x:Name="HideButton" x:FieldModifier="internal" Style="{StaticResource GameIconButton}">
                                 <FontIcon x:Name="HideIcon" FontSize="16" />
-                                <TextBlock x:Name="HideText" />
-                            </StackPanel>
-                        </Button>
-                        <Button x:Name="RemoveButton" x:FieldModifier="internal">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
+                            </Button>
+                            <Button x:Name="RemoveButton" x:FieldModifier="internal" Style="{StaticResource GameIconButton}">
                                 <FontIcon x:Name="RemoveIcon" FontSize="16" />
-                                <TextBlock x:Name="RemoveText" />
-                            </StackPanel>
-                        </Button>
-                    </local:WrapPanel>
-                    <!-- Why Play is disabled: the words of a tile's label. -->
-                    <TextBlock x:Name="NotInstalledBlock" Margin="0,4,0,0" Text="{x:Bind local:LibraryViewModel.NotInstalledText}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Button>
+                        </local:WrapPanel>
+                        <!-- Why Play is disabled: the words of a tile's label. -->
+                        <TextBlock x:Name="NotInstalledBlock" Margin="0,4,0,0" Text="{x:Bind local:LibraryViewModel.NotInstalledText}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
                     <!-- Why the game did not start, or was not removed; announced as it opens, the keyboard staying where it
                          is. -->
                     <InfoBar x:Name="LaunchFailedBar" x:FieldModifier="internal" Margin="0,8,0,0" Severity="Error" />

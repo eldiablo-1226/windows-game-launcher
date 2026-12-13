@@ -65,12 +65,25 @@
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             </Style>
 
-            <!-- The cover tint: the glow of a cover's own colour behind a game page's header, at this opacity at its
-                 middle, behind the cover, and none at its edge. Lower in the light theme than in the dark one; with
-                 high contrast there is none. Where the glow is strongest under text, the brightest colour a cover can
-                 give in the dark theme and the darkest in the light one leave secondary text above 4.5 to 1. -->
-            <x:Double x:Key="CoverTintDark">0.25</x:Double>
-            <x:Double x:Key="CoverTintLight">0.2</x:Double>
+            <!-- A game page's art: the Steam game's hero art, or else its cover blurred, or its colour alone, across
+                 the top of the page and this high, faded out toward its bottom into the page. Under the page's text,
+                 the name, the played line and the actions beside the cover (no wider than GameTextWidth), the art is
+                 held at this opacity at most: a white picture in the dark theme, and a black one in the light theme,
+                 leave secondary text above 4.5 to 1 there. Past the text, toward the right, a hero rises to its full
+                 strength; the fallback stays at this opacity everywhere, for a manual game's details lie over it.
+                 With high contrast there is no art. -->
+            <x:Double x:Key="HeroHeight">420</x:Double>
+            <x:Double x:Key="GameTextWidth">480</x:Double>
+            <x:Double x:Key="HeroUnderTextDark">0.25</x:Double>
+            <x:Double x:Key="HeroUnderTextLight">0.25</x:Double>
+
+            <!-- A game page's Favorite, Hide and Remove: round buttons with an icon, named by their tooltips. -->
+            <Style x:Key="GameIconButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Width" Value="48" />
+                <Setter Property="Height" Value="48" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="CornerRadius" Value="24" />
+            </Style>
 
             <!-- A row of settings, as Windows 11 lays its own out: what it is on the left, the control that changes it
                  on the right. The settings page and a game's details use it. -->

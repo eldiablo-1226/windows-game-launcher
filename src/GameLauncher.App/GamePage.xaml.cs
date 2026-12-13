@@ -1,17 +1,22 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using GameLauncher.Core;
 using Microsoft.UI;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.ApplicationModel.Resources;
 using Microsoft.Windows.Storage.Pickers;
 using Windows.Foundation;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.ViewManagement;
@@ -23,32 +28,55 @@ public sealed partial class GamePage : UserControl
 {
     static readonly ResourceLoader Strings = new();
     static readonly AccessibilitySettings Contrast = new();
-    static readonly double TintDark = (double)Application.Current.Resources["CoverTintDark"],
-        TintLight = (double)Application.Current.Resources["CoverTintLight"];
-    // The glow's middle, behind the cover's (the page's padding and half the cover), and how far it reaches from there.
-    const double MiddleX = 124, MiddleY = 166, ReachX = 640, ReachY = 220;
+    static readonly UISettings Accents = new(); // the accent's shades, for Play when the cover gives no colour
+    static readonly float UnderTextDark = Token("HeroUnderTextDark"), UnderTextLight = Token("HeroUnderTextLight");
+    // How far past the text a hero takes to rise from its faint part to its full strength.
+    const float Rise = 240;
 
     (string? File, bool IsIcon)? _cover; // what the card shows: a game that changes otherwise keeps its picture
     PointerPoint? _opening; // the press that opened the page: the first of a double-click, until the next press
     string? _pickedCover; // a picture picked as the cover, in the preview until it shows or fails to
-    string? _tinted; // the cover the header's glow is of, or waits for the colour of
-    Color? _tint; // its colour, once known
+    // The art's two layers, the fallback and the hero, and what each shows; each is let go when it changes. A new ask
+    // for either counts on, so that an answer that comes late, for a game or a cover shown before, is dropped.
+    LoadedImageSurface? _fallback, _hero;
+    int _fallbackAsked, _heroAsked;
+    bool _heroShown;
+    bool _plain; // the art was last asked for with high contrast on: none
+    string? _coloured; // the cover the fallback and Play's colours are of, or wait for
+    // The masks that fade the art into the page: down the page for both layers, and for the hero across it as well.
+    // A mask brush takes no mask brush, so the hero's is the two gradients drawn together on a visual of the art's size
+    // (_shape), taken as a surface.
+    CompositionLinearGradientBrush? _down, _across;
+    SpriteVisual? _shape;
+    CompositionSurfaceBrush? _heroMask;
 
     public GamePage()
     {
         InitializeComponent();
-        Say(RemoveButton, RemoveIcon, RemoveText, ("RemoveMenuItem", "\uE74D"));
+        Say(RemoveButton, RemoveIcon, ("RemoveMenuItem", "\uE74D"));
         // A refusal is read with the field it is about.
         foreach (var box in Fields)
             if (ErrorOf(box) is { } error) AutomationProperties.GetDescribedBy(box).Add(error);
         // Heard on the whole page, handled or not: the second press of a double-click lands wherever the tile was.
         AddHandler(PointerPressedEvent, new PointerEventHandler(Page_PointerPressed), handledEventsToo: true);
-        // As large as the glow reaches: the parallax view gives its child the size the child asks for.
-        (Glow.Width, Glow.Height) = (MiddleX + ReachX, MiddleY + ReachY);
+        // As wide as the page: the parallax view gives its child the size the child asks for.
+        SizeChanged += (_, e) =>
+        {
+            Art.Width = e.NewSize.Width;
+            Shape();
+        };
+        TextColumn.SizeChanged += (_, _) => Across();
+        ShowPlayColour(null);
         ActualThemeChanged += (_, _) =>
         {
-            Paint();
+            Fade();
             Motion.Raise(CoverShadow, this, opening: false);
+            // High contrast, turned on or off, takes the art and Play's colours away or gives them back.
+            if (Game is { } game && _plain != Contrast.HighContrast)
+            {
+                ShowHero(game);
+                ShowCoverColour(game);
+            }
         };
     }
 
@@ -65,6 +93,12 @@ public sealed partial class GamePage : UserControl
     public Func<Game, Game, ManualGameFailure?>? SaveDetails { get; set; }
 
     /// <summary>
+    /// Finds a game's hero art: given the game, returns a picture file, or null when it has none. The page asks it
+    /// each time it opens a Steam game, and shows the answer if it still shows that game.
+    /// </summary>
+    public Func<Game, Task<string?>>? Hero { get; set; }
+
+    /// <summary>
     /// Shows a game's page, after the press on its tile that opened it, if a press did: a second press near it soon
     /// after, within the system's double-click time and rectangle, starts the game.
     /// </summary>
@@ -72,7 +106,8 @@ public sealed partial class GamePage : UserControl
     {
         _opening = press;
         LaunchFailedBar.IsOpen = RemoveFailedBar.IsOpen = CoverUnreadableBar.IsOpen = false; // another game, or an earlier try
-        Tint(game.Cover); // anew, even for the game shown last
+        ShowHero(game); // anew, even for the game shown last
+        ShowCoverColour(game);
         Show(game);
         Motion.Raise(CoverShadow, this, opening: true);
         Details.Visibility = game.Manual is null ? Visibility.Collapsed : Visibility.Visible;
@@ -101,13 +136,14 @@ public sealed partial class GamePage : UserControl
         // A game that is not installed cannot be started, and the page says why. Favorite and Hide say what they will
         // do, as a tile's menu does.
         PlayButton.IsEnabled = game.Installed;
+        PlayTimeText.Text = LibraryViewModel.TimePlayedText(game.TimePlayed, game.LastPlayed);
         NotInstalledBlock.Visibility = game.Installed ? Visibility.Collapsed : Visibility.Visible;
-        Say(FavoriteButton, FavoriteIcon, FavoriteText,
+        Say(FavoriteButton, FavoriteIcon,
             game.Favorite ? ("RemoveFavoriteMenuItem", "\uE8D9") : ("AddFavoriteMenuItem", "\uE734"));
-        Say(HideButton, HideIcon, HideText, game.Hidden ? ("UnhideMenuItem", "\uE7B3") : ("HideMenuItem", "\uED1A"));
+        Say(HideButton, HideIcon, game.Hidden ? ("UnhideMenuItem", "\uE7B3") : ("HideMenuItem", "\uED1A"));
         RemoveButton.Visibility = game.Manual is null ? Visibility.Collapsed : Visibility.Visible;
 
-        if (_tinted != game.Cover) Tint(game.Cover);
+        if (_coloured != game.Cover) ShowCoverColour(game);
         if (_cover == (game.Cover, game.CoverIsIcon)) return;
         _cover = (game.Cover, game.CoverIsIcon);
         Put(CoverImage, game.Cover is null || game.CoverIsIcon ? null : LibraryViewModel.Picture(game.Cover, 300));
@@ -116,47 +152,203 @@ public sealed partial class GamePage : UserControl
         if (game.Manual is not null) ShowCoverChoice(game);
     }
 
-    // The header's glow, of the cover's own colour: none at first, nor for a cover with no colour of its own. It fades
-    // in once the colour is known, which is worked out away from the interface thread; a cover shown meanwhile takes
-    // its place.
-    async void Tint(string? cover)
+    // The art's fallback and Play's colour, from the cover, painted as soon as the page shows a game and again when its
+    // cover changes: the cover blurred and faded into the page; an icon, its colour alone; a cover with no colour of its
+    // own, or no cover, nothing. Once a hero shows, the fallback is not wanted, and only Play changes.
+    async void ShowCoverColour(Game game)
     {
-        (_tinted, _tint) = (cover, null);
-        Paint();
-        if (cover is null || await CoverTint.Of(cover) is not { } colour || _tinted != cover) return;
-        _tint = colour;
-        Paint();
-        Motion.Appear(Glow);
-    }
-
-    // The glow at the theme's strength in its middle, behind the cover, and none by the bottom of the header and far
-    // into the page beside it. It falls off as (1 − d²)², flat at both ends, so that no ring shows where it ends. With
-    // high contrast the brush is not set at all.
-    void Paint()
-    {
-        if (_tint is not { } colour || Contrast.HighContrast)
+        var asked = ++_fallbackAsked;
+        _coloured = game.Cover;
+        ShowPlayColour(null);
+        if (!_heroShown) Let(FallbackHost, ref _fallback);
+        if (Contrast.HighContrast || game.Cover is not { } cover || await CoverTint.Of(cover) is not { } colour
+            || asked != _fallbackAsked) return;
+        ShowPlayColour(colour);
+        if (_heroShown) return;
+        var picture = game.CoverIsIcon ? null : await Blurred(cover);
+        if (asked != _fallbackAsked || _heroShown)
         {
-            Glow.Fill = null;
+            picture?.Dispose();
             return;
         }
-        var strength = ActualTheme == ElementTheme.Light ? TintLight : TintDark;
-        var glow = new RadialGradientBrush
+        Motion.GiveWay(FallbackHost, away: false);
+        if (picture is null)
         {
-            MappingMode = BrushMappingMode.Absolute,
-            Center = new(MiddleX, MiddleY),
-            GradientOrigin = new(MiddleX, MiddleY),
-            RadiusX = ReachX,
-            RadiusY = ReachY,
-            FallbackColor = Colors.Transparent,
-        };
-        for (var step = 0; step <= 8; step++)
-        {
-            var d = step / 8.0;
-            var alpha = (byte)Math.Round(255 * strength * Math.Pow(1 - d * d, 2));
-            glow.GradientStops.Add(new() { Offset = d, Color = colour with { A = alpha } });
+            Paint(FallbackHost, Compositor.CreateColorBrush(colour));
+            return;
         }
-        Glow.Fill = glow;
+        var surface = _fallback = LoadedImageSurface.StartLoadFromStream(picture);
+        surface.LoadCompleted += (_, e) =>
+        {
+            picture.Dispose();
+            if (surface != _fallback) return; // let go already
+            Paint(FallbackHost, e.Status == LoadedImageSourceLoadStatus.Success ? Picture(surface) : Compositor.CreateColorBrush(colour));
+        };
     }
+
+    // The cover at 32 by 48 pixels (CoverTint.Small), blurred, as a PNG in memory; none when it cannot be read.
+    static Task<IRandomAccessStream?> Blurred(string cover) => Task.Run(async () =>
+    {
+        if (await CoverTint.Small(cover) is not { } pixels) return null;
+        var stream = new InMemoryRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, 32, 48, 96, 96, CoverTint.Blur(pixels, 32, 48));
+        await encoder.FlushAsync();
+        stream.Seek(0);
+        return (IRandomAccessStream?)stream;
+    });
+
+    // The hero art of a Steam game, over the fallback: asked for each time the page opens a game, and shown if the
+    // page still shows that game once it is found and decoded, at the page's width, fading in as the fallback fades
+    // out. A game added by hand has none, and with high contrast none is asked for.
+    async void ShowHero(Game game)
+    {
+        var asked = ++_heroAsked;
+        _heroShown = false;
+        _plain = Contrast.HighContrast;
+        Let(HeroHost, ref _hero);
+        if (Hero is null || game.Manual is not null || Contrast.HighContrast
+            || await Hero(game) is not { } file || asked != _heroAsked) return;
+        // ponytail: decoded at the page's width when it shows; a window made wider afterwards stretches it.
+        var width = Math.Max(ActualWidth, 1) * XamlRoot.RasterizationScale;
+        var surface = _hero = LoadedImageSurface.StartLoadFromUri(new Uri(file), new Size(width, width));
+        surface.LoadCompleted += async (_, e) =>
+        {
+            if (surface != _hero) return; // let go already
+            if (e.Status != LoadedImageSourceLoadStatus.Success)
+            {
+                Let(HeroHost, ref _hero); // the fallback stays
+                return;
+            }
+            Paint(HeroHost, Picture(surface), across: true);
+            _heroShown = true;
+            Motion.Appear(HeroHost);
+            Motion.GiveWay(FallbackHost, away: true);
+            // ponytail: let go once the fade is surely over, rather than on its end.
+            await Task.Delay(1000);
+            if (asked == _heroAsked) Let(FallbackHost, ref _fallback);
+        };
+    }
+
+    // Play in the cover's colour (CoverTint.ForButton), or in the accent's as the accent style has them: on the brushes
+    // of its dark (Default) and light theme dictionaries. With high contrast it takes the system's own, which its
+    // HighContrast dictionary leaves alone.
+    void ShowPlayColour(Color? colour)
+    {
+        foreach (var (theme, dark) in new[] { ("Default", true), ("Light", false) })
+        {
+            var brushes = (ResourceDictionary)PlayButton.Resources.ThemeDictionaries[theme];
+            var (rest, over, pressed, text, pressedText) = colour is { } fill && CoverTint.ForButton((fill.R, fill.G, fill.B)) is var shades
+                ? (Opaque(shades.Rest), Opaque(shades.PointerOver), Opaque(shades.Pressed), Opaque(shades.Foreground), Opaque(shades.Foreground))
+                : Accent(dark);
+            foreach (var (key, value) in new[]
+            {
+                ("AccentButtonBackground", rest), ("AccentButtonBackgroundPointerOver", over), ("AccentButtonBackgroundPressed", pressed),
+                ("AccentButtonForeground", text), ("AccentButtonForegroundPointerOver", text), ("AccentButtonForegroundPressed", pressedText),
+            })
+                ((SolidColorBrush)brushes[key]).Color = value;
+        }
+
+        static Color Opaque((byte R, byte G, byte B) colour) => Color.FromArgb(255, colour.R, colour.G, colour.B);
+    }
+
+    // The accent style's colours (AccentFillColor*Brush, TextOnAccentFillColor*): the accent's second light shade at
+    // 100, 90 and 80 % with black text in the dark theme, its first dark shade with white text in the light one.
+    static (Color, Color, Color, Color, Color) Accent(bool dark)
+    {
+        var fill = Accents.GetColorValue(dark ? UIColorType.AccentLight2 : UIColorType.AccentDark1);
+        return (fill, fill with { A = 230 }, fill with { A = 204 }, dark ? Colors.Black : Colors.White,
+            dark ? Color.FromArgb(0x80, 0, 0, 0) : Color.FromArgb(0xB3, 255, 255, 255));
+    }
+
+    static Compositor Compositor => CompositionTarget.GetCompositorForCurrentThread();
+
+    // A picture that fills its layer from the middle, cropped where its shape differs.
+    static CompositionSurfaceBrush Picture(ICompositionSurface surface)
+    {
+        var brush = Compositor.CreateSurfaceBrush(surface);
+        brush.Stretch = CompositionStretch.UniformToFill;
+        (brush.HorizontalAlignmentRatio, brush.VerticalAlignmentRatio) = (0.5f, 0.5f);
+        return brush;
+    }
+
+    // A layer shows a picture or a colour, as large as its host, faded into the page: down the page, at the theme's
+    // opacity under the text, and for a hero, rising past the text to its full strength.
+    void Paint(UIElement host, CompositionBrush source, bool across = false)
+    {
+        Fade();
+        if (ElementCompositionPreview.GetElementChildVisual(host) is not SpriteVisual layer)
+        {
+            layer = Compositor.CreateSpriteVisual();
+            layer.RelativeSizeAdjustment = Vector2.One;
+            ElementCompositionPreview.SetElementChildVisual(host, layer);
+        }
+        var faded = Compositor.CreateMaskBrush();
+        (faded.Source, faded.Mask) = (source, across ? _heroMask : _down);
+        layer.Brush = faded;
+        layer.Opacity = across ? 1 : UnderText;
+    }
+
+    // A layer shows nothing, and its picture is let go.
+    static void Let(UIElement host, ref LoadedImageSurface? surface)
+    {
+        if (ElementCompositionPreview.GetElementChildVisual(host) is SpriteVisual layer) layer.Brush = null;
+        surface?.Dispose();
+        surface = null;
+    }
+
+    float UnderText => ActualTheme == ElementTheme.Light ? UnderTextLight : UnderTextDark;
+
+    // The masks, made once and set for the theme. Down the page the art is whole to a third of its height, then fades
+    // out softly by its bottom. Across, a hero is at the theme's opacity under the text, and rises to its full strength
+    // past it (Across); the fallback is at that opacity everywhere (Paint).
+    void Fade()
+    {
+        if (_down is null)
+        {
+            _down = Compositor.CreateLinearGradientBrush();
+            (_down.StartPoint, _down.EndPoint) = (Vector2.Zero, Vector2.UnitY);
+            for (var step = 0; step <= 8; step++)
+            {
+                var s = step / 8f;
+                var alpha = (byte)Math.Round(255 * (1 - s * s * (3 - 2 * s)));
+                _down.ColorStops.Add(Compositor.CreateColorGradientStop(0.35f + 0.65f * s, Color.FromArgb(alpha, 255, 255, 255)));
+            }
+            _across = Compositor.CreateLinearGradientBrush();
+            _across.MappingMode = CompositionMappingMode.Absolute;
+            Across();
+            _across.ColorStops.Add(Compositor.CreateColorGradientStop(0, Colors.White));
+            _across.ColorStops.Add(Compositor.CreateColorGradientStop(1, Colors.White));
+            var both = Compositor.CreateMaskBrush();
+            (both.Source, both.Mask) = (_across, _down);
+            _shape = Compositor.CreateSpriteVisual();
+            _shape.Brush = both;
+            var surface = Compositor.CreateVisualSurface();
+            surface.SourceVisual = _shape;
+            _heroMask = Compositor.CreateSurfaceBrush(surface);
+            Shape();
+        }
+        _across!.ColorStops[0].Color = Color.FromArgb((byte)Math.Round(255 * UnderText), 255, 255, 255);
+        if (ElementCompositionPreview.GetElementChildVisual(FallbackHost) is SpriteVisual fallback) fallback.Opacity = UnderText;
+    }
+
+    // Across the page, the hero rises from where the text ends: as far as the widest of the name, the played line and
+    // the actions reach.
+    void Across()
+    {
+        if (_across is null) return;
+        var end = (float)TextColumn.TransformToVisual(this).TransformPoint(new(TextColumn.ActualWidth, 0)).X;
+        (_across.StartPoint, _across.EndPoint) = (new(end, 0), new(end + Rise, 0));
+    }
+
+    // The hero's mask as large as the art.
+    void Shape()
+    {
+        if (_shape is null) return;
+        _shape.Size = ((CompositionVisualSurface)_heroMask!.Surface).SourceSize = new((float)ActualWidth, (float)Art.Height);
+    }
+
+    static float Token(string key) => (float)(double)Application.Current.Resources[key];
 
     // A picture the card does not use is folded away, so that a screen reader does not find an empty one.
     static void Put(Image image, ImageSource? picture)
@@ -165,11 +357,14 @@ public sealed partial class GamePage : UserControl
         image.Visibility = picture is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    // A button's words and icon, those of a tile's menu item; its name for a screen reader is its words.
-    static void Say(Button button, FontIcon icon, TextBlock text, (string Item, string Glyph) what)
+    // A button's icon and words, those of a tile's menu item: the words are its tooltip and its name for a screen
+    // reader. Given again only when they change.
+    static void Say(Button button, FontIcon icon, (string Item, string Glyph) what)
     {
-        text.Text = Strings.GetString($"{what.Item}/Text");
-        AutomationProperties.SetName(button, text.Text);
+        var words = Strings.GetString($"{what.Item}/Text");
+        if (AutomationProperties.GetName(button) == words) return;
+        AutomationProperties.SetName(button, words);
+        ToolTipService.SetToolTip(button, words);
         icon.Glyph = what.Glyph;
     }
 

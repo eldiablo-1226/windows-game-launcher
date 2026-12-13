@@ -270,6 +270,13 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     public LaunchFailure? Launch(Game game) => _library.Launch(game);
 
+    /// <summary>
+    /// A game's hero art, for its page: a picture file, or null when it has none (Library.GetHeroAsync). Asked away
+    /// from the interface thread: the library's own look, before any download, waits for its lock, behind a refresh
+    /// that is saving, and reads the disk.
+    /// </summary>
+    public Task<string?> HeroOf(Game game) => Task.Run(() => _library.GetHeroAsync(game));
+
     public void SetFavorite(Game game, bool favorite)
     {
         _library.SetFavorite(game, favorite);

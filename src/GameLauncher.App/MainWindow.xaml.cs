@@ -233,6 +233,7 @@ public sealed partial class MainWindow : Window
         Views.Children.Add(page);
         page.Play += Launch;
         page.SaveDetails = SaveDetails;
+        page.Hero = ViewModel.HeroOf;
         // Alt+Left in a field of the page leads back too: a field with text in it would take it as Left, and the
         // accelerator would never hear it.
         page.PreviewKeyDown += (_, e) =>

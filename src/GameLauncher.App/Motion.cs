@@ -226,7 +226,7 @@ static class Motion
         Start(page, fade, "Opacity", Page);
     }
 
-    /// <summary>Something new on a page, as the glow of a cover once its colour is known, fades in.</summary>
+    /// <summary>Something new on a page, as a game's hero art once it is found, fades in.</summary>
     public static void Appear(UIElement element)
     {
         var fade = Compositor.CreateScalarKeyFrameAnimation();
@@ -234,6 +234,13 @@ static class Motion
         fade.InsertKeyFrame(1, 1, Curve());
         Start(element, fade, "Opacity", Page);
     }
+
+    /// <summary>
+    /// What gives way to something that appears (Appear) fades out as it comes in: the fallback picture under a game's
+    /// hero art. Shown again, it is there at once.
+    /// </summary>
+    public static void GiveWay(UIElement element, bool away) =>
+        Start(element, To(away ? 0f : 1f), "Opacity", away ? Page : TimeSpan.Zero);
 
     /// <summary>
     /// The far shadow of a raised tile, at the strength it has when the tile is up, under the game page's cover: the
