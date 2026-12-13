@@ -238,6 +238,15 @@
                             <StaticResource x:Key="GridViewItemBackgroundSelectedPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
                             <StaticResource x:Key="GridViewItemBackgroundSelectedPressed" ResourceKey="SubtleFillColorTransparentBrush" />
                         </GridView.Resources>
+                        <!-- A tile fills its frame rather than being centred in it at the size it measured: layout
+                             rounding at 150 % measures most tiles a pixel shorter than they draw, and a tile given
+                             less room than it draws is clipped to that room, its raised card and shadow with it. -->
+                        <GridView.ItemContainerStyle>
+                            <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                            </Style>
+                        </GridView.ItemContainerStyle>
                         <!-- The system's transitions of a grid but its entrance: the tiles of a list that has just
                              loaded rise into place one after another, by Motion. -->
                         <GridView.ItemContainerTransitions>
