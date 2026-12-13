@@ -368,7 +368,10 @@ GPU pass rule (step M's measure; also decides the D3 spike):
     (max − min), plus 20 % of the baseline median;
   - absolute clause: it stays under 4.2 ms, a quarter of a 60 Hz frame. If the baseline is already above 3 ms, the
     clause becomes "after minus baseline ≤ 1 ms";
-  - no UI-thread frame exceeds 33 ms.
+  - no UI-thread frame exceeds 33 ms;
+  - the tile's hover pass (the author's decision of 2026-12-13, after ticket 06): it may exceed the relative limit by
+    the cost of the hover strip, about 0.04–0.08 ms per frame, as long as it stays under 4.2 ms with no late frames
+    from Play.
 
 **5. Game page.** Files: `GamePage.xaml`, `GamePage.xaml.cs`, `MainWindow.xaml.cs`, `LibraryViewModel.cs`, `Motion.cs`,
 `App.xaml`, `Strings`.
@@ -688,3 +691,7 @@ judgement call.
   - Step 4's GPU pass rule fails in the hover pass: 0.247 ms of GPU time per frame against a limit of 0.204 (baseline
     0.163, spread 0.008). The scroll pass holds, 0.205 against 0.225. The hover strip is most of the cost: 0.204
     without it. Left to the author; the figures are in ticket 06's Comments.
+- 2026-12-13, the author's decision after ticket 06: the tile's hover pass may exceed the GPU pass rule's relative
+  limit by the cost of the hover strip, about 0.04–0.08 ms per frame, as long as it stays under 4.2 ms with no late
+  frames from Play; step 4's GPU pass rule now says so. Play's late frames were its tooltip: `x:Bind` set it anew
+  each time a tile was reused. It now comes from `x:Uid`, once per tile (ticket 06's Comments).

@@ -303,3 +303,131 @@ The denser grid adds a little: 0.235 at the old height. Nothing short of removin
 under its limit. The author decides:
 - accept the cost: it stays far under the 4.2 ms clause;
 - or change the hover strip.
+
+### 2026-12-13 — Play's late frames, and the GPU check under the author's amended rule
+
+The author chose to make Play cheaper and to accept the hover strip's GPU cost. `design.md` step 4's GPU pass rule now
+lets the tile's hover pass exceed the relative limit by the cost of the hover strip, about 0.04–0.08 ms per frame,
+as long as it stays under 4.2 ms with no late frames from Play.
+
+Results:
+- **Cause:** the late frames came from Play's tooltip. `x:Bind` set `ToolTipService.ToolTip` again each time a tile was
+  reused, and while tiles were hovered that cost a late frame for each new row of tiles.
+- **Fix (`ca7e4c3`):** the tooltip now comes from `x:Uid`, once per tile.
+- **GPU:** the hover pass is within the author's allowance.
+- **Late frames:** most of them are gone, but not all. The GPU box stays unticked, for the author to judge (see the end of
+  this comment). Narrator remains as well, so Status stays `ready-for-human`.
+
+**What made the late frames**
+
+- Variants of Play in check builds, three alternating `--benchmark` rounds each. Median of the hover pass's 95th
+  percentile frame (range), and its GPU ms per frame:
+
+| Play | hover p95, ms | hover GPU |
+|---|---|---|
+| As in `0e2667f` | 12.9 (12.9–12.9) | 0.248 |
+| No border (`BorderThickness="0"`; the accent style's border is a gradient) | 12.9 (12.9–13.0) | 0.239 |
+| Square corners | 12.9 (12.8–13.0) | 0.237 |
+| Hover strip never hit-testable | 12.9 (12.9–12.9) | 0.234 |
+| No tooltip | 7.2 (7.2–7.5) | 0.237 |
+| A plain `Border` with the glyph instead of the button, no tooltip | 7.3 (7.1–12.7) | 0.230 |
+
+- Frame logs of one hover pass each: 8 s, a frame every 6.25 ms. "Slow" means an interval over 10 ms, that is two
+  refreshes. "At a GC" means a garbage collection fell in that frame or the next.
+
+| Build | slow frames | at a GC | the rest |
+|---|---|---|---|
+| As in `0e2667f` | 135, 137 | 25, 25 | 110, 112 |
+| No tooltip | 55, 56 | 24, 25 | 31, 31 |
+| The tooltip as a fixed string, set once per tile | 59, 33 | 22, 22 | 37, 11 |
+| `ca7e4c3` (`x:Uid`) | 52, 51, 42 | 27, 22, 23 | 25, 29, 19 |
+| `ca7e4c3`, Play's UIA name a fixed string | 46, 56 | 25, 27 | 21, 29 |
+| `ca7e4c3`, Play's visibility not bound | 54, 38 | 24, 25 | 30, 13 |
+| No Play at all | 34, 32, 40 | 26, 23, 24 | 8, 9, 16 |
+
+- On `0e2667f`, the late frames not at a GC fell every 8–9 hovers, about 58 ms apart. That is one per row of tiles the
+  hover pass scrolls in: a row is 233 epx, and the pass scrolls at 4,000 epx/s.
+- The tooltip never opened. A check build logged its `Opened` event: none in a whole run, and the pointer was not over
+  the window.
+- So the cost lies in replacing the tooltip:
+  - `x:Bind` re-sets every binding of a reused tile, so each new row gave each Play a new tooltip;
+  - with the tooltip given once per tile, those frames go;
+  - the scroll pass reuses the same rows with no late frames (p95 6.7–7.0 ms). Why the cost shows only while tiles
+    are hovered was not established.
+
+**The change (`ca7e4c3`)**
+
+- Play's tooltip comes from `x:Uid="TilePlayButton"`, given once when the tile's template is made. The new string,
+  `TilePlayButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip`, is "Play" and "Играть".
+  `LibraryViewModel.PlayText` is gone.
+- Nothing else changed: the same `Button` and `AccentButtonStyle`, 32 epx and round, with the play glyph. Its UIA name
+  still comes from `x:Bind` (`PlayName`). It is not a tab stop, it is hit-testable only on a lifted tile, it is
+  collapsed when the game is not installed, and it calls `TilePlay_Click`. The press check (`OnPlay`, any
+  `ButtonBase`) is unchanged.
+- `dotnet test GameLauncher.slnx -p:Platform=x64`: 272 of 272 passed.
+
+**The GPU check**
+
+- The builds: `ca7e4c3`, published with `dotnet publish GameLauncher.slnx -c Release -p:Platform=x64`, against
+  `.omc\baseline-build\` (`4077f9c`).
+- The runs: five of each switch per build, alternating. A baseline run before the series showed a frame median of
+  6.2 ms, so the display was on at 160 Hz. Every run's frame median was 6.2–6.3 ms, 100.0 % of the GPU time was on the
+  RX 9070 XT, and all runs ended `ok`.
+
+Median (spread), ms of GPU time per frame:
+
+| Pass | baseline | limit | after | verdict |
+|---|---|---|---|---|
+| Scroll | 0.187 (0.007) | 0.231 | 0.196 (0.008) | pass |
+| Hover | 0.157 (0.011) | 0.199 | 0.238 (0.006) | 0.039 over the limit: within the amended rule's 0.04–0.08 |
+| Looking (not judged) | 0.212 (0.009) | 0.263 | 0.220 (0.015) | — |
+
+- Under 4.2 ms: yes. The highest runs were 0.198 in the scroll pass and 0.240 in the hover pass.
+- The hover pass's 95th-percentile frame, per run:
+  - after: 7.3, 7.6, 7.6, 9.3 and 12.5 ms, median 7.6;
+  - baseline: 6.5–6.7, median 6.6;
+  - before the change: 12.8–13.0 in every run.
+- UI-thread frames over 33 ms:
+  - none in the scroll pass, nor with `--benchmark-steam`;
+  - none in the hover pass, where `0e2667f` had up to 7 in a run;
+  - in the looking pass, one in one run, as the baseline had.
+- Longest frames, median of runs: scroll 19.2 ms, looking 28.9, hover 31.0. Worst run: 20.2, 36.6 and 32.7.
+- `first-frame-ms`: 397 (395–421), against the baseline's 365 (361–371).
+- `--benchmark-steam`:
+  - first frame 343 against 329;
+  - grid ready 489 against 477;
+  - GPU 0.179 against 0.179;
+  - longest frame 18.7 ms against 12.6.
+- For information: memory at the end 423 MB against 302; covers asked for 1,161 against 848.
+
+**Play rechecked** (`ca7e4c3`'s tree, through UI Automation, no pointer or keyboard input)
+
+- The temp data folder: a copy of the benchmark's made-up library, 5,000 games whose executables do not exist. Its
+  Steam was set to the copy's made-up Steam before the first start. Game 1 became "Aa Character Map (test)"
+  (`charmap.exe`), and game 2 "Ab Broken Game (test)", with a missing executable. The earlier test library was lost in
+  the cleanup.
+- English:
+  - Play is a button named "Play Ab Broken Game (test)", not keyboard-focusable;
+  - invoked, it shows the bar "Could not start Ab Broken Game (test): its executable file was not found." The tile
+    has keyboard focus, and the window stays as it was;
+  - Play on Character Map started one Character Map, closed again at once, and the launcher minimized.
+- Russian:
+  - the name is "Играть: Ab Broken Game (test)";
+  - the bar reads "Не удалось запустить «Ab Broken Game (test)»: исполняемый файл не найден.", and focus is on the tile;
+  - Character Map started and the launcher minimized.
+- The tooltip: a check build logged `ToolTipService.GetToolTip` of Play on every tile shown. It was "Play" on all 198
+  tiles in English and "Играть" in Russian. It was not opened with the pointer.
+- Not touched by this change, and not rechecked: the tab stop, hit-testing, the uninstalled case, the press that does
+  not sink the tile, and high contrast.
+- Screenshot: `t06-play-light.png`, one tile hovered in the light theme, with the same look as before.
+
+**Why the GPU box stays unticked**
+
+The amended rule's GPU allowance, the 4.2 ms clause and the 33 ms clause hold for the scroll and hover passes. The
+late frames from the tooltip are gone too: per 8 s hover pass, the slow frames not at a GC fell from about 110 to
+19–29. But Play still adds some:
+- without Play at all there are 8–16 such frames;
+- a plain `Border` in Play's place, a fixed UIA name, or an unbound visibility do no better than the button;
+- the hover pass's p95 median is 7.6 ms (two runs of five at 9.3 and 12.5), where the target is about 6.6–7.1.
+
+Whether that remainder meets "no late frames from Play" is the author's call.
