@@ -431,3 +431,7 @@ late frames from the tooltip are gone too: per 8 s hover pass, the slow frames n
 - the hover pass's p95 median is 7.6 ms (two runs of five at 9.3 and 12.5), where the target is about 6.6–7.1.
 
 Whether that remainder meets "no late frames from Play" is the author's call.
+
+### 2026-12-14 — the glow no longer throws once its tile is gone
+`Motion.Glow` read `tile.Content` after awaiting the cover's colour; a tile torn down meanwhile (the window closing, seen in ticket 07's loaded runs as "benchmark failed" on a `COMException` 0x8000FFFF) threw from an `async void`. The read and the colouring now sit in a `try` that drops `COMException` and `ObjectDisposedException`. The game page's hero decode likewise returns when the page has no `XamlRoot` any more.
+Checked: `dotnet test` 272 of 272; three `--benchmark` runs at 160 Hz, all "ok", no frame over 33 ms in the looking pass.

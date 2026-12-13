@@ -143,12 +143,18 @@ static class Motion
     static readonly ConditionalWeakTable<GridViewItem, Game> Glowing = new();
 
     // The far shadow of a lifted tile takes its cover's colour, kept with the cover's file (CoverTint), if the tile
-    // still shows that game once it is known. A cover with no colour, or no cover, leaves the shadow black.
+    // still shows that game once it is known. A cover with no colour, or no cover, leaves the shadow black. A tile
+    // torn down meanwhile, as the window closes, throws when touched: then there is nothing left to colour.
     static async void Glow(GridViewItem tile, DropShadow far)
     {
         if (tile.Content is not Game game || Glowing.TryGetValue(tile, out var glowing) && glowing == game) return;
         Glowing.AddOrUpdate(tile, game);
-        if (game.Cover is { } cover && await CoverTint.Of(cover) is { } colour && Equals(tile.Content, game)) far.Color = colour;
+        if (game.Cover is not { } cover || await CoverTint.Of(cover) is not { } colour) return;
+        try
+        {
+            if (Equals(tile.Content, game)) far.Color = colour;
+        }
+        catch (Exception gone) when (gone is System.Runtime.InteropServices.COMException or ObjectDisposedException) { }
     }
 
     // The shimmer: one band of light that sweeps every card whose cover is still being decoded, and that runs only while

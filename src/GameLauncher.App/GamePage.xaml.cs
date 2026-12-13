@@ -208,9 +208,9 @@ public sealed partial class GamePage : UserControl
         _plain = Contrast.HighContrast;
         Let(HeroHost, ref _hero);
         if (Hero is null || game.Manual is not null || Contrast.HighContrast
-            || await Hero(game) is not { } file || asked != _heroAsked) return;
+            || await Hero(game) is not { } file || asked != _heroAsked || XamlRoot is not { } root) return;
         // ponytail: decoded at the page's width when it shows; a window made wider afterwards stretches it.
-        var width = Math.Max(ActualWidth, 1) * XamlRoot.RasterizationScale;
+        var width = Math.Max(ActualWidth, 1) * root.RasterizationScale;
         var surface = _hero = LoadedImageSurface.StartLoadFromUri(new Uri(file), new Size(width, width));
         surface.LoadCompleted += async (_, e) =>
         {
