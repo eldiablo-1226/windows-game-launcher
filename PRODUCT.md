@@ -51,10 +51,10 @@ The author's reference points are Playnite and One Game Launcher. GameLauncher s
 Version 1, specified in `.scratch/launcher-v1/spec.md`:
 
 - Sources: installed Steam games, read from local files, and manually added executables.
-- A cover grid with an always-compact navigation rail on the left, labels under its icons and Hidden and Settings at its foot; search in the title bar, three sort orders, and views for favorites, recent, hidden and each source.
+- A cover grid with a compact navigation rail on the left that never widens into a pane, labels under its icons and Hidden and Settings at its foot; search in the title bar; in a narrow window the rail folds behind a menu button and the search into an icon button. Three sort orders, and views for favorites, recent, hidden and each source.
 - Favorites and hidden games; uninstalled Steam games stay in the library as not installed.
 - Time played, counted for games started from the launcher.
-- A single click on a cover opens the game's page; double-click and Enter start the game; right-click opens the actions menu.
+- A single click on a cover opens the game's page; double-click, Enter and the Play that a hovered cover shows start the game; right-click opens the actions menu.
 - A game page, specified after v1 in `.scratch/game-page/spec.md` and restyled in `.scratch/store-ux/spec.md`: a header of the game's Steam hero art faded into the page, or of its cover enlarged and blurred; the cover, the name, the time played and when it was last played, Play, favorite, hide and, for a game added by hand, remove and its details, changed in place.
 
 Constraints:
