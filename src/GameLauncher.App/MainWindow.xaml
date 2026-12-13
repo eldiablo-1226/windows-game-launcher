@@ -37,7 +37,7 @@
             <!-- Bound to the text itself, which changes with every keystroke: the box's TextChanged event is
                  held back for a moment, for boxes that look their suggestions up. Enter takes the keyboard to what
                  the search found. -->
-            <AutoSuggestBox x:Name="SearchBox" x:Uid="SearchBox" MaxWidth="800" VerticalAlignment="Center" QueryIcon="Find"
+            <AutoSuggestBox x:Name="SearchBox" x:Uid="SearchBox" MaxWidth="532" VerticalAlignment="Center" QueryIcon="Find"
                             QuerySubmitted="Search_QuerySubmitted" LostFocus="SearchBox_LostFocus" SizeChanged="TitleBar_SizeChanged"
                             Text="{x:Bind ViewModel.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <Button x:Name="SearchButton" x:Uid="SearchButton" Style="{StaticResource SubtleButtonStyle}" Width="40"

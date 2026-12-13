@@ -18,7 +18,7 @@ rail with labels under icons.
   Record both outcomes in Comments and in `design.md`'s Changelog.
 - **Title bar:**
   - 48 px high, with the app's name and no icon (amendment 1);
-  - the search box with `MaxWidth=800`, centred on the window; localized Back and pane-button tooltips;
+  - the search box with `MaxWidth=532`, centred on the window; localized Back and pane-button tooltips;
   - Back is hidden in a wide window outside the game page, and visible but disabled in Minimal mode (amendment 2);
   - Back is enabled where `Navigation.IsBackEnabled = shown` is today, and its click goes where
     `Navigation_BackRequested` goes;
@@ -279,3 +279,6 @@ Screenshots, in `C:\Users\el-diablo\AppData\Local\Temp\claude\s\516710597540\scr
   its items.
 - The Store draws its unselected icons and labels grey, and shows the selected item's icon alone, filled in the accent
   colour, without its label.
+
+### 2026-12-13 — the search box is 532 epx wide, as the Store's
+The author asked for the Store's width: `MaxWidth="532"` (the Store's 798 physical px at 150 %), centred on the window as before. Checked on a screenshot at 1600 × 1000 epx.

@@ -91,7 +91,7 @@ app's GPU time; EN/RU strings; PRODUCT.md updated first.
   - the search box, Back and toggle as passthrough regions (`InputNonClientPointerSource`), recomputed on
     `SizeChanged`, on `XamlRoot.Changed` (scale) and when the narrow-window search expands.
 - **Spike pass criteria for A — all must hold:**
-  - search stretches to `MaxWidth=800`, centred on the window;
+  - search stretches to `MaxWidth=532` (the Store's 798 physical px at 150 %), centred on the window;
   - caption buttons are 48 px (`PreferredHeightOption=Tall`);
   - Back and toggle tooltips can be set to localized strings;
   - Back can be hidden in wide mode and shown disabled in Minimal mode (amendment 2).
@@ -249,7 +249,7 @@ Step 5 needs steps 1 and 2. Each numbered step is one reviewable change.
 **3. Shell.** Files: `MainWindow.xaml`, `MainWindow.xaml.cs`, `App.xaml`, `Strings/*/Resources.resw`.
 
 Title bar (per D2's spike):
-- 48 px high, with the name; search with `MaxWidth=800`, centred on the window; localized Back and toggle tooltips.
+- 48 px high, with the name; search with `MaxWidth=532`, centred on the window; localized Back and toggle tooltips.
 - Back: hidden in a wide window outside the game page; visible but disabled in Minimal mode (amendment 2).
 - Back is enabled where `Navigation.IsBackEnabled = shown` is today (`MainWindow.xaml.cs:359`). Its click goes
   where `Navigation_BackRequested` goes today (`:414`), and that handler and `IsBackButtonVisible`
@@ -640,3 +640,5 @@ judgement call.
   pixels at 150 %: its caption buttons are 69×48, the standard 46 epx × 1.5, so its 108×93 rail items are 72×62 epx.
   The 108 was those physical pixels read as epx. D4, the summary, the ADR and spec AC 3 now say 72 epx. The search's
   `MaxWidth=800` came from the same misread (the Store's box is 798 physical px, about 532 epx); it is unchanged.
+- 2026-12-13, after ticket 05: the search box's `MaxWidth` is 532 epx, not 800. The 800 read the Store's 798 physical px
+  as epx, as the rail's 108 was (the author asked for the Store's width).
