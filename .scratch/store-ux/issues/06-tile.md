@@ -1,6 +1,6 @@
 # 06 — The tile: name strip, hover strip, Play, shimmer and glow
 
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: 02, 05
 Spec: `.scratch/store-ux/spec.md` — acceptance criteria 7–13, 21, 23; amendment 3
 Design: `.scratch/store-ux/design.md` — D3 and its rule; step 4 (template contract, strips, cover flight, hover strip,
@@ -45,23 +45,23 @@ Each tile in the grid becomes a Store card.
 
 ## Acceptance criteria
 
-- [ ] A cover that is still decoding shimmers; once it is decoded, the shimmer is gone. (AC 7)
-- [ ] A lifted tile glows in its cover's colour. A colourless cover, or no cover, keeps today's neutral shadow.
+- [x] A cover that is still decoding shimmers; once it is decoded, the shimmer is gone. (AC 7)
+- [x] A lifted tile glows in its cover's colour. A colourless cover, or no cover, keeps today's neutral shadow.
   (AC 8)
-- [ ] The name is on a strip at the bottom of the cover; nothing is under the tile. (AC 9)
+- [x] The name is on a strip at the bottom of the cover; nothing is under the tile. (AC 9)
 - [ ] On hover the strip grows and shows time played, last played and Play. Narrator reads time played in the
   tile's name. The tile's Play has a UIA name ("Play" and the game's name) and a tooltip. (AC 10)
-- [ ] Play starts the game. A click elsewhere opens the page. Enter and double-click behave as before. A failed
+- [x] Play starts the game. A click elsewhere opens the page. Enter and double-click behave as before. A failed
   launch from Play shows the failure bar and returns focus to this tile. (AC 11)
-- [ ] An uninstalled game: no Play, "Not installed" visible, its name strip not dimmed. (AC 12)
-- [ ] The favorite mark, the focus ring, a failed cover and the cover flight both ways still work. The strips are
+- [x] An uninstalled game: no Play, "Not installed" visible, its name strip not dimmed. (AC 12)
+- [x] The favorite mark, the focus ring, a failed cover and the cover flight both ways still work. The strips are
   hidden during the flight back and shown once it lands or is cancelled. A tile recycled meanwhile shows its
   strips. (AC 13)
-- [ ] Animations off: no shimmer motion, and no scale or lift; the glow, the edge and the hover strip appear at once.
-- [ ] High contrast: no glow, no shimmer, and solid strips.
+- [x] Animations off: no shimmer motion, and no scale or lift; the glow, the edge and the hover strip appear at once.
+- [x] High contrast: no glow, no shimmer, and solid strips.
 - [ ] Five runs, medians compared: the GPU pass rule holds for the scroll and hover passes on the default GPU
   (RX 9070 XT). `first-frame-ms` ≤ 1000, and no UI-thread frame over 33 ms. The medians go in Comments. (AC 21)
-- [ ] `dotnet test` passes; every new string is in EN and RU.
+- [x] `dotnet test` passes; every new string is in EN and RU.
 
 ## Notes
 
@@ -81,3 +81,225 @@ Each tile in the grid becomes a Store card.
   name on screen, not only in the build.
 
 ## Comments
+### 2026-12-13 — the tile, spike D3 and the checks, on branch `store-ux/06-tile`
+
+Built and checked. Two boxes stay open. The GPU box: the GPU pass rule fails in the hover pass, 0.247 ms of GPU
+time per frame against a limit of 0.204, and the author decides what to do about it. AC 10: Narrator needs a person.
+Status `ready-for-human`.
+
+**Commits**
+
+- `6b44fd6` feat: the tile as a Store card. Name strip, hover strip with time played and Play, shimmer, glow, and the
+  strips around the cover flight back.
+- `0e2667f` fix: the grid's `ItemContainerStyle` stretches each tile over its container. Without it every tile but
+  the first was clipped flat to its rest bounds when lifted (see "The clip" below).
+- The docs commit with these Comments and the `design.md` Changelog.
+
+**Spike D3: acrylic fails; the darkening gradient ships**
+
+- What was measured: an in-app `AcrylicBrush` (tint `#202020` at 0.35, luminosity 0.6) on every name strip. Five
+  alternating `--benchmark` runs against `.omc\baseline-build\` on the RX 9070 XT at 160 Hz, on the tree before the fix described
+  below.
+- Median GPU ms per frame (spread), against the limits:
+  - scroll 0.493 (0.094), limit 0.277;
+  - looking 0.495 (0.157), limit 0.302;
+  - hover 0.482 (0.169), limit 0.234.
+- That is about 2.5 times the baseline. Two of the five acrylic runs had UI-thread frames over 33 ms in the looking
+  and hover passes: up to 35 in one pass, the longest 87 ms. No baseline run had any.
+- The acrylic does blur. On a PrintWindow capture, its strip over a checkerboard is one even tint.
+- Repeated on the fixed tree (`0e2667f`), five alternating rounds of the baseline, acrylic strips and the gradient:
+  - scroll 0.697, against a limit of 0.242;
+  - looking 0.698, against 0.255;
+  - hover 0.680, against 0.201.
+
+  That is about four times the baseline (0.179, 0.201 and 0.158). Without the clip, the acrylic costs more than on
+  `6b44fd6`. In the same series the gradient tile measured 0.202, 0.222 and 0.247, the same hover failure as in the
+  GPU check below.
+- Recorded in the `design.md` Changelog.
+
+**Built as design step 4, with these differences**
+
+- Play's tooltip is the existing "Play" string (`PlayMenuItem/Text`, through `LibraryViewModel.PlayText`). Play's UIA
+  name is the one new string, `TilePlay`: "Play {0}" and "Играть: {0}".
+- The shimmer's one compositor animation moves the shared brush's `StartPoint` and `EndPoint`. This sweeps the band
+  as an offset would.
+- An icon cover is asked for its colour like any other cover, so its tile may glow. A tile with no cover, or with a
+  colourless cover, keeps the black shadow.
+- `x:Phase="2"` for the strip image does not apply: the gradient has no image.
+- New, not in the design: the `ItemContainerStyle` of `0e2667f`, described in the next section.
+
+**The clip, found in the checks and fixed in `0e2667f`**
+
+- On `6b44fd6`, only the first tile visibly lifted. Every other tile kept its rest outline when hovered: no scale, no
+  lift, no lit edge, and no shadow or glow past its rest bounds. Its hover strip still grew inside. On `main`, all nine
+  tiles of the first row lift: the top edge goes from 287 to 281 px.
+- The cause was layout rounding at 150 %:
+  - the card is 225 epx high, which is 337.5 px;
+  - measured, the first tile's root wanted 158 × 233.333 epx, but the others wanted 158 × 232.667 while they drew
+    225.333 + 8;
+  - the `GridViewItem`'s presenter centres its content at the desired size, because `VerticalContentAlignment` is
+    Center. It gave these tiles a 232.667 slot and clipped them to it, which cut the raised card and its shadow at the
+    rest bounds.
+- These were tried and ruled out: the strips, Play, the hit-test flag, the glow, `Present`, `Placed`, XAML `Scale` and
+  `Translation` instead of the animations, a 14 epx bottom margin, `MinHeight`, `UseLayoutRounding="False"` on the
+  root, and a Grid root. An explicit `ItemsWrapGrid` item size clipped every tile.
+- The fix: the container stretches its content, with `HorizontalContentAlignment` and `VerticalContentAlignment` set
+  to `Stretch`. The tile now fills its slot instead of being centred in it at a size a pixel short. After the fix, all
+  nine tiles lift to 281 with rounded corners, and the glow shows.
+- The clip also cost GPU time. A five-round series before the fix measured:
+  - scroll 0.271, against a limit of 0.237;
+  - looking 0.301, against 0.267;
+  - hover 0.338, against 0.207.
+
+  For the figures after the fix, see the GPU check below.
+
+**How it was checked**
+
+- Builds:
+  - the Release publish of `0e2667f`;
+  - uncommitted check builds, which are copies of the tree with hooks:
+    - the benchmark window stays open;
+    - chosen tiles are hovered 3 s after they appear;
+    - light theme, set in the app's own process;
+    - a cover source set 4 s late, for the shimmer;
+    - Motion's `Settings.AnimationsEnabled` read as false;
+    - high contrast in the app's own process. `Contrast.HighContrast` is forced on, and the process's own
+      `SystemParametersInfoW`/`GetSysColor` imports answer with a high-contrast black palette, so XAML draws its
+      HighContrast theme;
+    - acrylic strips;
+    - variants with parts removed.
+- Every run was a `--benchmark` or `--benchmark-steam` run, or a `--data-folder` run on a temp copy of a test library
+  with a made-up Steam. `%LOCALAPPDATA%\GameLauncher` was not touched.
+- Screens are PrintWindow captures of the launcher's window alone. Hover in the captures comes from the hook, not from
+  the pointer.
+- Windows' "Animation effects" setting is **on** on this machine, though the ticket's Notes say off. The apps' theme
+  is dark. Neither was changed. Motion was therefore seen on ordinary builds.
+- A temp cleanup emptied the scratchpad at about 20:30, during the checks. The screenshots taken before then are
+  gone, and what they showed is written below from the session's notes. Every screenshot named in the report was taken
+  after the fix.
+
+Per box:
+
+- AC 7, shimmer (ticked):
+  - On a check build that sets the cover's source 4 s late, the cards shimmer: the band shows at 2.6 s. At 8 s the
+    decoded covers show without it.
+  - Seen before the cleanup: the shimmer stops on recycle, and there is no shimmer on an icon cover or with no cover.
+- AC 8, glow (ticked):
+  - All nine tiles of the first row were hovered at once. Against rest, the colour under each lifted tile moves toward
+    its cover's hue:
+    - green cover: G +45, R +27;
+    - red cover: R +43, G +28;
+    - teal cover: B +49, R +28.
+  - Two covers with no dominant colour moved evenly: +10/+10/+13 and +12/+12/+12.
+  - Under `--benchmark-steam`, where there are no covers, the lifted shadow is neutral: R, G and B are within 1 of each
+    other.
+  - `CoverTintTests` holds a grey gradient to no colour.
+- AC 9 (ticked): at rest the name is on a strip at the bottom of the cover, and there is nothing under the tile. Seen
+  in both the dark and the light capture.
+- AC 10 (not ticked):
+  - Hovered, the strip grows and shows Play and the time played and last played, or "Not played yet" for a game never
+    played.
+  - Through UI Automation, Play's name is "Play <game>", or "Играть: <game>" in Russian, and its tooltip is "Play".
+  - The tile's name with time played is `TileName`, which is unchanged.
+  - Narrator itself needs a person.
+- AC 11 (ticked):
+  - Play was used through UI Automation and with the pointer, in a temp data folder.
+  - On `Character Map (test)`, Play started Character Map, which was closed afterwards, and the window minimized as
+    before.
+  - On the broken test game, the failure bar showed and focus went back to its tile.
+  - A press on Play does not sink the tile.
+  - A click elsewhere on the card opens the page. Enter and double-click work as before.
+- AC 12 (ticked): an uninstalled game shows "Not installed" at the top left and has no Play. Its name strip is not
+  dimmed.
+- AC 13 (ticked):
+  - Checked: the favorite mark, the focus ring, a failed cover (the name shows), and the cover flight both ways.
+  - The strips are hidden during the flight back and come back once it lands.
+  - A check build delayed the flight back by 4 s, so that it could not start. The strips stayed hidden at 0.4, 2.8 and
+    3.9 s, and were shown at 4.28 s, once the start had failed.
+  - A tile recycled during the flight shows its strips.
+  - All of this was seen on `6b44fd6`; `0e2667f` changes only how the container places the tile.
+- Animations off (ticked; seen on `6b44fd6`'s first tile, which the clip did not touch):
+  - the shimmer is static;
+  - a hovered tile neither scales nor lifts;
+  - the hover strip, the lit edge and the glow appear at once.
+- High contrast (ticked; simulated in the app's own process as above, with the system setting unchanged):
+  - the strips are solid system colours with system text, and Play is drawn in the theme's colours;
+  - there is no glow and no shimmer.
+- GPU (not ticked): see below.
+- Tests and strings (ticked): `dotnet test GameLauncher.slnx -p:Platform=x64` passes 272 of 272 after `0e2667f`. The
+  one new string is in EN and RU.
+
+**The GPU check**
+
+- The builds: the Release publish of `0e2667f`, against `.omc\baseline-build\` (`4077f9c`, ticket 02's baseline
+  build).
+- The runs:
+  - five of each switch per build, alternating;
+  - the monitor was on, and every run's frame median was 6.2–6.3 ms (160 Hz);
+  - 100.0 % of the GPU time was on the RX 9070 XT;
+  - all runs ended `ok`.
+- Two such series were run. The first started with a cold baseline run: first frame 742 ms, every GPU figure about
+  40 % up, and `--benchmark-steam`'s first frame at 1,875 ms. That widened the baseline's spreads enough for every pass
+  to pass: hover 0.248 against a limit of 0.308. The rule is judged on the second series, which has no such outlier.
+- A third series, the spike's repeat above, gave the same verdict: scroll 0.202 against a limit of 0.242, and hover
+  0.247 against 0.201.
+
+Median (spread, max − min), ms of GPU time per frame, second series:
+
+| Pass | baseline | limit: median + spread + 20 % | after | verdict |
+|---|---|---|---|---|
+| Scroll | 0.178 (0.011) | 0.225 | 0.205 (0.005) | pass |
+| Hover | 0.163 (0.008) | 0.204 | 0.247 (0.004) | **fail** |
+| Looking (not judged) | 0.202 (0.005) | 0.247 | 0.223 (0.009) | — |
+
+- Under 4.2 ms: yes. The highest run was 0.207 in the scroll pass and 0.250 in the hover pass.
+- UI-thread frames over 33 ms, per run:
+  - scroll pass: none, in any run of either switch;
+  - looking pass: 0, 0, 1, 1, 2, against the baseline's 0, 0, 0, 0, 1;
+  - hover pass: 0, 0, 1, 1, 1, against none for the baseline.
+
+  Longest frames, worst run: scroll 19.4 ms, looking 35.4, hover 36.2. The hover pass's 95th-percentile frame is
+  13.0 ms against 6.6, so about one hover frame in twenty takes two refreshes. The rule's "no UI-thread frame over
+  33 ms" therefore fails in the looking and hover passes. The plan's scroll-only wording ("no UI-thread scroll frame
+  over 33 ms") holds.
+- `first-frame-ms`: 398 (395–404) against 365 (364–376), under 1,000.
+- `--benchmark-steam`:
+  - first frame 343 (343–345) against 331 (330–332);
+  - grid ready 498 against 479;
+  - GPU 0.181 against 0.165;
+  - longest frame 18.8 ms against 12.5, none over 33 ms.
+- For information:
+  - covers asked for in the scroll: 1,161 against 848. The tile is 56 epx shorter now that no text sits under it, so
+    more tiles are on screen;
+  - memory at the end: 415 MB against 303.
+- For comparison, ticket 05 on `main` measured scroll 0.205 and hover 0.170. The scroll pass is back to ticket 05's
+  cost. The hover pass costs about 0.08 ms more per frame.
+
+What the hover pass pays for. These are check builds of the fixed tree, three alternating rounds each, with the
+median GPU ms per frame for scroll and hover and the hover pass's 95th-percentile frame:
+
+| Variant | scroll | hover | hover p95, ms |
+|---|---|---|---|
+| The tile as committed | 0.203 | 0.247 | 12.9 |
+| Hover strip collapsed | 0.197 | 0.204 | 7.1 |
+| Old tile height (56 epx more under the cover) | 0.200 | 0.235 | 12.9 |
+
+A second variant series, three rounds, in which the tile as committed measured 0.202, 0.245 and 12.9:
+
+| Variant | scroll | hover | hover p95, ms |
+|---|---|---|---|
+| No Play button | 0.192 | 0.229 | 7.1 |
+| No hover text | 0.198 | 0.243 | 12.8 |
+| No opacity animation on the hover strip (its clip alone hides it) | 0.203 | 0.214 | 13.0 |
+
+Most of the hover pass's extra cost comes from the hover strip: without it, the hover pass is at the limit, 0.204.
+Within the strip:
+- the opacity animation costs about 0.03 ms;
+- Play costs about 0.016 ms. Play also causes the frames that take two refreshes: without it, the hover pass's
+  95th-percentile frame is 7.1 ms;
+- the hover text costs next to nothing.
+
+The denser grid adds a little: 0.235 at the old height. Nothing short of removing the hover strip brings the hover pass
+under its limit. The author decides:
+- accept the cost: it stays far under the 4.2 ms clause;
+- or change the hover strip.

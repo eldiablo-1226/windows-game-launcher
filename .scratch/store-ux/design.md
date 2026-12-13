@@ -667,3 +667,24 @@ judgement call.
   - The rule's limits: scroll 0.251 ms, hover 0.203 ms. The measure itself costs nothing: against `aa6d4d5`, ten
     alternating runs each, its first-frame and UI-thread medians differ from `aa6d4d5`'s by less than `aa6d4d5`'s
     spread, or in the measured build's favour.
+- Spike D3 (ticket 06, 2026-12-13): **acrylic fails; the darkening gradient ships** (amendment 3). An in-app
+  `AcrylicBrush` (tint `#202020` at 0.35, luminosity 0.6) on a name strip over every tile, against
+  `.omc\baseline-build\`, five alternating `--benchmark` runs each on the RX 9070 XT at 160 Hz; median (spread):
+  - GPU ms per frame: scroll 0.493 (0.094) against the limit 0.277 (baseline 0.193, spread 0.045); looking 0.495
+    (0.157) against 0.302; hover 0.482 (0.169) against 0.234. About 2.5 times the baseline in every pass; under the
+    4.2 ms clause.
+  - UI-thread frames over 33 ms, in the scroll, looking and hover passes: 0, 16, 17 in the first acrylic run and 14,
+    25, 35 in the second (longest 87 ms; that run's frame median 8.3 ms); none in the other three, nor in any baseline
+    run. First frame 388-407 ms.
+  - The acrylic does blur: on a PrintWindow capture its strip over a white and yellow checkerboard of 40 px squares is
+    one even olive tint, with nothing of the squares above it, and not the red fallback colour.
+  - Repeated on ticket 06's fixed tree (`0e2667f`, below), five alternating rounds: scroll 0.697 against 0.242,
+    looking 0.698 against 0.255, hover 0.680 against 0.201; about four times the baseline. The verdict stands.
+- Ticket 06 (2026-12-13), the tile:
+  - The grid's `ItemContainerStyle` stretches each tile over its container (`HorizontalContentAlignment` and
+    `VerticalContentAlignment` `Stretch`). Layout rounding at 150 % measured most tiles a pixel shorter than they draw
+    (the 225 epx card is 337.5 px). The container centred them at that size and clipped the raised card and its shadow
+    at the rest bounds, so on hover only the first tile visibly lifted.
+  - Step 4's GPU pass rule fails in the hover pass: 0.247 ms of GPU time per frame against a limit of 0.204 (baseline
+    0.163, spread 0.008). The scroll pass holds, 0.205 against 0.225. The hover strip is most of the cost: 0.204
+    without it. Left to the author; the figures are in ticket 06's Comments.
