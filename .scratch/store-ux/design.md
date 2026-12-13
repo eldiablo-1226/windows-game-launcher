@@ -656,3 +656,14 @@ judgement call.
   copy of the build is gone. The per-adapter shares stay in the benchmark's output as information. A run counts only
   with the display on (frame intervals about 6.25 ms, 160 Hz): ticket 02's first runs were taken at 32 Hz with the
   monitor off.
+- Step M's baseline (ticket 02, 2026-12-13): today's UI, `main` at `4077f9c` (`.omc\baseline-build\`), on the RX 9070 XT
+  at 160 Hz with the monitor on, five runs per switch; median (spread, max − min):
+  - `--benchmark`: first frame 370 ms (11). GPU ms per frame: scroll 0.202 (0.009), looking 0.228 (0.012), hover
+    0.163 (0.007); `gpu-share-AMD-Radeon-RX-9070-XT` 100.0 in every pass. Longest UI-thread frame: scroll 13.2 ms
+    (5.9), looking 26.7 (14.3), hover 19.2 (9.2); frames over 33 ms 0 in every pass (one run had one, 39.7 ms, in the
+    looking pass).
+  - `--benchmark-steam`: first frame 337 ms (11), grid ready 482 ms (11); GPU 0.199 ms per frame (0.024); longest
+    frame 12.6 ms (0.1), none over 33 ms.
+  - The rule's limits: scroll 0.251 ms, hover 0.203 ms. The measure itself costs nothing: against `aa6d4d5`, ten
+    alternating runs each, its first-frame and UI-thread medians differ from `aa6d4d5`'s by less than `aa6d4d5`'s
+    spread, or in the measured build's favour.

@@ -1,6 +1,6 @@
 # 02 — The GPU measure and the hover pass
 
-Status: ready-for-agent
+Status: done
 Blocked by: none
 Spec: `.scratch/store-ux/spec.md` — acceptance criterion 21; amendment 3
 Design: `.scratch/store-ux/design.md` — Decision Drivers; step M; step 4, GPU pass rule; Verification Steps
@@ -34,15 +34,16 @@ anything visible changes.
   *(Eight full-window drop shadows with an animated blur: 0.693 → 0.902 ms per frame in the scroll, 0.781 → 0.963
   in the hover pass, against spreads of 0.024 at most. A full-window acrylic did not blur here and moved nothing:
   see Comments. Neither build was committed.)*
-- [ ] The baseline runs are on the default GPU (RX 9070 XT) with the display on: the scroll's frame intervals are
-  about 6.25 ms (160 Hz), not 31 ms. *(The first runs, with the monitor off at a 32 Hz frame clock, do not count.)*
-- [ ] Baseline medians and spreads on the default GPU are recorded in Comments and in `design.md`'s Changelog.
-- [ ] `first-frame-ms` and the UI-thread frame figures are unchanged by the measure itself, within the old runs'
+- [x] The baseline runs are on the default GPU (RX 9070 XT) with the display on: the scroll's frame intervals are
+  about 6.25 ms (160 Hz), not 31 ms. *(The first runs, with the monitor off at a 32 Hz frame clock, do not count.
+  Every run of 2026-12-13 evening had a frame median of 6.2–6.3 ms and a 100.0 % share on the RX 9070 XT.)*
+- [x] Baseline medians and spreads on the default GPU are recorded in Comments and in `design.md`'s Changelog.
+- [x] `first-frame-ms` and the UI-thread frame figures are unchanged by the measure itself, within the old runs'
   spread.
-  *(Unchanged against `main` in alternating runs, but at the 32 Hz clock, where a cost under some 25 ms per frame
-  would not show. To be checked again at 160 Hz. One look at the library is longer in about half the runs of this
-  build: see Comments.)*
-- [x] `dotnet test` passes. *(200 tests, green.)*
+  *(At 160 Hz, ten alternating runs each against `aa6d4d5`: every median differs from `aa6d4d5`'s by less than its
+  spread, or in the measured build's favour. The occasional long look, with one looking frame over 33 ms, is in
+  both builds: see Comments.)*
+- [x] `dotnet test` passes. *(200 tests, green; 272 on `main` at `cc04f96`.)*
 
 ## Notes
 
@@ -231,3 +232,98 @@ gets the figures once the integrated runs are in.
   screenshot that it blurs.
 - The temporary shadow build once ended with 0xC000027B after writing its `ok` line (1 run of 4). No run of this
   branch's own builds did.
+
+### 2026-12-13 — the baseline at 160 Hz, on branch `store-ux/02-baseline`
+
+The baseline is taken again with the monitor on, on the default GPU alone. The author declined to set "Power
+saving" (2026-12-13), so there are no integrated-GPU runs: the 90 % check is gone from the rules and
+`.omc\igpu-build\` is deleted (`design.md`'s Changelog). The measure costs nothing at 160 Hz either. Every box is
+ticked; Status: done. The "Next" steps of the first Comment are replaced by this one.
+
+**Conditions**
+
+- The machine of the first Comment, with the monitor on: Windows lists it present ("Generic Monitor"), and the
+  RX 9070 XT drives it at 3840 × 2160, 160 Hz. The author was at the machine.
+- The display was checked first: one `--benchmark` run from `.omc\baseline-build\` gave 1,276 scroll frames in 8 s,
+  frame median 6.2 ms, p95 6.6. Every later run had its scroll's frame median at 6.2–6.3 ms.
+- No input was sent to the machine: the earlier scripts' mouse nudge before each run was dropped. A display-required
+  power request (`SetThreadExecutionState`, as a video player makes) was held through the runs. No setting changed.
+- The builds, all `dotnet publish GameLauncher.slnx -c Release -p:Platform=x64`:
+  - the baseline: `.omc\baseline-build\`, `main` at `4077f9c`, today's UI with the measure (`version=1.0.0+4077f9c…`);
+  - `main` before the measure: `aa6d4d5`, built in a temporary `git worktree` with
+    `-p:SourceRevisionId=aa6d4d5-main`; its publish folder was copied out and the worktree removed;
+  - `main` at `cc04f96`, for ticket 05's GPU check (its Comments).
+- One series: the three builds in turn, the order rotated by one each round, five rounds; in each round every build
+  ran `--benchmark`, then every build `--benchmark-steam`; 2 s apart, one at a time. Before it, one uncounted
+  `--benchmark-steam` run of each fresh build, to warm the file cache. Then five more rounds of `--benchmark`,
+  `aa6d4d5` and the baseline alternating. All 40 counted runs, the two warm-ups and the display check wrote `ok` and
+  ended with 0.
+
+**Baseline, RX 9070 XT, 160 Hz.** `.omc\baseline-build\`, five runs per switch. Median, with the spread (max − min)
+in brackets.
+
+`--benchmark`: first frame 370 ms (11).
+
+| Pass | frames | frame median / p95 / longest, ms | frames over 33 ms | GPU ms per frame | `gpu-share-AMD-Radeon-RX-9070-XT` |
+|---|---|---|---|---|---|
+| Scroll | 1,277 (2) | 6.2 / 6.6 / 13.2 (0 / 0 / 5.9) | 0 (0) | 0.202 (0.009) | 100.0 (0) |
+| Looking | 1,144 (16) | 6.3 / 12.9 / 26.7 (0 / 5.8 / 14.3) | 0 (1) | 0.228 (0.012) | 100.0 (0) |
+| Hover | 1,264 (8) | 6.3 / 6.6 / 19.2 (0.1 / 0.1 / 9.2) | 0 (0) | 0.163 (0.007) | 100.0 (0) |
+
+- Control figures: every pass ends at 31,975–32,000 px with 0 off-target frames; the scroll asks for 848 covers;
+  `hovers` equals `hover-frames` in every run.
+- Looks: 80 per run; one look takes 12.0 ms (0.6) as the median of a run, and 25.5 ms (13.3) as the longest.
+- The one frame over 33 ms: 39.7 ms in the looking pass of round 2, the run whose longest look was 37.6 ms. That is
+  the long look of the first Comment; `aa6d4d5` has it too (below).
+- Memory at the end: 306 MB (38).
+- GPU time per frame is about a third of the 32 Hz figures (0.202 against 0.690 in the scroll), each frame moving
+  the list 25 px rather than 125. The hover pass now costs less per frame than the plain scroll, in every run
+  (0.157–0.164 against 0.200–0.209), where at 32 Hz it cost more. Not looked into.
+
+`--benchmark-steam`:
+- first frame 337 ms (11); grid ready 482 ms (11);
+- scroll: 1,278 frames (1); frame median / p95 / longest 6.2 / 6.4 / 12.6 ms (0.1 / 0 / 0.1); frames over 33 ms
+  0 (0);
+- GPU 0.199 ms per frame (0.024); `gpu-share-AMD-Radeon-RX-9070-XT` 100.0 (0);
+- covers asked for 0; memory 247 MB (3).
+
+The GPU pass rule's limits from this baseline (design step 4): scroll 0.202 + 0.009 + 0.040 = 0.251 ms; hover
+0.163 + 0.007 + 0.033 = 0.203 ms; both far under 4.2 ms, so the absolute clause is the plain one.
+
+**The measure costs nothing at 160 Hz.** `aa6d4d5` (no measure, no hover pass) against `.omc\baseline-build\`,
+alternating. Median (min–max); ten runs each of `--benchmark` (both sets of five), five of `--benchmark-steam`.
+
+| Figure | `aa6d4d5` (no measure) | baseline build |
+|---|---|---|
+| `--benchmark` first frame, ms | 372.5 (366–376) | 368.5 (358–376) |
+| Scroll: frames in 8 s | 1,275 (1,274–1,276) | 1,276.5 (1,275–1,277) |
+| Scroll: frame median / p95, ms | 6.2 / 6.6 | 6.2 / 6.6 |
+| Scroll: longest frame, ms | 13.3 (12.9–15.9) | 13.2 (12.8–18.8) |
+| Scroll: frames over 33 ms | 0 (0–0) | 0 (0–0) |
+| Looking: frames | 1,140.5 (1,120–1,151) | 1,137.5 (1,132–1,148) |
+| Looking: frame p95, ms | 15.2 (12.5–18.7) | 17.6 (12.6–18.7) |
+| Looking: longest frame, ms | 26.5 (22.5–38.1) | 26.6 (25.4–39.7) |
+| Looking: frames over 33 ms | 0 (0–1); 1 run of 10 | 0 (0–1); 2 runs of 10 |
+| Looking: one look, median of the run, ms | 12.1 (11.8–12.4) | 12.05 (11.8–12.4) |
+| Looking: one look, longest of the run, ms | 25.3 (21.4–36.5) | 25.5 (24.3–37.6) |
+| `--benchmark-steam` first frame, ms | 333 (328–340) | 337 (330–341) |
+| Grid ready, ms | 479 (474–481) | 482 (479–490) |
+| Scroll: frames in 8 s | 1,274 (1,272–1,275) | 1,278 (1,278–1,279) |
+| Scroll: longest frame, ms | 18.8 (18.5–18.8) | 12.6 (12.6–12.7) |
+| Scroll: frames over 33 ms | 0 (0–0) | 0 (0–0) |
+
+- Every median of one build lies within the other's range, with three exceptions, none a cost:
+  - frame counts: the measured build gets 1–4 frames more in 8 s, as at 32 Hz, because its stopwatch starts after
+    the read;
+  - grid ready: 482 ms against `aa6d4d5`'s 474–481, 3 ms apart, less than either build's spread;
+  - `--benchmark-steam`'s longest frame, shorter with the measure (below).
+- The looking pass's p95 falls in two groups in both builds, 12.5–12.9 ms or 17.2–18.7 ms, so its median moves with
+  how the runs split.
+- **The long look settles.** At 160 Hz both builds have it: a look of 35–38 ms, and with it the pass's one frame over
+  33 ms, in 1 of 10 runs of `aa6d4d5` (38.1 ms) and 2 of 10 of the baseline (36.2 and 39.7 ms). It is not the
+  measure's. At 32 Hz it showed only in this branch's build, where it fell in about half the runs.
+- `--benchmark-steam`'s longest frame is shorter with the measure (12.6 against 18.8 ms), the other way from a
+  cost; its first frame and grid are within each other's range.
+
+Logs, in `C:\Users\el-diablo\AppData\Local\Temp\claude\s\516710597540\scratchpad\`: `series-160.log` (the 30 runs)
+and `series-160-cost2.log` (the 10 more).
