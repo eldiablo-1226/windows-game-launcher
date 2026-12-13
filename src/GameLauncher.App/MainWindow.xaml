@@ -274,27 +274,34 @@
                         </FlyoutBase.AttachedFlyout>
                         <GridView.ItemTemplate>
                             <DataTemplate x:DataType="core:Game">
-                                <!-- More room under a tile than over it: its name goes with its own cover, not with
-                                     the one below. -->
-                                <StackPanel Width="150" Margin="4,4,4,14" Spacing="6"
+                                <!-- Nothing under the cover: its name is on it. A screen reader hears the time played
+                                     with the name all the same. -->
+                                <StackPanel Width="150" Margin="4"
                                             AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, TimePlayed, LastPlayed, Installed, Favorite)}">
                                     <!-- A neutral card, and on it one of three: a cover that fills it, cropped around
                                          its middle; the icon of the game at its own size, never stretched to the
                                          card; or the name of a game that has neither, or whose picture cannot be
                                          shown. The text of a tile comes first and its picture in a later phase, so
-                                         a tile that is scrolled past quickly never decodes one. The card's stroke
+                                         a tile that is scrolled past quickly never decodes one; until a cover is
+                                         decoded, a band of light sweeps the card (Motion.Shimmer). The card's stroke
                                          lies on top of them all: as a border of the card itself it would keep the
                                          card from rounding the cover's corners. A game that is not installed has
                                          its card dimmed and a label over it, which is not dimmed. A favorite has the
                                          system's filled star in a corner, on a plate that keeps it apart from the
-                                         cover. The edge is lit from above (TileStrokeBrush). Under the pointer the
-                                         whole of it comes up by its middle, Motion casts its shadow from the first
-                                         child, and its top edge brightens: the last child. The keyboard's focus is a
-                                         ring round the card, the child before it, which Motion shows. The card is what
-                                         flies into a game's page and back (CoverCard). -->
+                                         cover. The name is on a strip along the cover's bottom, out of the card, so
+                                         that it is never dimmed; under the pointer a taller strip comes up over it,
+                                         with the time played and Play. The edge is lit from above (TileStrokeBrush).
+                                         Under the pointer the whole of it comes up by its middle, Motion casts its
+                                         shadow, in the cover's colour, from the first child, and its top edge
+                                         brightens: the last child. The keyboard's focus is a ring round the card, the
+                                         child before it, which Motion shows. The card is what flies into a game's page
+                                         and back (CoverCard). Motion knows these children by their places: their order
+                                         is its contract. -->
                                     <Grid Width="150" Height="225" CenterPoint="75,112.5,0">
                                         <!-- Where Motion puts the tile's shadow, behind the card. -->
                                         <Border />
+                                        <!-- Its first child is the name that takes the cover's place (Cover_ImageFailed),
+                                             its second the shimmer's host. -->
                                         <Grid x:Name="CoverCard" CornerRadius="{StaticResource TileCornerRadius}" Opacity="{x:Bind local:LibraryViewModel.CardOpacity(Installed)}"
                                               Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                                             <TextBlock Text="{x:Bind Name}" Margin="12"
@@ -303,7 +310,8 @@
                                                        TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                                        Style="{StaticResource SubtitleTextBlockStyle}"
                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            <Image x:Phase="1" Stretch="UniformToFill" ImageFailed="Cover_ImageFailed"
+                                            <Border />
+                                            <Image x:Phase="1" Stretch="UniformToFill" ImageOpened="Cover_ImageOpened" ImageFailed="Cover_ImageFailed"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                                    Source="{x:Bind local:LibraryViewModel.CoverPicture(Cover, CoverIsIcon)}" />
                                             <Viewbox MaxWidth="96" MaxHeight="96" StretchDirection="DownOnly">
@@ -314,7 +322,7 @@
                                                     BorderBrush="{ThemeResource TileStrokeBrush}" />
                                         </Grid>
                                         <Border Visibility="{x:Bind local:LibraryViewModel.NotInstalledMark(Installed)}"
-                                                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="8" Padding="8,2,8,4"
+                                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6" Padding="8,2,8,4"
                                                 CornerRadius="4" BorderThickness="1"
                                                 Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
@@ -328,6 +336,42 @@
                                             <FontIcon Glyph="&#xE735;" FontSize="14"
                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                         </Border>
+                                        <!-- The name strip: the name on the cover's bottom, over a shade that keeps it
+                                             legible on any picture. -->
+                                        <Grid VerticalAlignment="Bottom" CornerRadius="0,0,8,8" Padding="{StaticResource TileStripPadding}"
+                                              Background="{ThemeResource TileStripBrush}">
+                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource TileStripName}" />
+                                        </Grid>
+                                        <!-- The hover strip: under the pointer it comes up over the name strip from the
+                                             cover's bottom edge, clipped by its own corners, with the time played, when
+                                             the game was last played, Play for a game that is installed, and the name
+                                             where the name strip has it. Hidden at rest, and Play with it: Play is no tab
+                                             stop either, for Enter on the tile starts the game. -->
+                                        <Grid VerticalAlignment="Bottom" CornerRadius="0,0,8,8">
+                                            <Grid Padding="{StaticResource TileHoverStripPadding}" RowSpacing="6" ColumnSpacing="8"
+                                                  Opacity="0" IsHitTestVisible="False" Background="{ThemeResource TileHoverStripBrush}">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{x:Bind local:LibraryViewModel.HoverText(TimePlayed, LastPlayed)}"
+                                                           TextWrapping="Wrap" MaxLines="4" VerticalAlignment="Center"
+                                                           Style="{StaticResource TileStripDetail}" />
+                                                <Button Grid.Column="1" Visibility="{x:Bind Installed}" IsTabStop="False"
+                                                        Style="{StaticResource AccentButtonStyle}" Width="32" Height="32" Padding="0"
+                                                        CornerRadius="16" VerticalAlignment="Center" Click="TilePlay_Click"
+                                                        AutomationProperties.Name="{x:Bind local:LibraryViewModel.PlayName(Name)}"
+                                                        ToolTipService.ToolTip="{x:Bind local:LibraryViewModel.PlayText}">
+                                                    <FontIcon Glyph="&#xE768;" FontSize="14" />
+                                                </Button>
+                                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{x:Bind Name}"
+                                                           Style="{StaticResource TileStripName}" AutomationProperties.AccessibilityView="Raw" />
+                                            </Grid>
+                                        </Grid>
                                         <!-- Drawn as the system draws its focus ring, a step outside the card's corners
                                              (TileCornerRadius 8). -->
                                         <Border Margin="-3" CornerRadius="11" BorderThickness="2" Visibility="Collapsed"
@@ -338,16 +382,6 @@
                                         <Border CornerRadius="{StaticResource TileCornerRadius}" BorderThickness="1" Opacity="0"
                                                 BorderBrush="{ThemeResource TileHighlightBrush}" />
                                     </Grid>
-                                    <!-- The name of a tile under the pointer stays as legible as the others: the
-                                         system's grid would grey it while the cover comes forward. -->
-                                    <StackPanel>
-                                        <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                                   Style="{StaticResource BodyStrongTextBlockStyle}"
-                                                   Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                        <TextBlock Text="{x:Bind local:LibraryViewModel.TimePlayedText(TimePlayed, LastPlayed)}"
-                                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    </StackPanel>
                                 </StackPanel>
                             </DataTemplate>
                         </GridView.ItemTemplate>

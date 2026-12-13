@@ -171,6 +171,18 @@ public sealed partial class LibraryViewModel : ObservableObject
         : time < TimeSpan.FromHours(1) ? string.Format(Strings.GetString("TimePlayed_Minutes"), time.Minutes)
         : string.Format(Strings.GetString("TimePlayed_Hours"), (int)time.TotalHours, time.Minutes);
 
+    /// <summary>What a tile's hover strip says: the time played, and when the game was last played, as its page says it.</summary>
+    public static string HoverText(TimeSpan time, DateTimeOffset? lastPlayed) =>
+        lastPlayed is { } last
+            ? TimePlayedText(time, lastPlayed) + "\n" + string.Format(Strings.GetString("GameLastPlayed"), last.LocalDateTime)
+            : TimePlayedText(time, lastPlayed);
+
+    /// <summary>The name of a tile's Play for a screen reader: Play, and the game.</summary>
+    public static string PlayName(string name) => string.Format(Strings.GetString("TilePlay"), name);
+
+    /// <summary>The tooltip of a tile's Play: the word its menu item has.</summary>
+    public static string PlayText { get; } = Strings.GetString("PlayMenuItem/Text");
+
     // What a tile shows on its card is one of three: a cover that fills it, an icon in its middle, or the name
     // of a game that has neither. The grid asks for the pictures each time a tile comes into view, which makes
     // one bitmap per tile on screen and none for the rest of the library.

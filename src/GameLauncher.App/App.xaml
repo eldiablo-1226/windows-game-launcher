@@ -41,6 +41,30 @@
             <x:Double x:Key="TileShadowLight">0.16</x:Double>
             <CornerRadius x:Key="TileCornerRadius">8</CornerRadius>
 
+            <!-- A cover still being decoded: a band of light sweeps its card, then rests a moment, and again. The band
+                 is white in the dark theme and black in the light one, at the strength of its colour's alpha. -->
+            <x:String x:Key="MotionShimmer">00:00:01.600</x:String>
+            <Color x:Key="TileShimmerDark">#14FFFFFF</Color>
+            <Color x:Key="TileShimmerLight">#0F000000</Color>
+
+            <!-- The strips over a cover: its name, and under the pointer a taller strip with the time played and Play.
+                 Each is a shade that comes in from clear at its top, so that it has no hard edge, and is dark enough
+                 under the text for white to stand out on any picture: 55 % black at the name's top, and 60 % at the
+                 hover strip's first line, give white text at least 4.7 to 1 over a white cover. The text keeps clear
+                 of the shade's start by the strip's top padding; the name sits where both strips have it, so that
+                 the hover strip's own covers it exactly. -->
+            <Thickness x:Key="TileStripPadding">10,24,10,9</Thickness>
+            <Thickness x:Key="TileHoverStripPadding">10,20,10,9</Thickness>
+            <Style x:Key="TileStripName" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TileStripTextBrush}" />
+                <Setter Property="TextWrapping" Value="NoWrap" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+            <Style x:Key="TileStripDetail" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TileStripTextBrush}" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+
             <!-- The cover tint: the glow of a cover's own colour behind a game page's header, at this opacity at its
                  middle, behind the cover, and none at its edge. Lower in the light theme than in the dark one; with
                  high contrast there is none. Where the glow is strongest under text, the brightest colour a cover can
@@ -69,7 +93,9 @@
             </Style>
 
             <!-- The edge of a cover: light falls from above, so its top catches the light and its bottom is in
-                 shade, instead of one flat line all round. The highlight is the edge under the pointer. -->
+                 shade, instead of one flat line all round. The highlight is the edge under the pointer. The strips'
+                 shades are the same in both themes, for they lie on pictures and not on the window; with high
+                 contrast they are the window's own colours, solid. -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Default">
                     <LinearGradientBrush x:Key="TileStrokeBrush" StartPoint="0,0" EndPoint="0,1">
@@ -81,6 +107,17 @@
                         <GradientStop Offset="0" Color="#66FFFFFF" />
                         <GradientStop Offset="0.35" Color="#00FFFFFF" />
                     </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="TileStripBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#00000000" />
+                        <GradientStop Offset="0.45" Color="#8C000000" />
+                        <GradientStop Offset="1" Color="#B3000000" />
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="TileHoverStripBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#00000000" />
+                        <GradientStop Offset="0.2" Color="#99000000" />
+                        <GradientStop Offset="1" Color="#C7000000" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="TileStripTextBrush" Color="#FFFFFFFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <LinearGradientBrush x:Key="TileStrokeBrush" StartPoint="0,0" EndPoint="0,1">
@@ -91,10 +128,24 @@
                         <GradientStop Offset="0" Color="#B3FFFFFF" />
                         <GradientStop Offset="0.35" Color="#00FFFFFF" />
                     </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="TileStripBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#00000000" />
+                        <GradientStop Offset="0.45" Color="#8C000000" />
+                        <GradientStop Offset="1" Color="#B3000000" />
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="TileHoverStripBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#00000000" />
+                        <GradientStop Offset="0.2" Color="#99000000" />
+                        <GradientStop Offset="1" Color="#C7000000" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="TileStripTextBrush" Color="#FFFFFFFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
                     <SolidColorBrush x:Key="TileStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="TileHighlightBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="TileStripBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="TileHoverStripBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="TileStripTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>

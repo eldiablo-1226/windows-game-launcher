@@ -1,11 +1,14 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using GameLauncher.Core;
 using Microsoft.UI;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -29,7 +32,9 @@ static class Motion
     static readonly ConditionalWeakTable<GridViewItem, GridViewItem> Tracked = new(), Raised = new();
     static readonly float[] Ease = [.. Token<string>("MotionEase").Split(',').Select(n => float.Parse(n, CultureInfo.InvariantCulture))];
     static readonly TimeSpan Press = Duration("MotionPress"), HoverTime = Duration("MotionHover"), Page = Duration("MotionPage"),
-        Stagger = Duration("MotionStagger"), StaggerLimit = Duration("MotionStaggerLimit");
+        Stagger = Duration("MotionStagger"), StaggerLimit = Duration("MotionStaggerLimit"), ShimmerTime = Duration("MotionShimmer");
+    static readonly Windows.UI.Color ShimmerDark = Token<Windows.UI.Color>("TileShimmerDark"),
+        ShimmerLight = Token<Windows.UI.Color>("TileShimmerLight");
     static readonly float HoverScale = Number("TileHoverScale"), HoverLift = Number("TileHoverLift"),
         PressedScale = Number("TilePressedScale"), NearBlur = Number("TileShadowNearBlur"),
         FarBlur = Number("TileShadowFarBlur"), FarOffset = Number("TileShadowFarOffset"),
@@ -58,9 +63,11 @@ static class Motion
         tile.PointerCanceled += (_, _) => Lift(tile, TileState.Rest);
         // The tile marks a press handled, for its selection, and keeps the pointer until it is let go: so these are
         // heard on the tile itself, handled or not.
+        // A press on the tile's Play is Play's: the tile stays up under it.
         tile.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
-            if (e.GetCurrentPoint(tile).Properties.IsLeftButtonPressed) Lift(tile, TileState.Down);
+            if (e.GetCurrentPoint(tile).Properties.IsLeftButtonPressed && !OnPlay(e.OriginalSource, tile))
+                Lift(tile, TileState.Down);
         }), handledEventsToo: true);
         tile.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
             Lift(tile, Hovers(e) ? TileState.Up : TileState.Rest)), handledEventsToo: true);
@@ -92,6 +99,15 @@ static class Motion
     {
         if (tile.ContentTemplateRoot is Panel { Children: [Panel { Children: [.., var ring, _] }, ..] })
             ring.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        else Debug.Assert(false, "The tile's template has no ring.");
+    }
+
+    // Whether a pointer event comes from the tile's Play, its one button.
+    static bool OnPlay(object source, GridViewItem tile)
+    {
+        for (var element = source as DependencyObject; element is not null && element != tile; element = VisualTreeHelper.GetParent(element))
+            if (element is ButtonBase) return true;
+        return false;
     }
 
     /// <summary>Puts a tile that goes to be used for another game at rest, at once. Scrolling hands many tiles on
@@ -99,6 +115,101 @@ static class Motion
     public static void Settle(GridViewItem tile)
     {
         if (Raised.TryGetValue(tile, out _)) Lift(tile, TileState.Rest, TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// A tile is given a game: its strips show, its glow is black until it is lifted, and its card shimmers until a
+    /// cover that fills it is decoded (MainWindow's Cover_ImageOpened and Cover_ImageFailed).
+    /// </summary>
+    public static void Present(GridViewItem tile, Game game)
+    {
+        Strips(tile, true);
+        Glowing.Remove(tile);
+        if (tile.ContentTemplateRoot is Panel { Children: [Panel { Children: [var place, ..] }, ..] })
+            foreach (var (drop, _) in Shadows(place, tile, TileState.Rest)) drop.Color = Colors.Black;
+        Shimmer(tile, game.Cover is not null && !game.CoverIsIcon);
+    }
+
+    /// <summary>A tile's name strip and hover strip, shown or hidden together: hidden while a cover flies back into
+    /// the tile (CoverTo).</summary>
+    public static void Strips(GridViewItem tile, bool shown)
+    {
+        if (tile.ContentTemplateRoot is Panel { Children: [Panel { Children: [.., var name, var hover, _, _] }, ..] })
+            name.Opacity = hover.Opacity = shown ? 1 : 0;
+        else Debug.Assert(false, "The tile's template has no strips.");
+    }
+
+    // The game whose cover has coloured a tile's glow, or is being asked for its colour: once per game a tile shows.
+    static readonly ConditionalWeakTable<GridViewItem, Game> Glowing = new();
+
+    // The far shadow of a lifted tile takes its cover's colour, kept with the cover's file (CoverTint), if the tile
+    // still shows that game once it is known. A cover with no colour, or no cover, leaves the shadow black.
+    static async void Glow(GridViewItem tile, DropShadow far)
+    {
+        if (tile.Content is not Game game || Glowing.TryGetValue(tile, out var glowing) && glowing == game) return;
+        Glowing.AddOrUpdate(tile, game);
+        if (game.Cover is { } cover && await CoverTint.Of(cover) is { } colour && Equals(tile.Content, game)) far.Color = colour;
+    }
+
+    // The shimmer: one band of light that sweeps every card whose cover is still being decoded, and that runs only while
+    // one shows. One brush for them all, one sprite for each tile, made the first time and kept as the tile is used
+    // again. Still with animations off; none with high contrast.
+    static CompositionLinearGradientBrush? _band;
+    static int _shimmering;
+
+    /// <summary>A tile's card shimmers, or no longer does.</summary>
+    public static void Shimmer(GridViewItem tile, bool shown)
+    {
+        if (tile.ContentTemplateRoot is not Panel { Children: [Panel { Children: [_, Panel { Children: [_, var host, ..] }, ..] }, ..] })
+        {
+            Debug.Assert(false, "The tile's template has no shimmer host.");
+            return;
+        }
+        shown &= !Contrast.HighContrast;
+        var sprite = ElementCompositionPreview.GetElementChildVisual(host) as SpriteVisual;
+        if (sprite is null)
+        {
+            if (!shown) return;
+            sprite = Compositor.CreateSpriteVisual();
+            (sprite.RelativeSizeAdjustment, sprite.Brush, sprite.IsVisible) = (Vector2.One, Band(), false);
+            ElementCompositionPreview.SetElementChildVisual(host, sprite);
+        }
+        if (sprite.IsVisible == shown) return;
+        sprite.IsVisible = shown;
+        var band = Band();
+        if (shown)
+        {
+            var colour = tile.ActualTheme == ElementTheme.Light ? ShimmerLight : ShimmerDark;
+            var clear = Windows.UI.Color.FromArgb(0, colour.R, colour.G, colour.B);
+            (band.ColorStops[0].Color, band.ColorStops[1].Color, band.ColorStops[2].Color) = (clear, colour, clear);
+            if (_shimmering++ > 0 || !Settings.AnimationsEnabled) return;
+            // Across the card from beyond its left edge to beyond its right, then a rest before the next sweep.
+            foreach (var (property, from) in new[] { ("StartPoint", -1f), ("EndPoint", 0f) })
+            {
+                var sweep = Compositor.CreateVector2KeyFrameAnimation();
+                sweep.InsertKeyFrame(0, new Vector2(from, 0));
+                sweep.InsertKeyFrame(0.75f, new Vector2(from + 2, 0), Curve());
+                sweep.InsertKeyFrame(1, new Vector2(from + 2, 0));
+                (sweep.Duration, sweep.IterationBehavior) = (ShimmerTime, AnimationIterationBehavior.Forever);
+                band.StartAnimation(property, sweep);
+            }
+        }
+        else if (--_shimmering == 0)
+        {
+            band.StopAnimation("StartPoint");
+            band.StopAnimation("EndPoint");
+        }
+    }
+
+    // The band, a fifth of a card wide either side of its middle; still, it lies softly across the whole card.
+    static CompositionLinearGradientBrush Band()
+    {
+        if (_band is not null) return _band;
+        _band = Compositor.CreateLinearGradientBrush();
+        foreach (var offset in new[] { 0.3f, 0.5f, 0.7f })
+            _band.ColorStops.Add(Compositor.CreateColorGradientStop(offset, Colors.Transparent));
+        (_band.StartPoint, _band.EndPoint) = (new Vector2(-1, 0), new Vector2(2, 0));
+        return _band;
     }
 
     /// <summary>A page shown in place of another rises a little way into place as it fades in.</summary>
@@ -205,6 +316,7 @@ static class Motion
     /// <summary>
     /// The cover taken lands on the item's tile: with no tile, it does not fly. A tile cut off by the edge of the grid
     /// is brought whole into view first, the least way: the flight would squeeze the cover into the part that shows.
+    /// Only the card flies, so the tile's strips are hidden until it lands, or does not fly after all.
     /// </summary>
     public static async void CoverTo(ListViewBase grid, object? item)
     {
@@ -213,7 +325,13 @@ static class Motion
         {
             grid.ScrollIntoView(item);
             grid.UpdateLayout();
-            if (await grid.TryStartConnectedAnimationAsync(flight, item, Card)) return;
+            if (grid.ContainerFromItem(item) is GridViewItem tile)
+            {
+                Strips(tile, false);
+                flight.Completed += (_, _) => Strips(tile, true);
+                if (await grid.TryStartConnectedAnimationAsync(flight, item, Card)) return;
+                Strips(tile, true);
+            }
         }
         flight.Cancel();
     }
@@ -230,15 +348,27 @@ static class Motion
     // A touch has no hover: a finger that lands is already pressing.
     static bool Hovers(PointerRoutedEventArgs e) => e.Pointer.PointerDeviceType != PointerDeviceType.Touch;
 
-    // The cover of a tile is the first child of its template: a panel of the shadow's place, the card, its labels
-    // and the bright edge, in that order (see the item template in MainWindow.xaml).
+    // The hover strips that have been placed below their clip once: a strip starts at the top of it.
+    static readonly ConditionalWeakTable<UIElement, UIElement> Placed = new();
+
+    // The cover of a tile is the first child of its template: a panel of the shadow's place, the card, its labels,
+    // the name strip, the hover strip (Children[^3]), the ring and the bright edge, in that order (see the item
+    // template in MainWindow.xaml). The hover strip is a clip round the strip that moves.
     static void Lift(GridViewItem tile, TileState state, TimeSpan? time = null)
     {
-        if (tile.ContentTemplateRoot is not Panel { Children: [Panel { Children: [var place, .., var edge] } cover, ..] }) return;
-        if (state == TileState.Rest) Raised.Remove(tile);
+        if (tile.ContentTemplateRoot is not Panel { Children: [Panel { Children: [var place, .., Panel { Children: [var strip] }, _, var edge] } cover, ..] })
+        {
+            Debug.Assert(false, "The tile's template has no cover, hover strip or edge.");
+            return;
+        }
+        var rest = state == TileState.Rest;
+        if (rest) Raised.Remove(tile);
         else Raised.AddOrUpdate(tile, tile);
         var (scale, lift, shadow, duration) = state switch
         {
+            // With animations off a tile neither grows nor sinks: its glow, edge and hover strip come all the same, at once.
+            TileState.Up when !Settings.AnimationsEnabled => (1f, 0f, 1f, HoverTime),
+            TileState.Down when !Settings.AnimationsEnabled => (1f, 0f, 0.4f, Press),
             TileState.Up => (HoverScale, -HoverLift, 1f, HoverTime),
             TileState.Down => (PressedScale, 0f, 0.4f, Press),
             _ => (1f, 0f, 0f, HoverTime),
@@ -246,9 +376,21 @@ static class Motion
         duration = time ?? duration;
         Start(cover, To(new Vector3(scale, scale, 1)), "Scale", duration);
         Start(cover, To(new Vector3(0, lift, 0)), "Translation", duration);
-        Start(edge, To(state == TileState.Rest ? 0 : 1), "Opacity", duration);
+        Start(edge, To(rest ? 0 : 1), "Opacity", duration);
+        // The hover strip comes up from the cover's bottom edge, inside its clip, and goes back down out of it. At rest it
+        // is not there for the pointer either, and its Play with it.
+        var below = new Vector3(0, strip.ActualSize.Y, 0);
+        if (!rest && Placed.TryAdd(strip, strip)) strip.Translation = below;
+        Start(strip, To(rest ? below : Vector3.Zero), "Translation", duration);
+        Start(strip, To(rest ? 0 : 1), "Opacity", duration);
+        strip.IsHitTestVisible = !rest;
+        DropShadow? far = null;
         foreach (var (drop, strength) in Shadows(place, tile, state))
+        {
             drop.StartAnimation("Opacity", Timed(To(strength * shadow), duration));
+            far = drop;
+        }
+        if (!rest && far is not null) Glow(tile, far);
     }
 
     // The tile's two shadows, each with the opacity it has when the tile is up: made the first time the tile leaves

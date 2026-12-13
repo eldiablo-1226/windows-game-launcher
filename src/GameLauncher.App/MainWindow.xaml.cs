@@ -396,17 +396,29 @@ public sealed partial class MainWindow : Window
     }
 
     // Each tile answers the pointer, and rises into place when its list has just loaded; one that is used again for
-    // another game starts at rest.
+    // another game starts at rest, with no shimmer left of the game before.
     void Games_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (args.ItemContainer is not GridViewItem tile) return;
         if (args.InRecycleQueue)
         {
             Motion.Settle(tile);
+            Motion.Shimmer(tile, false);
             return;
         }
         Motion.Track(tile);
+        Motion.Present(tile, (Game)args.Item);
         Motion.Arrive(tile);
+    }
+
+    // Play on a tile starts its game as Enter on the tile does: the game is selected and the keyboard put on its tile
+    // first, so that a failure bar speaks of it and the window comes back to it.
+    void TilePlay_Click(object sender, RoutedEventArgs e)
+    {
+        if (TileAt(sender)?.Content is not Game game) return;
+        ViewModel.Selected = game;
+        FocusSelected();
+        Launch(game);
     }
 
     // A click, a tap, or Space on a tile opens its game's page, the keyboard on Play; the tile's cover, put at rest,
@@ -610,6 +622,7 @@ public sealed partial class MainWindow : Window
     // the name again when the tile is given another game.
     void Cover_ImageFailed(object sender, ExceptionRoutedEventArgs e)
     {
+        if (TileAt(sender) is { } tile) Motion.Shimmer(tile, false);
         for (var element = sender as DependencyObject; element is not null; element = VisualTreeHelper.GetParent(element))
         {
             if (element is Grid card && card.Children[0] is TextBlock name)
@@ -618,6 +631,12 @@ public sealed partial class MainWindow : Window
                 return;
             }
         }
+    }
+
+    // A cover decoded ends its tile's shimmer.
+    void Cover_ImageOpened(object sender, RoutedEventArgs e)
+    {
+        if (TileAt(sender) is { } tile) Motion.Shimmer(tile, false);
     }
 
     /// <summary>The scroller of the grid, for the benchmark; null until the grid's template has been applied.</summary>

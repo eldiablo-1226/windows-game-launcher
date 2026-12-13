@@ -93,6 +93,7 @@
   <data name="TileName_NotInstalled" xml:space="preserve"><value>{0}, not installed</value></data>
   <data name="TileName_TimePlayed" xml:space="preserve"><value>{0}, {1}</value></data>
   <data name="TileName_Favorite" xml:space="preserve"><value>{0}, favorite</value></data>
+  <data name="TilePlay" xml:space="preserve"><value>Play {0}</value></data>
   <data name="CrashedBar.Message" xml:space="preserve"><value>GameLauncher closed unexpectedly last time. The details are in the log folder.</value></data>
   <data name="OpenLogFolderLink.Content" xml:space="preserve"><value>Open the log folder</value></data>
   <data name="LibraryTooNew" xml:space="preserve"><value>This library was saved by a newer version of GameLauncher. Update GameLauncher to open it. Nothing was changed.</value></data>
