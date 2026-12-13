@@ -717,3 +717,14 @@ judgement call.
     has late frames. The first opening of a game page, which makes the page, takes one frame of 36–40 ms, against
     34–37 ms on `main`. Under load, `Motion.Glow` (ticket 06) threw on `tile.Content` after its `await`, and five
     benchmark runs failed; none did at 160 Hz. All left to the author; the figures are in ticket 07's Comments.
+- Ticket 08 (2026-12-14), the check pass on `ef62802`, five alternating rounds at 160 Hz against the baseline:
+  - The GPU pass rule holds: scroll 0.190 ms per frame against 0.198, looking 0.217 against 0.235, Steam 0.165
+    against 0.185. The hover pass is 0.240 against 0.200, 0.040 over: the lower edge of the author's allowance.
+    `first-frame-ms` is 403 (Steam 359).
+  - Frames over 33 ms: none in the scroll pass or in `--benchmark-steam`, but 0–2 per run in the hover pass and
+    0–3 in the looking pass, against none in the baseline. They fall at gen-2 garbage collections, which the
+    decoded covers' memory pressure brings two to four times as often as in the baseline (ticket 10).
+  - The window sometimes ends the process with 0xC000027B as it closes (ticket 09).
+  - `PRODUCT.md` now says that the rail never widens and folds in a narrow window, and that a hovered cover's Play
+    starts the game.
+  - Left to the author, with the side-by-side page (AC 23); the figures are in ticket 08's Comments.
