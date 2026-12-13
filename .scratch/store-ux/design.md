@@ -1,6 +1,6 @@
 # The Microsoft Store's UI experience — design
 
-Status: approved
+Status: done
 
 How the requirements in `spec.md` are met. A consensus plan (Planner, Architect and Critic, five iterations),
 approved by the author on 2026-12-13 together with the spec's three amendments. The tickets are in `issues/`; each
@@ -728,3 +728,6 @@ judgement call.
   - `PRODUCT.md` now says that the rail never widens and folds in a narrow window, and that a hovered cover's Play
     starts the game.
   - Left to the author, with the side-by-side page (AC 23); the figures are in ticket 08's Comments.
+- 2026-12-14: the author approved the side-by-side page (spec AC 23), and the spec and this design are done. Still
+  open, with the author: Narrator and the keyboard at 100 % for tickets 05–07, the hover pass's frames over 33 ms
+  (ticket 10) and the crash as the window closes (ticket 09).

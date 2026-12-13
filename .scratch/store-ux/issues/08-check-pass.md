@@ -37,7 +37,7 @@ The whole change checked as one, and shown to the author beside the Store.
   allowance. Frames over 33 ms remain in the hover pass (0–2 per run) and the looking pass (0–3), none in the
   baseline: gen-2 garbage collections, ticket 10. See Comments.)*
 - [x] `dotnet test` passes. (AC 22) *(272 passed.)*
-- [ ] The author has approved the side-by-side screenshots (a human step). (AC 23)
+- [x] The author has approved the side-by-side screenshots (a human step). (AC 23) *(Approved 2026-12-14.)*
 - [x] `PRODUCT.md` and the strings match what was built. (AC 24) *(Two lines of `PRODUCT.md` fixed; 148 keys in EN
   and RU; the Russian UI read through UI Automation.)*
 - [ ] Every acceptance criterion of tickets 05–07 is still true on the published build.
@@ -243,7 +243,7 @@ Ticket 07, the game page (check build captures, published build for UI Automatio
 
 **Left for the author**
 
-- [ ] Approve the side-by-side page (AC 23). Then `spec.md` and `design.md` get `Status: done`.
+- [x] Approve the side-by-side page (AC 23). Then `spec.md` and `design.md` get `Status: done`.
 - [ ] Narrator over the shell (05), the tile's name, time played and Play (06), and the page's round buttons (07).
 - [ ] The keyboard at 100 % scale and with animation effects off in Windows. These checks ran at 150 % only, and
   animations were turned off in the app alone, because no Windows setting may change.
@@ -252,3 +252,9 @@ Ticket 07, the game page (check build captures, published build for UI Automatio
 - [ ] Whether the hover pass meets the allowance; ticket 10.
 - [ ] Triage tickets 09 and 10.
 - [ ] Pages one after another at 160 Hz, when the display is on.
+
+### 2026-12-14 — the author approved the side-by-side page
+
+The author approved the side-by-side page (AC 23), sent as one self-contained file with the same 18 screens. `spec.md`
+and `design.md` are now `Status: done`. This ticket stays `ready-for-human` for AC 21 and the author's checks above;
+tickets 09 and 10 wait for triage.

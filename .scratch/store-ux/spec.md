@@ -1,6 +1,6 @@
 # The Microsoft Store's UI experience
 
-Status: approved
+Status: done
 
 Requirements from a deep interview with the author (11 rounds, 2026-12-13), approved by the author on 2026-12-13
 together with the three amendments at the end of this file. The design is in `design.md`, the tickets in `issues/`.
@@ -94,7 +94,7 @@ Game page
 Whole change
 - [ ] 21. `--benchmark` with 5,000 games: first frame ≤ 1 s, no frame > 33 ms while scrolling.
 - [ ] 22. All existing tests pass; Core changes (hero art lookup) have tests.
-- [ ] 23. Screenshots of GameLauncher at 1600×1000 (library, hovered tile, game page with hero, game page with
+- [x] 23. Screenshots of GameLauncher at 1600×1000 (library, hovered tile, game page with hero, game page with
       blurred fallback, narrow window) beside the Store captures (see the top of this file), approved by
       the author.
 - [ ] 24. PRODUCT.md updated for the relaxed colour rule and the hero-art network access; English and Russian
