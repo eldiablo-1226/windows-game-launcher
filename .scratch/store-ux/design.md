@@ -695,3 +695,25 @@ judgement call.
   limit by the cost of the hover strip, about 0.04–0.08 ms per frame, as long as it stays under 4.2 ms with no late
   frames from Play; step 4's GPU pass rule now says so. Play's late frames were its tooltip: `x:Bind` set it anew
   each time a tile was reused. It now comes from `x:Uid`, once per tile (ticket 06's Comments).
+- Ticket 07 (2026-12-13), the game page:
+  - The hero's mask is two gradients drawn together: D5's, down the page, and one across it. Under the text beside
+    the cover, the hero is held at the `HeroUnderTextDark`/`HeroUnderTextLight` opacity (0.25); past the text it
+    rises to full strength over 240 epx. A `CompositionMaskBrush` takes no mask brush as its source, so the two
+    gradients are drawn on a visual of the art's size and used through a `CompositionVisualSurface`. The fallback
+    keeps D5's mask, at the token's opacity everywhere. The text beside the cover is capped at `GameTextWidth`,
+    480 epx.
+  - `Motion.GiveWay` fades the fallback out as the hero fades in. The fallback's surface is let go 1 s after the hero
+    shows, not at the end of the fade. The hero is decoded at the page's width when it shows, and a window widened
+    later stretches it. Both shortcuts are marked `ponytail:`.
+  - `HeroOf` runs `GetHeroAsync` through `Task.Run`: the look-up reads the database and the disk before its first
+    await.
+  - Play's accent style, for a cover with no colour, is the system's. Its pressed text,
+    `TextOnAccentFillColorSecondary`, measures 2.87:1 in the dark theme and 2.50:1 in the light theme with this
+    machine's accent, and its pointer-over state 4.10:1 in the light theme. The cover colours keep at least 5.18:1 in
+    every state.
+  - The Store's round buttons on its product page are 32 epx (48 pixels at 150 %). Step 5's are 48 epx, as built.
+    Left to the author.
+  - The GPU pass rule holds as amended after ticket 06, with the same figures as `main`; ticket 06's hover pass still
+    has late frames. The first opening of a game page, which makes the page, takes one frame of 36–40 ms, against
+    34–37 ms on `main`. Under load, `Motion.Glow` (ticket 06) threw on `tile.Content` after its `await`, and five
+    benchmark runs failed; none did at 160 Hz. All left to the author; the figures are in ticket 07's Comments.
