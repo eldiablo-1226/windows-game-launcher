@@ -1,6 +1,6 @@
 # 05 — The shell: title bar with search, and the labelled rail
 
-Status: ready-for-agent
+Status: ready-for-human
 Blocked by: 01, 02
 Spec: `.scratch/store-ux/spec.md` — acceptance criteria 1–6 (1 and 5 as amended), 21, 23, 24
 Design: `.scratch/store-ux/design.md` — D2, D4 (with their spike pass criteria); step 3; spikes S
@@ -65,9 +65,10 @@ rail with labels under icons.
 - [ ] Tab goes title bar → rail → content. Every rail item has a UIA name. Narrator reads the rail.
   *(Tab order and the names were read through UI Automation, the source Narrator reads; nobody listened to Narrator.
   See Comments.)*
-- [ ] Step M's measure, five runs, medians compared: the GPU pass rule (design step 4) holds against ticket 02's
+- [x] Step M's measure, five runs, medians compared: the GPU pass rule (design step 4) holds against ticket 02's
   baseline on the default GPU (RX 9070 XT). `first-frame-ms` ≤ 1000, and no UI-thread frame over 33 ms. The medians
-  go in Comments.
+  go in Comments. *(At 160 Hz, `main` at `cc04f96`: scroll 0.205 ms per frame against a limit of 0.251, hover 0.170
+  against 0.203; first frame 381–391 ms; no frame over 33 ms in any pass of any run. See Comments.)*
 - [x] `dotnet test` passes; every new string is in EN and RU. *(272 passed.)*
 
 ## Notes
@@ -278,3 +279,68 @@ Screenshots, in `C:\Users\el-diablo\AppData\Local\Temp\claude\s\516710597540\scr
 
 ### 2026-12-13 — the search box is 532 epx wide, as the Store's
 The author asked for the Store's width: `MaxWidth="532"` (the Store's 798 physical px at 150 %), centred on the window as before. Checked on a screenshot at 1600 × 1000 epx.
+
+### 2026-12-13 — the GPU check at 160 Hz, and the "←" in the narrow title bar, on branch `store-ux/02-baseline`
+
+The GPU box is ticked: the GPU pass rule holds on the default GPU, the RX 9070 XT, which alone decides since the
+author declined integrated-GPU runs (2026-12-13). The "←" of an earlier screenshot was a style used before this
+ticket's commit; the build on `main` shows the magnifier. Only the Narrator box is left, for the author: Status
+`ready-for-human`.
+
+**The GPU check**
+
+- The builds: `main` at `cc04f96` (this ticket with the 72 epx rail and the 532 epx search), published with
+  `dotnet publish GameLauncher.slnx -c Release -p:Platform=x64` and run from the ordinary publish folder; against
+  `.omc\baseline-build\` (`4077f9c`, ticket 02's baseline build).
+- The runs: five of each switch per build, alternating, in the same series as ticket 02's baseline and with its
+  conditions: monitor on, every run's frame median 6.2–6.3 ms (160 Hz), 100.0 % of the GPU time on the RX 9070 XT
+  (see ticket 02's Comments). All ended `ok` with 0.
+
+Median (spread, max − min), ms of GPU time per frame:
+
+| Pass | baseline | limit: median + spread + 20 % | after | verdict |
+|---|---|---|---|---|
+| Scroll | 0.202 (0.009) | 0.251 | 0.205 (0.007) | pass |
+| Hover | 0.163 (0.007) | 0.203 | 0.170 (0.012) | pass |
+| Looking (not judged) | 0.228 (0.012) | 0.286 | 0.223 (0.020) | — |
+
+- Under 4.2 ms: yes; the highest run was 0.208 in the scroll and 0.176 in the hover pass.
+- `first-frame-ms`: 384 (381–391) against the baseline's 370 (365–376), under 1,000: 14 ms later, more than either
+  build's spread (11 and 10): the new title bar and rail cost about that much at start. `--benchmark-steam`: 346 (344–351) against
+  337 (330–341), 9 ms later. Well within the budget.
+- No UI-thread frame over 33 ms in any of the after build's runs, in any pass. Longest frames, the worst run: scroll
+  19.3 ms, looking 29.4, hover 19.7; `--benchmark-steam` 18.9.
+- For information:
+  - frames in 8 s: scroll 1,276, looking 1,132, hover 1,264, Steam scroll 1,278; the baseline 1,277, 1,144, 1,264,
+    1,278;
+  - covers asked for: 954 in the scroll against 848 (9 to 8), likely one more column of tiles beside the narrower
+    rail;
+  - memory at the end 317 MB against 306;
+  - the long look of ticket 02 did not come up in the after build: one look took 26.8 ms (26.4–27.8) at the longest.
+
+**The "←" at the right of the narrow title bar**
+
+- Seen in `c3-narrow.png` and `c3-narrow-pane.png` (scratchpad `shots\`, 03:54), in place of the search's
+  magnifier, with the pane open and closed. `en-narrow-600x1000.png`, 03:55, has the magnifier.
+- Cause: the session's own transcript shows that at that moment `SearchButton` had
+  `Style="{StaticResource TitleBarBackButtonStyle}"` with `Content="&#xE721;"`. That style's template draws a fixed
+  `AnimatedIcon`, the back arrow (`generic.xaml`, `TitleBarBackButtonStyle`), and ignores the content. At 03:54:50,
+  after those screenshots, the button got `SubtleButtonStyle`, `Width="40"` and a `FontIcon` with `&#xE721;`, which
+  is what `4c4a504` committed.
+- Checked on `main` at `cc04f96`, at 900 × 1500 px (600 × 1000 epx), through UI Automation (no pointer moves), the
+  title bar's right part captured after each step (`arrow.ps1`):
+  - started wide, made narrow: pane closed, opened, closed again;
+  - a game's page opened and left in the wide window, then narrow: pane closed, open, closed;
+  - a page opened and left in the narrow window, then the pane opened;
+  - wide again, then narrow.
+
+  The magnifier in every narrow state, at 610, 4 (60 × 66 px), and no "←" anywhere but Back on the left. Not a bug
+  on `main`; nothing changed.
+- Crops: `C:\Users\el-diablo\AppData\Local\Temp\claude\s\516710597540\scratchpad\arrow\sheet-main.png`. The whole
+  narrow window with the pane open on this code: `shots\rail72-search532-narrow-pane-open.png`.
+- Found on the way, not changed (not asked): a window made narrow while the keyboard focus is on a rail item unfolds
+  the search. Read through UI Automation: narrow, the pane opened and closed with the menu button (focus on the
+  menu button); wide, where the menu button goes and the focus moves to Library; narrow again, where the rail folds
+  away and the focus lands in "Search games", so the box unfolds and the name hides, as it does whenever the search
+  holds the focus. A click on a rail item leaves the focus there, so a mouse user who picks a view and then narrows
+  the window may meet it too (not tried with the mouse). For a later ticket, if wanted.
