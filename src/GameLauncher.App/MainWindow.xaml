@@ -370,11 +370,13 @@
                                                 <TextBlock Text="{x:Bind local:LibraryViewModel.HoverText(TimePlayed, LastPlayed)}"
                                                            TextWrapping="Wrap" MaxLines="4" VerticalAlignment="Center"
                                                            Style="{StaticResource TileStripDetail}" />
-                                                <Button Grid.Column="1" Visibility="{x:Bind Installed}" IsTabStop="False"
+                                                <!-- The tooltip comes from x:Uid, given once when the tile is made: an x:Bind would
+                                                     give a new one each time the tile is reused, and that cost a late
+                                                     frame with each new row while tiles were hovered. -->
+                                                <Button x:Uid="TilePlayButton" Grid.Column="1" Visibility="{x:Bind Installed}" IsTabStop="False"
                                                         Style="{StaticResource AccentButtonStyle}" Width="32" Height="32" Padding="0"
                                                         CornerRadius="16" VerticalAlignment="Center" Click="TilePlay_Click"
-                                                        AutomationProperties.Name="{x:Bind local:LibraryViewModel.PlayName(Name)}"
-                                                        ToolTipService.ToolTip="{x:Bind local:LibraryViewModel.PlayText}">
+                                                        AutomationProperties.Name="{x:Bind local:LibraryViewModel.PlayName(Name)}">
                                                     <FontIcon Glyph="&#xE768;" FontSize="14" />
                                                 </Button>
                                                 <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{x:Bind Name}"
