@@ -66,20 +66,16 @@ rail with labels under icons.
   *(Tab order and the names were read through UI Automation, the source Narrator reads; nobody listened to Narrator.
   See Comments.)*
 - [ ] Step M's measure, five runs, medians compared: the GPU pass rule (design step 4) holds against ticket 02's
-  baseline on the integrated GPU. `first-frame-ms` ≤ 1000, and no UI-thread frame over 33 ms. The medians go in
-  Comments. *(Waits for ticket 02's integrated-GPU baseline runs. The default-GPU figures, for information, are in
-  Comments.)*
+  baseline on the default GPU (RX 9070 XT). `first-frame-ms` ≤ 1000, and no UI-thread frame over 33 ms. The medians
+  go in Comments.
 - [x] `dotnet test` passes; every new string is in EN and RU. *(272 passed.)*
 
 ## Notes
 
-- Integrated-GPU runs: the integrated-GPU build is always the copy in `.omc\igpu-build\` of the main checkout,
-  `C:\Users\el-diablo\Documents\Projects\GameLauncher\.omc\igpu-build\` (gitignored; the first path
-  `git worktree list` prints). Publish, replace that folder's content with the whole publish folder, and run
-  `.omc\igpu-build\GameLauncher.exe`. The author sets "Power saving" for that exe path once, in Windows Settings →
-  System → Display → Graphics; the setting is per exe path, so no other build has it. A run counts only when
-  `gpu-share-AMD-Radeon(TM)-Graphics` is at least 90 for the passes compared; otherwise ask the author to check the
-  setting. Runs from the ordinary publish folder use the default GPU (RX 9070 XT). See ticket 02's Comments.
+- GPU runs: on the default GPU, the AMD Radeon RX 9070 XT, alone. The author declined to set "Power saving"
+  (2026-12-13), so there are no integrated-GPU runs and no `.omc\igpu-build\` copy; run the ordinary publish folder.
+  The `gpu-share-*` keys stay in the output as information. A run counts only with the display on: first check that
+  one `--benchmark` run's frame intervals are about 6.25 ms (160 Hz), not 31 ms. See ticket 02's Comments.
 - Ground rules: every run of the app by an agent uses `--data-folder` with a temporary folder, or the benchmark
   switches. `%LOCALAPPDATA%\GameLauncher` is never touched. Core does not change in this ticket.
 - The connected cover flight and focus-on-return code (`ShowGame`, `GoBack`, `BackToGrid`) must keep working

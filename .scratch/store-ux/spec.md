@@ -155,5 +155,7 @@ Whole change
 2. **AC 5 — Back.** In a wide window Back appears in the title bar only on the game page. In a narrow window
    (Minimal mode) it stays visible and is disabled off the game page, so the hamburger beside it never moves under
    the pointer.
-3. **The strip's blur.** The tile's strip uses in-app acrylic if it passes the GPU budget measured on the integrated
-   GPU (design, step M and step 4); otherwise the darkening gradient. The low-resolution-copy look is not used.
+3. **The strip's blur.** The tile's strip uses in-app acrylic if it passes the GPU budget measured on the default
+   GPU, the AMD Radeon RX 9070 XT (design, step M and step 4); otherwise the darkening gradient. The
+   low-resolution-copy look is not used. (2026-12-13: the author declined to set "Power saving", so there are no
+   integrated-GPU runs; the default GPU alone decides.)

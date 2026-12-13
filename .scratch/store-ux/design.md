@@ -49,7 +49,8 @@ app's GPU time; EN/RU strings; PRODUCT.md updated first.
 
 ### Decision Drivers
 1. Scroll and hover smoothness at 5,000 games: UI-thread frame intervals (`Benchmark.cs:19-30`, `:235-241`) and
-   the app's own GPU 3D time per frame (new PDH measure, step M).
+   the app's own GPU 3D time per frame (new PDH measure, step M), measured on the default GPU, the AMD Radeon
+   RX 9070 XT (the author's decision of 2026-12-13: no integrated-GPU runs).
 2. Dependency and code weight (no Win2D / Toolkit today — `GameLauncher.App.csproj`).
 3. Fidelity to the Store captures, judged side by side by the author.
 
@@ -107,8 +108,8 @@ app's GPU time; EN/RU strings; PRODUCT.md updated first.
   benchmark's UI-thread intervals cannot see its GPU cost; step M's GPU measure can.
 - **C. Win2D Gaussian backdrop.** A new dependency. **Rejected** (principle 1, driver 2).
 - **Rule (chosen; no human gate in the step order):**
-  - The D3 spike measures B with step M's GPU measure and the step-4 pass rule. The integrated GPU decides; the RX 9070 XT's figures are
-    recorded for information only, since GPU time can grow there without any jank.
+  - The D3 spike measures B with step M's GPU measure and the step-4 pass rule. The default GPU, the AMD Radeon
+    RX 9070 XT, decides; there are no integrated-GPU runs (the author's decision of 2026-12-13).
   - B passes → B ships; it is the spec's real blur.
   - B fails → the spec's darkening gradient ships.
   - A ships only if the author accepts it at plan approval (amendment 3).
@@ -187,19 +188,21 @@ Step 5 needs steps 1 and 2. Each numbered step is one reviewable change.
   - It reads the counter before and after each pass and keeps the deltas per adapter. The instance name carries the
     adapter's LUID.
   - It reports GPU time per frame: the delta divided by the pass's frame count (`Benchmark.cs:224-268`), plus each
-    adapter's share.
+    adapter's share. The shares are information: no rule reads them.
 - A new **hover pass** in `--benchmark` (which has covers, unlike `--benchmark-steam`) moves a programmatic hover
   across realized tiles while scrolling, one tile per frame. It uses `Motion.Hover(tile, bool)`, the same path as
   `PointerEntered`.
 - Five runs per measurement; the median is compared.
-- **Baseline:** the author runs it on both GPUs before step 3 and records the medians in this plan's changelog. The
-  D3 spike and step 4 reuse the same measure.
-- A run on the integrated GPU is valid only if that adapter carries at least 90 % of the app's 3D time. This catches
-  a "Power saving" preference that did not move the app.
+- **Baseline:** taken on the default GPU, the AMD Radeon RX 9070 XT, before step 3, and its medians recorded in this
+  plan's changelog. The D3 spike and step 4 reuse the same measure.
+- Every run is on the default GPU: no graphics preference is set for the app, and no copy of the build is kept for
+  another adapter (the author's decision of 2026-12-13).
+- A run counts only with the display on: the scroll's frame intervals are about 6.25 ms (160 Hz). With the display
+  off or asleep they are about 31 ms, and such runs do not count.
 
 **S. Spikes** (≤ 1 h each, throwaway; results and the D3 outcome go in this plan's changelog):
 - D2 — pass criteria above.
-- D3 — step M's measure with acrylic strips, decided on the integrated GPU by the step-4 pass rule.
+- D3 — step M's measure with acrylic strips, decided on the default GPU (RX 9070 XT) by the step-4 pass rule.
 - D4 — pass criteria above.
 
 **1. Core: hero art.** Files: `Library.cs` (the CDN address reuses `SteamCdn.Host`, `Steam.cs:287`); tests in
@@ -359,13 +362,13 @@ Screen reader:
 - `TileName` (`LibraryViewModel.cs:210`) already reads time played and is unchanged.
 
 GPU pass rule (step M's measure; also decides the D3 spike):
-- It is judged on the integrated GPU, for the scroll pass and the hover pass:
+- It is judged on the default GPU, the AMD Radeon RX 9070 XT, alone, for the scroll pass and the hover pass (the
+  author's decision of 2026-12-13: no integrated-GPU runs):
   - the after-change median of GPU time per frame is at most the baseline median, plus the baseline's spread
     (max − min), plus 20 % of the baseline median;
   - absolute clause: it stays under 4.2 ms, a quarter of a 60 Hz frame. If the baseline is already above 3 ms, the
     clause becomes "after minus baseline ≤ 1 ms";
   - no UI-thread frame exceeds 33 ms.
-- On the RX 9070 XT the figures are recorded for information only.
 
 **5. Game page.** Files: `GamePage.xaml`, `GamePage.xaml.cs`, `MainWindow.xaml.cs`, `LibraryViewModel.cs`, `Motion.cs`,
 `App.xaml`, `Strings`.
@@ -425,8 +428,8 @@ One ticket per step, worked one at a time in this order (a ticket can start when
 ## Acceptance Criteria
 The spec's 24 items (as amended above), plus:
 - `--benchmark` and `--benchmark-steam` show `first-frame-ms` ≤ 1000, no UI-thread scroll frame over 33 ms, and the
-  GPU rule from step 4 on the integrated GPU. Run five times before and after steps 3–5, on both GPUs; record the
-  medians in the change description.
+  GPU rule from step 4 on the default GPU (RX 9070 XT). Run five times before and after steps 3–5, on that GPU with
+  the display on; record the medians in the change description.
 - The new Core and colour tests pass, and `dotnet test` is green.
 - UIA:
   - every rail item, the tile Play and the page's icon buttons expose names;
@@ -449,19 +452,20 @@ The spec's 24 items (as amended above), plus:
   empty header.
 - AC 19, after the header is laid out again: a failed launch from the page still shows its failure bar, and the
   Details section (folder, arguments) still edits and saves.
-- `--benchmark` on the integrated GPU reports at least 90 % of the app's 3D time on that adapter.
+- `--benchmark` reports the app's GPU time per frame for every pass, and each adapter's share as information.
 
 ## Risks and Mitigations
 | Risk | Mitigation |
 |------|-----------|
 | Template change silently breaks `Lift`/`Ring`/`Cover_ImageFailed` (they return on mismatch) | Enumerated contract (step 4); `Debug.Assert`; on-screen check of lift, ring, failed cover |
 | `TitleBar` cannot centre or localize | Spike pass criteria; D2-B with its own spike |
-| Strip, glow, shimmer or hover cost GPU time | PDH per-process GPU time plus a hover pass in the benchmark, five runs, integrated GPU decides; D3 rule; one shared shimmer animation; colour cached per cover |
+| Strip, glow, shimmer or hover cost GPU time | PDH per-process GPU time plus a hover pass in the benchmark, five runs, the default GPU (RX 9070 XT) decides; D3 rule; one shared shimmer animation; colour cached per cover |
 | The GPU measure is noisy | Median of five runs against the baseline's own spread, plus an absolute budget |
 | 4K hero bitmaps | Decoded at the displayed width; one surface alive, disposed on change |
 | Hero downloads pile up or are half-written | One task per game; failures remembered per run; temp file + move under `_gate` |
 | Uninstalled or not-yet-refreshed games without a hero | Steam cache probed by key (flat, then hashed folder), then the CDN; tested |
-| The GPU measure runs on the wrong adapter | Per-adapter deltas; an integrated-GPU run is valid only at ≥ 90 % of the app's 3D time |
+| A cost that a weaker GPU would feel stays small on the RX 9070 XT | The relative clause (20 % of the baseline median, plus its spread) catches growth on any GPU; no integrated-GPU runs, by the author's decision of 2026-12-13; per-adapter shares stay in the output as information |
+| Runs taken with the display off (a 32 Hz frame clock) | Check first that the scroll's frame intervals are about 6.25 ms (160 Hz); runs at about 31 ms do not count |
 | Baseline already near the absolute budget | Baseline recorded first (step M); above 3 ms the absolute clause becomes "after − baseline ≤ 1 ms" |
 | Unreadable sampled colour | `ForButton` text rule plus shades moving away from the text; tests over a fill grid; bounded art opacity under text |
 | Settings or Back wiring lost | Own `SettingsNavItem`, its callers listed (`:43-45`, `:53-54`, `:67`, `:310`); Back enabling and handler moved explicitly; acceptance checks |
@@ -470,10 +474,10 @@ The spec's 24 items (as amended above), plus:
 
 ## Verification Steps
 1. `dotnet build`, `dotnet test`.
-2. Run `--benchmark` and `--benchmark-steam` five times each, before and after, on the author's machine, on each GPU:
-   - the default GPU (AMD Radeon RX 9070 XT);
-   - `GameLauncher.exe` set to "Power saving" in Windows Settings → System → Display → Graphics, which uses the
-     integrated AMD Radeon. The author sets this.
+2. Run `--benchmark` and `--benchmark-steam` five times each, before and after, on the author's machine, on the
+   default GPU (AMD Radeon RX 9070 XT). No graphics preference is set: the author declined "Power saving" on
+   2026-12-13, so there are no integrated-GPU runs. First check that the display is on: one `--benchmark` run's frame
+   intervals are about 6.25 ms (160 Hz), not 31 ms.
 
    Compare the `Benchmark.Results` lines.
 3. Run with `--data-folder <temp>` only. Take screenshots at 1600×1000:
@@ -502,11 +506,11 @@ pieces and add no package:
 - the game page: Steam hero art, loaded lazily (Steam cache by key, then CDN) and faded into the page with a
   composition mask; a blurred 32×48 cover as the fallback; a two-line Play in a contrast-safe cover colour.
 
-The strip's blur is chosen by a measured rule: acrylic if it passes the GPU budget on the integrated GPU, else the
-spec's gradient.
+The strip's blur is chosen by a measured rule: acrylic if it passes the GPU budget on the default GPU, the AMD Radeon
+RX 9070 XT, else the spec's gradient. There are no integrated-GPU runs (the author's decision of 2026-12-13).
 
 **Drivers.**
-1. Smoothness at 5,000 games, on the UI thread and the GPU.
+1. Smoothness at 5,000 games, on the UI thread and the GPU (the default GPU, the RX 9070 XT).
 2. Dependency and code weight.
 3. Fidelity to the Store captures.
 
@@ -543,6 +547,8 @@ judgement call.
 - Two of the steps are gated by three throwaway spikes.
 - `heroes/` grows by one picture per opened Steam game and is never cleaned.
 - The benchmark gains a GPU measure and a hover pass, worth keeping beyond this work.
+- The GPU rule is judged on the default GPU alone; the author declined integrated-GPU runs (2026-12-13). A cost
+  that only a weaker GPU would feel is caught by the rule's relative clause, or not at all.
 - The title-bar search and the labelled rail change the window's chrome for every view.
 - The hard-coded parts are:
   - the item template's child order: the shape Motion's patterns depend on, documented and asserted;
@@ -642,3 +648,11 @@ judgement call.
   `MaxWidth=800` came from the same misread (the Store's box is 798 physical px, about 532 epx); it is unchanged.
 - 2026-12-13, after ticket 05: the search box's `MaxWidth` is 532 epx, not 800. The 800 read the Store's 798 physical px
   as epx, as the rail's 108 was (the author asked for the Store's width).
+- 2026-12-13, the author's decision: no integrated-GPU runs. The author declined to set "Power saving" for the app, so
+  the GPU pass rule is judged on the default GPU, the AMD Radeon RX 9070 XT, alone. Every rule that named the
+  integrated GPU now names the default GPU: Decision Drivers, D3's rule, step M, spike D3, step 4's GPU pass rule (its
+  spread rule and 4.2 ms clause unchanged), the Acceptance Criteria, Risks, Verification Steps and the ADR; spec
+  amendment 3; tickets 02 and 05–08. Step M loses the 90 % per-adapter validity check, and the `.omc\igpu-build\`
+  copy of the build is gone. The per-adapter shares stay in the benchmark's output as information. A run counts only
+  with the display on (frame intervals about 6.25 ms, 160 Hz): ticket 02's first runs were taken at 32 Hz with the
+  monitor off.

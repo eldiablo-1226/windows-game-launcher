@@ -17,10 +17,9 @@ anything visible changes.
 - A hover pass in `--benchmark`: while scrolling, a programmatic hover moves across realized tiles, one tile per
   frame, through a new `Motion.Hover(tile, bool)` that takes the same path as `PointerEntered`/`PointerExited`. Its
   UI-thread frame intervals are reported like the scroll pass's.
-- The baseline, on today's UI, five runs of `--benchmark` and of `--benchmark-steam`:
-  - on the default GPU (AMD Radeon RX 9070 XT);
-  - on the integrated AMD Radeon. The author sets "Power saving" for the built `GameLauncher.exe` in Windows Settings →
-    System → Display → Graphics. The session names the exact exe path, asks the author to set it, and waits.
+- The baseline, on today's UI, five runs of `--benchmark` and of `--benchmark-steam` on the default GPU (AMD Radeon
+  RX 9070 XT), with the display on. There are no integrated-GPU runs: the author declined to set "Power saving"
+  (2026-12-13).
 
   Record the medians and the max − min spread for each pass in this ticket's Comments, and copy them into the
   Changelog of `design.md`.
@@ -35,11 +34,9 @@ anything visible changes.
   *(Eight full-window drop shadows with an animated blur: 0.693 → 0.902 ms per frame in the scroll, 0.781 → 0.963
   in the hover pass, against spreads of 0.024 at most. A full-window acrylic did not blur here and moved nothing:
   see Comments. Neither build was committed.)*
-- [ ] The integrated-GPU runs carry at least 90 % of the app's 3D time on that adapter, or they are not counted.
-  *(Waits for the author to set "Power saving" for `.omc\igpu-build\GameLauncher.exe`.)*
-- [ ] Baseline medians and spreads on both GPUs are recorded in Comments and in `design.md`'s Changelog.
-  *(Discrete figures are in Comments, but taken with the monitor off, at a 32 Hz frame clock: to be taken again
-  with the monitor on, with the integrated-GPU runs; then both go to `design.md`.)*
+- [ ] The baseline runs are on the default GPU (RX 9070 XT) with the display on: the scroll's frame intervals are
+  about 6.25 ms (160 Hz), not 31 ms. *(The first runs, with the monitor off at a 32 Hz frame clock, do not count.)*
+- [ ] Baseline medians and spreads on the default GPU are recorded in Comments and in `design.md`'s Changelog.
 - [ ] `first-frame-ms` and the UI-thread frame figures are unchanged by the measure itself, within the old runs'
   spread.
   *(Unchanged against `main` in alternating runs, but at the 32 Hz clock, where a cost under some 25 ms per frame
@@ -51,12 +48,10 @@ anything visible changes.
 
 - Why not DWM's frame counters: they stay 0 on this machine and describe the system compositor, not the app's
   in-process one (design, step M).
-- The integrated-GPU build is always the copy in `.omc\igpu-build\` of the main checkout,
-  `C:\Users\el-diablo\Documents\Projects\GameLauncher\.omc\igpu-build\` (gitignored; the first path
-  `git worktree list` prints): the whole publish folder, copied there. The author sets "Power saving" for
-  `C:\Users\el-diablo\Documents\Projects\GameLauncher\.omc\igpu-build\GameLauncher.exe` once, in Windows Settings →
-  System → Display → Graphics, and every later ticket replaces the folder's content with its own build. This
-  replaces "each worktree's build needs it again". Runs from the ordinary publish folder use the default GPU.
+- GPU runs: on the default GPU, the AMD Radeon RX 9070 XT, alone. The author declined to set "Power saving"
+  (2026-12-13), so there are no integrated-GPU runs and no `.omc\igpu-build\` copy; runs use the ordinary publish
+  folder. The `gpu-share-*` keys stay in the output as information. A run counts only with the display on: first
+  check that one `--benchmark` run's frame intervals are about 6.25 ms (160 Hz), not 31 ms.
 - Ground rules: every run of the app by an agent uses `--data-folder` with a temporary folder, or the benchmark
   switches. `%LOCALAPPDATA%\GameLauncher` is never touched, renamed or moved.
 - Animation effects are off on this machine, and Windows' setting is not to be changed. To see motion, make a

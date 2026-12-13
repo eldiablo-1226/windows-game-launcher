@@ -52,20 +52,17 @@ The game page in the manner of the Store's product page.
 - [ ] High contrast and animations off follow the spec's rules on this page. (AC 20)
 - [ ] The name and the played line over the art keep at least 4.5:1. Measure it on screenshots of the three
   brightest heroes in the test library, in light and dark themes. (AC 20)
-- [ ] Five runs, medians compared: the GPU pass rule holds on the integrated GPU, and `first-frame-ms` ≤ 1000 with
-  no UI-thread frame over 33 ms. Opening pages one after another shows no frame over 33 ms. The medians go in
-  Comments.
+- [ ] Five runs, medians compared: the GPU pass rule holds on the default GPU (RX 9070 XT), and `first-frame-ms`
+  ≤ 1000 with no UI-thread frame over 33 ms. Opening pages one after another shows no frame over 33 ms. The medians
+  go in Comments.
 - [ ] `dotnet test` passes; every new string is in EN and RU.
 
 ## Notes
 
-- Integrated-GPU runs: the integrated-GPU build is always the copy in `.omc\igpu-build\` of the main checkout,
-  `C:\Users\el-diablo\Documents\Projects\GameLauncher\.omc\igpu-build\` (gitignored; the first path
-  `git worktree list` prints). Publish, replace that folder's content with the whole publish folder, and run
-  `.omc\igpu-build\GameLauncher.exe`. The author sets "Power saving" for that exe path once, in Windows Settings →
-  System → Display → Graphics; the setting is per exe path, so no other build has it. A run counts only when
-  `gpu-share-AMD-Radeon(TM)-Graphics` is at least 90 for the passes compared; otherwise ask the author to check the
-  setting. Runs from the ordinary publish folder use the default GPU (RX 9070 XT). See ticket 02's Comments.
+- GPU runs: on the default GPU, the AMD Radeon RX 9070 XT, alone. The author declined to set "Power saving"
+  (2026-12-13), so there are no integrated-GPU runs and no `.omc\igpu-build\` copy; run the ordinary publish folder.
+  The `gpu-share-*` keys stay in the output as information. A run counts only with the display on: first check that
+  one `--benchmark` run's frame intervals are about 6.25 ms (160 Hz), not 31 ms. See ticket 02's Comments.
 - Line numbers in `design.md` date from commit `6f0169d`. Earlier tickets move them, so find the code by name.
 - Ground rules: every run of the app by an agent uses `--data-folder` with a temporary folder, or the benchmark
   switches. `%LOCALAPPDATA%\GameLauncher` is never touched. Network checks of the CDN path use a temporary data

@@ -9,8 +9,8 @@ Design: `.scratch/store-ux/design.md` — Acceptance Criteria, Verification Step
 
 The whole change checked as one, and shown to the author beside the Store.
 
-- **The benchmark:** five runs each of `--benchmark` and `--benchmark-steam`, on both GPUs, against ticket 02's
-  baseline. The medians and the pass rule's verdict go into Comments.
+- **The benchmark:** five runs each of `--benchmark` and `--benchmark-steam`, on the default GPU (RX 9070 XT),
+  against ticket 02's baseline. The medians and the pass rule's verdict go into Comments.
 - **Screenshots at 1600 × 1000**, in light, dark and high contrast, from a temporary data folder:
   - the library;
   - a hovered tile;
@@ -32,7 +32,7 @@ The whole change checked as one, and shown to the author beside the Store.
 ## Acceptance criteria
 
 - [ ] The benchmark passes: `first-frame-ms` ≤ 1000, no UI-thread frame over 33 ms, and the GPU pass rule holds on
-  the integrated GPU. (AC 21)
+  the default GPU (RX 9070 XT). (AC 21)
 - [ ] `dotnet test` passes. (AC 22)
 - [ ] The author has approved the side-by-side screenshots (a human step). (AC 23)
 - [ ] `PRODUCT.md` and the strings match what was built. (AC 24)
@@ -40,13 +40,10 @@ The whole change checked as one, and shown to the author beside the Store.
 
 ## Notes
 
-- Integrated-GPU runs: the integrated-GPU build is always the copy in `.omc\igpu-build\` of the main checkout,
-  `C:\Users\el-diablo\Documents\Projects\GameLauncher\.omc\igpu-build\` (gitignored; the first path
-  `git worktree list` prints). Publish, replace that folder's content with the whole publish folder, and run
-  `.omc\igpu-build\GameLauncher.exe`. The author sets "Power saving" for that exe path once, in Windows Settings →
-  System → Display → Graphics; the setting is per exe path, so no other build has it. A run counts only when
-  `gpu-share-AMD-Radeon(TM)-Graphics` is at least 90 for the passes compared; otherwise ask the author to check the
-  setting. Runs from the ordinary publish folder use the default GPU (RX 9070 XT). See ticket 02's Comments.
+- GPU runs: on the default GPU, the AMD Radeon RX 9070 XT, alone. The author declined to set "Power saving"
+  (2026-12-13), so there are no integrated-GPU runs and no `.omc\igpu-build\` copy; run the ordinary publish folder.
+  The `gpu-share-*` keys stay in the output as information. A run counts only with the display on: first check that
+  one `--benchmark` run's frame intervals are about 6.25 ms (160 Hz), not 31 ms. See ticket 02's Comments.
 - Ground rules: every run of the app by an agent uses `--data-folder` with a temporary folder, or the benchmark
   switches. `%LOCALAPPDATA%\GameLauncher` is never touched.
 - The Store captures are Microsoft's UI: they stay out of git.
