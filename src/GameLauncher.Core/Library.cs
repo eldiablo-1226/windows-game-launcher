@@ -206,10 +206,11 @@ public sealed class LibraryUnreadableException(string logFolder, Exception reaso
 }
 
 /// <summary>Everything the launcher knows about. The only entry point into Core.</summary>
-public sealed class Library : IDisposable
+public sealed partial class Library : IDisposable
 {
     // Forward-only: append a migration, never edit one. A database's user_version is the number already applied.
-    static readonly string[] Migrations =
+    // Visible to the tests, which build a library of an earlier version from the first of these.
+    internal static readonly string[] Migrations =
     [
         """
         CREATE TABLE games (
@@ -264,6 +265,47 @@ public sealed class Library : IDisposable
         """
         ALTER TABLE games ADD COLUMN imported_time INTEGER;
         ALTER TABLE games ADD COLUMN imported_last_played INTEGER
+        """,
+        // What the online sources found (Library.Online.cs); UndoSchema9 takes it out again for an earlier launcher.
+        // The one exception to the rule above: it may be amended until external-sources ticket 15 closes, because no
+        // real library is migrated before then. After that, the rule holds for it as for the others.
+        """
+        -- Where a cover came from: SteamGridDB's alone gives way when the link changes or the store's own cover arrives.
+        ALTER TABLE games ADD COLUMN cover_from_sgdb INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE online (
+            game_id INTEGER PRIMARY KEY REFERENCES games (id) ON DELETE CASCADE,
+            -- bookkeeping
+            generation INTEGER NOT NULL DEFAULT 0,        -- bumped by Link, Unlink, Refresh data: older work is not written
+            failed_runs INTEGER NOT NULL DEFAULT 0,       -- orders the retry queue only; 0 again on a success or a new generation
+            -- link data (IGDB): cleared together by ClearLinkData
+            link_rule TEXT,      -- null: not asked; pass: 'appid' | 'exact' | 'first' | 'none'; player: 'player' | 'unlinked'
+            igdb_id INTEGER,
+            steam_app_id TEXT,                            -- the Steam app id IGDB records for the entry
+            summary TEXT,                                 -- IGDB's, English
+            developer TEXT,                               -- the developers' names, ", "-joined
+            released INTEGER,                             -- first_release_date, Unix seconds, read as a UTC date (N10)
+            -- art data (SteamGridDB): link data for games added by hand; by app id, and kept, for Steam games (C11)
+            sgdb_id INTEGER,                              -- SteamGridDB's game id, once found by name
+            sgdb_cover_asked INTEGER NOT NULL DEFAULT 0,  -- the cover slot was settled: filled, not needed, or none to have
+            sgdb_hero TEXT                                -- file in heroes/; '' SteamGridDB has none; null not asked
+        ) STRICT;
+        -- Store data: belongs to the Steam game's own app id, kept across link changes (C3). No row: not asked.
+        CREATE TABLE steam_descriptions (
+            game_id INTEGER NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+            language TEXT NOT NULL,                       -- 'english' | 'russian', the store's own names
+            text TEXT NOT NULL,                           -- '' the store has none
+            PRIMARY KEY (game_id, language)
+        ) STRICT, WITHOUT ROWID;
+        CREATE TABLE genres (
+            id INTEGER PRIMARY KEY,                       -- IGDB's genre id
+            name TEXT NOT NULL                            -- IGDB's English name, shown when no translation exists
+        ) STRICT;
+        CREATE TABLE game_genres (
+            genre_id INTEGER NOT NULL REFERENCES genres (id),
+            game_id INTEGER NOT NULL REFERENCES games (id) ON DELETE CASCADE,
+            PRIMARY KEY (genre_id, game_id)
+        ) STRICT, WITHOUT ROWID;
+        CREATE INDEX game_genres_game ON game_genres (game_id)
         """,
     ];
 

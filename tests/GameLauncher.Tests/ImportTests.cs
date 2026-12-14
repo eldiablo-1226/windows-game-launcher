@@ -234,6 +234,11 @@ public sealed class ImportTests : IDisposable
         await Refresh();
         _library.Dispose();
         Sql("""
+            DROP TABLE game_genres;
+            DROP TABLE genres;
+            DROP TABLE steam_descriptions;
+            DROP TABLE online;
+            ALTER TABLE games DROP COLUMN cover_from_sgdb;
             ALTER TABLE games DROP COLUMN imported_time;
             ALTER TABLE games DROP COLUMN imported_last_played;
             PRAGMA user_version = 7
