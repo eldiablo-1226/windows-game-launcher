@@ -731,3 +731,9 @@ judgement call.
 - 2026-12-14: the author approved the side-by-side page (spec AC 23), and the spec and this design are done. Still
   open, with the author: Narrator and the keyboard at 100 % for tickets 05–07, the hover pass's frames over 33 ms
   (ticket 10) and the crash as the window closes (ticket 09).
+- Ticket 09 (2026-12-14), the crash as the window closes: the benchmark called `window.Close()` inside the
+  `CompositionTarget.Rendering` handler that ended its last pass. The teardown lets go of the window's drag-and-drop
+  registration through a call to another process, COM dispatches messages while it waits, and one of XAML's own
+  messages coming in then trips XAML's reentrancy check, which fails fast (0xC000027B). The benchmark now awaits
+  `Task.Yield()` before `Close()`: 30 runs in a row end with exit code 0, against 2 crashes in 30 for `main`. A
+  person's close comes from the message loop as `WM_CLOSE`, outside that check. The stack is in ticket 09's Comments.
