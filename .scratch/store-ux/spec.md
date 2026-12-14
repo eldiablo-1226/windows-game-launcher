@@ -51,7 +51,7 @@ reach, or its behaviour under high contrast and with animations off.
 - No hover pop-out card over neighbouring tiles (Round 1).
 - No home/showcase page, hero carousel, shelves or category pills (deferred).
 - No Store-style list rows for the library (deferred).
-- No video trailers, screenshots gallery, ratings or descriptions — the launcher has no such data.
+- No video trailers, screenshots gallery, ratings or descriptions — the launcher has no such data. (descriptions superseded by `.scratch/external-sources/spec.md`)
 - No external metadata services beyond Steam's CDN for covers and hero art. (superseded by `.scratch/external-sources/spec.md`)
 
 ## Acceptance Criteria
