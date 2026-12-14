@@ -737,3 +737,22 @@ judgement call.
   messages coming in then trips XAML's reentrancy check, which fails fast (0xC000027B). The benchmark now awaits
   `Task.Yield()` before `Close()`: 30 runs in a row end with exit code 0, against 2 crashes in 30 for `main`. A
   person's close comes from the message loop as `WM_CLOSE`, outside that check. The stack is in ticket 09's Comments.
+- Ticket 10 (2026-12-14), the hover pass's frames over 33 ms: the glow decoded each hovered cover again for its
+  colour, once per run. In the benchmark's hover pass that is every hover. Its garbage brought 6–8 blocking gen-1 and
+  1–2 blocking gen-2 collections per pass, and about 100 MB. `CoverTint` now keeps the colour beside the cover, in
+  `<cover>.tint`, and the library deletes it with the cover. The tile's look is unchanged: the captures are
+  pixel-identical to ticket 08's. The exception is a capture at a cover's first hover, which differed only in the
+  window's backdrop (active Mica). Covers were already decoded at their drawn size, and `SustainedLowLatency` did not
+  help, so neither changed. In the light run, every frame was under 33 ms, but the scroll pass's GPU time was 0.214 ms
+  against 0.198. Left to the author; see ticket 10's Comments.
+- 2026-12-14: the author made light verification the rule for later tickets, because benchmark rounds made each ticket
+  take hours:
+  - unit tests with `dotnet test tests/GameLauncher.Tests/GameLauncher.Tests.csproj -p:Platform=x64`;
+  - one `--benchmark` run at 160 Hz of the build to ship, against ticket 08's stored baseline figures (first frame
+    361 ms; GPU scroll 0.160, spread 0.006; looking 0.190, spread 0.007; hover 0.160, spread 0.008, with the +0.08
+    allowance; no frame over 33 ms), with no rerun of the baseline. If it fails, a second run; the criterion passes
+    if either run passes;
+  - check builds only when the next option cannot be chosen without them;
+  - the look check as before.
+
+  This replaces the five alternating rounds of the Verification Steps and the Acceptance Criteria.
