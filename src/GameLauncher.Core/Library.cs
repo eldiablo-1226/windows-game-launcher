@@ -587,10 +587,12 @@ public sealed partial class Library : IDisposable
     /// The games of <paramref name="view"/> whose name has <paramref name="search"/> somewhere in it, whatever the
     /// case of the letters, in the order asked for (the recent view has its own). An empty search, or one of nothing
     /// but spaces, is every game. Games that are not installed are left out unless
-    /// <paramref name="includeNotInstalled"/> asks for them.
+    /// <paramref name="includeNotInstalled"/> asks for them. With a <paramref name="genre"/>, by its id, only the games
+    /// IGDB gives that genre.
     /// </summary>
     public IReadOnlyList<Game> GetGames(
-        string search = "", SortOrder sort = SortOrder.Name, bool includeNotInstalled = false, View view = View.All)
+        string search = "", SortOrder sort = SortOrder.Name, bool includeNotInstalled = false, View view = View.All,
+        long? genre = null)
     {
         search = search.Trim();
         if (view == View.Recent) sort = SortOrder.LastPlayed;
@@ -599,16 +601,11 @@ public sealed partial class Library : IDisposable
         {
             // A source's view is named as its games' source is stored: "Steam", "Manual".
             using var command = Command(
-                GameRows +
-                """
-                WHERE (g.installed = 1 OR $all) AND g.hidden = $hidden AND (g.favorite = 1 OR NOT $favorites)
-                  AND (g.source = $source OR $source IS NULL)
-                GROUP BY g.id
-                HAVING MAX(s.started) IS NOT NULL OR g.imported_last_played IS NOT NULL OR NOT $recent
-                """,
+                GamesQuery(byGenre: genre is not null),
                 ("$all", includeNotInstalled), ("$hidden", view == View.Hidden), ("$favorites", view == View.Favorites),
                 ("$recent", view == View.Recent),
-                ("$source", view is View.Steam or View.Manual ? view.ToString() : DBNull.Value));
+                ("$source", view is View.Steam or View.Manual ? view.ToString() : DBNull.Value),
+                ("$genre", (object?)genre ?? DBNull.Value));
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
@@ -641,6 +638,27 @@ public sealed partial class Library : IDisposable
                g.installed, g.favorite, g.hidden, g.source = 'Manual', g.executable, g.arguments, g.working_folder
         FROM games g LEFT JOIN sessions s ON s.game_id = g.id
 
+        """;
+
+    // The query of GetGames. A genre adds one condition, which looks each game up in game_genres by the whole of its
+    // key, genre and game (D3); without one, game_genres is not read at all. Visible to the tests, which look at how
+    // SQLite runs it (S8).
+    internal static string GamesQuery(bool byGenre) =>
+        GameRows +
+        """
+        WHERE (g.installed = 1 OR $all) AND g.hidden = $hidden AND (g.favorite = 1 OR NOT $favorites)
+          AND (g.source = $source OR $source IS NULL)
+
+        """ +
+        (byGenre
+            ? """
+                AND EXISTS (SELECT 1 FROM game_genres gg WHERE gg.genre_id = $genre AND gg.game_id = g.id)
+
+              """
+            : "") +
+        """
+        GROUP BY g.id
+        HAVING MAX(s.started) IS NOT NULL OR g.imported_last_played IS NOT NULL OR NOT $recent
         """;
 
     Game GameFrom(SqliteDataReader row) => new(
@@ -935,6 +953,7 @@ public sealed partial class Library : IDisposable
             (found.Unsure is { } unsure ? $"{unsure.Count} folder(s) could not be looked into." : "nowhere to look.") +
             (found.Played is null ? "" : $" Play time imported for {imported} game(s), {recorded} of them with a record in {integration.Source}."));
         if (changed + gone + recorded > 0) Changed?.Invoke();
+        if (changed > 0) AskOnlineAgain(); // new games, which the online sources have not been asked about (N16)
         _ = GetCovers(integration.Source, found.Installed); // not waited for: the games are there, their covers follow
         return new(integration.Source, null);
     }
@@ -975,6 +994,12 @@ public sealed partial class Library : IDisposable
         catch (Exception e)
         {
             Note($"The covers of the {source} games could not be looked for: {e}");
+        }
+        finally
+        {
+            // Whatever the store has is in by now: what it lacks, SteamGridDB may fill in this run (S12).
+            Online.SettleCovers(source);
+            AskOnlineAgain();
         }
     }
 

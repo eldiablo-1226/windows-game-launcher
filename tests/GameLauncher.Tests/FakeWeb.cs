@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using GameLauncher.Core;
 using Microsoft.Extensions.Time.Testing;
 
@@ -153,9 +154,75 @@ sealed class FakeWeb(TimeProvider? time = null) : HttpMessageHandler
     /// <summary>IGDB's API, <c>api.igdb.com/v4</c>.</summary>
     public static class Igdb
     {
+        /// <summary>
+        /// A game as <c>/v4/games</c> describes it, with the fields the launcher asks for. Its developers and
+        /// <paramref name="Publishers"/> are its involved companies, only the first marked as developers.
+        /// </summary>
+        public sealed record Game(
+            long Id, string Name, string? Summary = null, long? Released = null, string[]? Developers = null,
+            string[]? Publishers = null, (long Id, string Name)[]? Genres = null, int? Ratings = null);
+
         /// <summary>An answer of <c>/v4/external_games</c>: for each entry, the IGDB game and the store's id.</summary>
         public static HttpResponseMessage ExternalGames(params (long Game, string Uid)[] entries) =>
             Json(entries.Select((entry, at) => new { id = 100_000 + at, game = entry.Game, uid = entry.Uid }));
+
+        /// <summary>
+        /// The answer of <c>/v4/external_games</c> to <paramref name="query"/> from a made-up record of Steam apps: the
+        /// IGDB games each app id is. An app id the record lacks has no entry, as IGDB has none for it.
+        /// </summary>
+        public static HttpResponseMessage ExternalGames(IReadOnlyDictionary<string, long[]> steam, string query) =>
+            ExternalGames([.. AppIds(query).SelectMany(uid => steam.GetValueOrDefault(uid, []).Select(game => (game, uid)))]);
+
+        /// <summary>An answer of <c>/v4/games</c>. What a game has nothing for is left out, as IGDB leaves it out.</summary>
+        public static HttpResponseMessage Games(IEnumerable<Game> games) => Json(games.Select(game =>
+        {
+            var fields = new Dictionary<string, object> { ["id"] = game.Id, ["name"] = game.Name };
+            if (game.Summary is { } summary) fields["summary"] = summary;
+            if (game.Released is { } released) fields["first_release_date"] = released;
+            if (game.Ratings is { } ratings) fields["total_rating_count"] = ratings;
+            if (game.Genres is { } genres) fields["genres"] = genres.Select(genre => new { id = genre.Id, name = genre.Name });
+            var companies = (game.Developers ?? []).Select(name => (name, developer: true))
+                .Concat((game.Publishers ?? []).Select(name => (name, developer: false)))
+                .Select((company, at) => new
+                {
+                    id = 70_000 + at, developer = company.developer, company = new { id = 80_000 + at, name = company.name },
+                })
+                .ToList();
+            if (companies.Count > 0) fields["involved_companies"] = companies;
+            return fields;
+        }));
+
+        /// <summary>The answer of <c>/v4/games</c> to <paramref name="query"/> from made-up games: those it names.</summary>
+        public static HttpResponseMessage Games(IReadOnlyDictionary<long, Game> games, string query) =>
+            Games(Ids(query).Where(games.ContainsKey).Select(id => games[id]));
+
+        /// <summary>The Steam app ids a query of <c>/v4/external_games</c> names, in its order.</summary>
+        public static string[] AppIds(string query) =>
+        [
+            .. Regex.Match(query, @"uid = \(([^)]*)\)").Groups[1].Value
+                .Split(',', StringSplitOptions.RemoveEmptyEntries).Select(uid => uid.Trim('"')),
+        ];
+
+        /// <summary>The ids a query of <c>/v4/games</c> names, in its order.</summary>
+        public static long[] Ids(string query) =>
+        [
+            .. Regex.Match(query, @"where id = \(([^)]*)\)").Groups[1].Value
+                .Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse),
+        ];
+    }
+
+    /// <summary>
+    /// Twitch, which gives a new token at each request, and IGDB's API, which answers from made-up records:
+    /// <paramref name="steam"/>, the IGDB games each Steam app id is, and <paramref name="games"/>, what IGDB has on
+    /// them. The records are read at each request, so a test may change them between requests.
+    /// </summary>
+    public void AnswerIgdb(IReadOnlyDictionary<string, long[]> steam, IReadOnlyDictionary<long, Igdb.Game> games)
+    {
+        On("id.twitch.tv", "/oauth2/token", () => Twitch.Token($"token{Guid.NewGuid():N}"));
+        On("api.igdb.com", "/v4/external_games", async (request, token) =>
+            FakeWeb.Igdb.ExternalGames(steam, await request.Content!.ReadAsStringAsync(token)));
+        On("api.igdb.com", "/v4/games", async (request, token) =>
+            FakeWeb.Igdb.Games(games, await request.Content!.ReadAsStringAsync(token)));
     }
 
     /// <summary>SteamGridDB's API, <c>www.steamgriddb.com/api/v2</c>, and its pictures on <c>cdn2.steamgriddb.com</c>.</summary>
