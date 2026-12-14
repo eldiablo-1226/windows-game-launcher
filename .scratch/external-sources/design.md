@@ -603,7 +603,8 @@ hosts and paths. Every line below is asserted by substring in at least one Core 
 - `Online: the IGDB answer for 250 Steam game(s) may be cut short (500 entries); asked again in halves.`
 - `Online: an IGDB answer about "Doom" could not be read (400 from api.igdb.com /v4/games); asked again at the next
   start, after the others.`
-- `Online: IGDB stopped for this start: 3 answers in a row could not be read (400 from api.igdb.com /v4/games).`
+- `Online: the IGDB answer for 250 Steam game(s) was over 16 MB; asked again in halves.`
+- `Online: IGDB stopped for this run: 3 answers in a row could not be read (400 from api.igdb.com /v4/games).`
 - `Online: "Doom" linked to IGDB 7351 "DOOM" (2016): exact name, 3 candidate(s).` / `…: first result.` /
   `…: no result.`
 - `Online: SteamGridDB gave 37 cover(s) from cdn2.steamgriddb.com; 4 game(s) have none.`
@@ -956,7 +957,7 @@ games, a fake world:
 | 02 | Core: schema 9, the way back, keys at rest | done | 01 |
 | 03 | Core: web layer, key checks, notices, pass skeleton | done | 02 |
 | 04 | App: Settings, notices, start after first frame, `--undo-schema-9`, check scripts | done | 03 |
-| 05 | Core: IGDB for Steam games, genres in queries | ready-for-agent | 03 |
+| 05 | Core: IGDB for Steam games, genres in queries | done | 03 |
 | 06 | Core: matching games added by hand | ready-for-agent | 05 |
 | 07 | Gate: live IGDB check | ready-for-human | 04, 06 |
 | 08 | Core: SteamGridDB covers and heroes | ready-for-agent | 06, 07 |
@@ -1163,3 +1164,13 @@ rule and one link stamp; everything is tested in Core with fake handlers.
     is sent and no notice follows; the live notice is the author's offline run in ticket 15.
   - The ADR's "five new Core files" counted `SteamStore` inside `Steam.cs` as one: four new files and one new class.
   - `InternalsVisibleTo("GameLauncher")` is added in ticket 03 (its brief), which ticket 14 then uses.
+- 2026-12-15, ticket 05:
+  - The breaker's log line says "stopped for this run", as every other stop line does (ticket 03's `Stop`), not
+    "for this start". The two mean the same here: one start of the launcher.
+  - A line for an answer over the 16 MB cap that is asked again in halves, beside the cut-short line ("Logging").
+  - "Indexes": the bundled SQLite runs the genre filter through the covering index `game_genres_game (game_id=? AND
+    genre_id=?)`, which in a `WITHOUT ROWID` table carries the whole primary key: the same one-row probe. S8's test
+    accepts either index on both columns and refuses a scan.
+  - `CountPending(Igdb)` counts Steam games only until ticket 06 adds the hand-added games' step.
+  - The stamp check's tests change the row through the database while the request is held, not through an
+    `internal` member.
