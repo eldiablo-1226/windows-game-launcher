@@ -6,7 +6,8 @@ namespace GameLauncher.App;
 
 /// <summary>
 /// The cover tint: the dominant colour of a cover (see <see cref="Dominant"/>), which the game page glows with behind
-/// its header. It is presentation only: nothing of it is kept in the library.
+/// its header. It is presentation only: nothing of it is kept in the library. It is kept beside the cover's file
+/// instead, in a file of its own named after it (see <see cref="Colour"/>).
 /// </summary>
 static partial class CoverTint
 {
@@ -16,7 +17,8 @@ static partial class CoverTint
 
     /// <summary>
     /// The dominant colour of a cover file, or none: decoded at 32 by 48 pixels, off the interface thread, the first
-    /// time it is asked for. Never throws: a file that is gone or is no picture has no colour.
+    /// time it is ever asked for, and read from beside the cover after that. Never throws: a file that is gone or is
+    /// no picture has no colour.
     /// </summary>
     public static Task<Color?> Of(string file) => Task.Run(() =>
     {
@@ -38,8 +40,39 @@ static partial class CoverTint
     /// </summary>
     public static Task<byte[]?> Small(string file) => Task.Run(() => Decode(file));
 
-    static async Task<Color?> Colour(string file) =>
-        await Decode(file) is { } pixels && Dominant(pixels) is (var r, var g, var b) ? Color.FromArgb(255, r, g, b) : null;
+    // The colour is kept in "<cover>.tint", as six hex digits, or empty for a cover with none, written once it is
+    // known: a cover is decoded for its colour the first time it is ever hovered, and not again in this run or the
+    // next. Decoding it at each first hover of a run made garbage enough to bring the collections that cost the grid
+    // frames (store-ux ticket 10). A cover's file is never written again under its name (Library.StoreCover), and
+    // the library deletes the tint with it; one older than its cover, or unreadable, is made again.
+    static async Task<Color?> Colour(string file)
+    {
+        var kept = file + ".tint";
+        try
+        {
+            if (File.GetLastWriteTimeUtc(kept) >= File.GetLastWriteTimeUtc(file) && Parse(File.ReadAllBytes(kept), out var colour))
+                return colour;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        if (await Decode(file) is not { } pixels) return null; // not kept: the file may be readable another time
+        var found = Dominant(pixels) is (var r, var g, var b) ? Color.FromArgb(255, r, g, b) : (Color?)null;
+        try
+        {
+            File.WriteAllText(kept, found is { } c ? $"{c.R:X2}{c.G:X2}{c.B:X2}" : "");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return found;
+    }
+
+    // Read as bytes, not as text: no reader and its buffers for six characters, once per cover hovered.
+    static bool Parse(byte[] text, out Color? colour)
+    {
+        colour = null;
+        if (text.Length == 0) return true;
+        if (text.Length != 6 || !uint.TryParse(text, System.Globalization.NumberStyles.AllowHexSpecifier, null, out var rgb)) return false;
+        colour = Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+        return true;
+    }
 
     static async Task<byte[]?> Decode(string file)
     {

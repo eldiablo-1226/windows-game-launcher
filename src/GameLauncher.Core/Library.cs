@@ -824,12 +824,14 @@ public sealed class Library : IDisposable
         return file;
     }
 
-    // A cover no game uses any more. One that cannot be deleted stays behind, unused; the log says so.
+    // A cover no game uses any more, with the colour the interface keeps beside it (CoverTint, "<cover>.tint"). One
+    // that cannot be deleted stays behind, unused; the log says so.
     void DeleteCover(string file)
     {
         try
         {
             File.Delete(Path.Combine(_covers, file));
+            File.Delete(Path.Combine(_covers, file + ".tint"));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

@@ -144,6 +144,7 @@ public sealed class ManualGameTests : IDisposable
         Play(game, 30);
         _library.SetFavorite(game, true);
         var cover = Now(game).Cover!;
+        File.WriteAllText(cover + ".tint", "C83232"); // the colour the interface keeps beside a cover (CoverTint)
         var playersFiles = Snapshot(Elsewhere);
 
         Assert.True(_library.RemoveManualGame(game));
@@ -279,6 +280,8 @@ public sealed class ManualGameTests : IDisposable
         Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(kept.Cover!));
 
         // Another picture lands in a file of a new name: the interface goes on showing what it once read from a file.
+        // The colour the interface kept beside the old one (CoverTint) goes with it.
+        File.WriteAllText(kept.Cover + ".tint", "C83232");
         var replaced = _library.EditManualGame(kept, executable, "Hollow", second).Game!;
         Assert.False(replaced.CoverIsIcon);
         Assert.NotEqual(kept.Cover, replaced.Cover);
