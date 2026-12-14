@@ -255,7 +255,7 @@ Three things behind the interface are substitutable, and only these three: the *
 - Tray icon, start with Windows, running in the background without a window.
 - Counting time for games started outside the launcher.
 - Tags, collections and categories.
-- External metadata services (SteamGridDB, IGDB), descriptions, genres, screenshots.
+- External metadata services (SteamGridDB, IGDB), descriptions, genres, screenshots. (superseded by `.scratch/external-sources/spec.md`)
 - Installing, updating or uninstalling games.
 - Achievements and cloud sync of the library.
 - Auto-update, an installer, MSIX and the Microsoft Store.
