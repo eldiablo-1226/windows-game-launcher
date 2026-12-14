@@ -685,7 +685,8 @@ public sealed partial class Library : IDisposable
     /// <summary>
     /// Adds a game by its executable. Its cover is <paramref name="coverImage"/>, copied into the data folder; or,
     /// with no image or one that cannot be shown, the icon of the executable; or, with no icon either, nothing.
-    /// A cover that could not be made never keeps the game from being added: the log says why.
+    /// A cover that could not be made never keeps the game from being added: the log says why. Once the online sources
+    /// are started, IGDB is then asked about it by its name, in the background.
     /// </summary>
     /// <param name="arguments">Handed to the game at each launch exactly as given.</param>
     /// <param name="workingFolder">
@@ -716,6 +717,7 @@ public sealed partial class Library : IDisposable
 
         // Outside the lock: decoding a large picture takes a moment, and running games write their sessions.
         var (cover, isIcon) = SaveCover(added, name, path, coverImage);
+        ManualGameResult result;
         lock (_gate)
         {
             if (cover is not null)
@@ -723,8 +725,12 @@ public sealed partial class Library : IDisposable
                 Execute("UPDATE games SET cover = $cover, cover_is_icon = $icon WHERE id = $id",
                     ("$cover", cover), ("$icon", isIcon), ("$id", added));
             }
-            return new(Find(added), null);
+            result = new(Find(added), null);
         }
+        // Only now, with its cover written, may the online sources ask about it (R1): IGDB by its name, once they
+        // are started.
+        AskOnlineAgain();
+        return result;
     }
 
     /// <summary>
@@ -768,6 +774,8 @@ public sealed partial class Library : IDisposable
             : !wasIcon && coverWas is not null && coverImage == Path.Combine(_covers, coverWas);
         // Outside the lock, as when adding. A new cover is a new file, never the old one written over.
         var (cover, isIcon) = keep ? (coverWas, wasIcon) : SaveCover(game.Id, name, path, coverImage);
+        // A new name does not link the game to IGDB again: its link stays as the pass or the player made it, and the
+        // player changes it on the game's page ("Not this game"). Nor does a link ever change the name (AC 22).
         lock (_gate)
         {
             Execute(

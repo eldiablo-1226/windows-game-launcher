@@ -420,6 +420,9 @@ public sealed class IgdbTests : IDisposable
     public async Task A_400_to_every_request_across_10_starts_settles_no_game_and_costs_each_start_at_most_3_requests()
     {
         var games = Known(300);
+        // And games added by hand, which IGDB is asked about by name (ticket 06).
+        var byHand = Enumerable.Range(1, 20)
+            .Select(at => _library.AddManualGame($@"C:\Games\Hand {at}\game.exe", $"Hand {at}").Game!.Id).ToList();
         _web.On("api.igdb.com", "/v4/", FakeWeb.Status(HttpStatusCode.BadRequest));
 
         for (var start = 1; start <= 10; start++)
@@ -431,11 +434,16 @@ public sealed class IgdbTests : IDisposable
         }
 
         Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online WHERE link_rule IS NOT NULL"));
-        Assert.Equal(300, _library.CountPending(OnlineSource.Igdb));
+        Assert.Equal(320, _library.CountPending(OnlineSource.Igdb));
         Assert.Equal(300L, Sql("SELECT COUNT(*) FROM online WHERE failed_runs = 10"));
-        Assert.All(games, game => Assert.Equal(LinkState.NotAsked, Info(game).Link));
+        Assert.All([.. games, .. byHand], game => Assert.Equal(LinkState.NotAsked, Info(game).Link));
         Assert.Contains("Online: an IGDB answer about 250 Steam game(s) could not be read (400 from api.igdb.com " +
             "/v4/external_games); asked again at the next start, after the others.", Log());
+        // Each start searched one game added by hand before the breaker stopped IGDB: a new one each time, since one
+        // that failed is asked after the others.
+        Assert.Contains("Online: an IGDB answer about \"Hand 1\" could not be read (400 from api.igdb.com /v4/games); " +
+            "asked again at the next start, after the others.", Log());
+        Assert.Equal(10L, Sql("SELECT COUNT(*) FROM online o JOIN games g ON g.id = o.game_id WHERE g.source = 'Manual' AND o.failed_runs = 1"));
     }
 
     [Fact]
