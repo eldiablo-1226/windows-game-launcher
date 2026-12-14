@@ -1,0 +1,89 @@
+# 15 — The check pass
+
+Status: ready-for-agent, then ready-for-human
+Blocked by: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14
+Spec: `.scratch/external-sources/spec.md` — all 24 acceptance criteria, each closed with evidence in the spec's
+checklist
+Design: `.scratch/external-sources/design.md` — Test Plan (end to end, by hand); Agent Runs of the App; Service Facts
+(the UNVERIFIED rows left to ticket 15); The benchmark (ticket 14's figures); Data Model (migration 9 frozen when this
+ticket closes)
+
+Ticket rules: `design.md`, "Tickets" — an Opus subagent of the main session for the agent part, in the main checkout,
+on branch `external-sources/15-check-pass`, after every other ticket. The author part is the author's.
+
+## What to build
+
+The whole feature checked as one: first by an agent with fake keys, then by the author with real keys on a seeded
+folder. The status is `ready-for-agent` for the agent part; once it is done, the ticket becomes `ready-for-human` for
+the author part.
+
+**Agent part** (seeded folders, fake keys only)
+- The end-to-end list of design "Test Plan", always through `start.ps1` on a folder made by `seed.ps1`:
+  - **without keys:** the library, a Steam page and a hand-added page work; Settings shows the section and links; the
+    log has no SteamGridDB or IGDB line; the Portal 2 page (app 620) shows its store description (C1);
+  - **fake keys:** Save → "Refused" beside each; the library still works; the next start sends nothing to either
+    source and shows no notice (C10);
+  - every acceptance box of tickets 04, 12, 13 and 14 still true on this build.
+- **The AC checklist**: each of the spec's 24 criteria ticked in `spec.md` with its evidence: the Core tests named
+  (design "Test Plan"), ticket 14's benchmark lines for AC 15 and 23, the screenshots and checks of tickets 04, 12 and
+  13, and the author's results below. A criterion that cannot be closed stays open with the reason.
+
+**Author part** (the author's real keys, on the seeded folder `C:\Temp\gl-final`)
+
+Preparation (the main session): `main` holds 01–14 and every fix ticket; one `dotnet publish GameLauncher.slnx -c
+Release -p:Platform=x64`; `.scratch\external-sources\check\seed.ps1 C:\Temp\gl-final`; the command line ticket 04
+recorded for `start.ps1`.
+
+The author's steps, in their own terminal:
+1. Start: `.scratch\external-sources\check\start.ps1 C:\Temp\gl-final`.
+2. Settings → Online sources: the SteamGridDB key → Save → "Working"; the Twitch Client ID and Client Secret → Save →
+   "Working".
+3. Library → Refresh; wait a minute or two. **Look:** `DOOM` and `Portal` get covers; the Genre button appears.
+4. The Genre menu: choose a genre; the grid filters, together with a search and another sort; "All genres" clears it.
+5. Open `DOOM` (added by hand): **look:** its cover, a hero on its page, and the About section (description marked
+   English, genres, developer, released).
+6. "Not this game" → search → choose another entry → Link: the data changes, the name stays. Then Unlink: the
+   SteamGridDB cover and hero are gone and "Find this game" shows. Then Refresh data.
+7. Open Portal 2: the English store description.
+8. Settings → language Russian → restart: Portal 2's description in Russian; genre names in Russian.
+9. Narrator over the Settings section, the page's section, the link dialog and the Genre menu.
+10. Light, dark and high contrast; display scale 100 % and 150 %.
+11. **Offline with keys** (N2): close the launcher; turn the network off; start it again; open a game's page and press
+    Refresh data (everything else was fetched once, so nothing would be asked). **Look:** one notice per keyed source,
+    no crash, and the window comes up as fast as before. Turn the network back on.
+12. Close the launcher. Remove the keys from every gate folder, or delete `C:\Temp\gl-g07`, `C:\Temp\gl-g09` and
+    `C:\Temp\gl-final` (N11).
+13. Tell the main session what each step showed.
+
+The main session then reads only `C:\Temp\gl-final\logs\*.log`: covers from `cdn2.steamgriddb.com`; the store's
+statuses, if it answered 429 or 403; and the Twitch wrong-secret status, if gate 07 did not settle it. These are the
+UNVERIFIED facts left to this ticket.
+
+**Records**
+- Figures, findings and the screenshots' paths in Comments.
+- When the author closes the ticket: `spec.md` gets `Status: done` (and `design.md`); from then on migration 9 is
+  frozen (`Library.cs:211`: never edit a migration).
+
+## Acceptance criteria
+
+- [ ] Agent part: `dotnet test` passes; the end-to-end list without keys and with fake keys holds on the published
+      build; findings in Comments.
+- [ ] Each of the spec's 24 criteria is ticked with its evidence, or left open with the reason.
+- [ ] Author part: both keys "Working"; covers from `cdn2.steamgriddb.com`; the Genre menu filters; a hand-added game
+      gets a cover and a hero shown on its page; "Not this game" relinks, then Unlink, then Refresh data; Russian
+      after a restart; Narrator; light, dark and high contrast; 100 % and 150 %; offline with keys: one notice per
+      keyed source, no crash, start time unchanged.
+- [ ] The UNVERIFIED facts left (the Twitch 403 if gate 07 did not settle it; the store's 429/403) are recorded.
+- [ ] The author removed the keys from every gate folder, or deleted them.
+- [ ] `spec.md` says `Status: done` once the author closes the ticket.
+
+## Verification
+
+- `dotnet test tests/GameLauncher.Tests/GameLauncher.Tests.csproj -p:Platform=x64`.
+- One `dotnet publish GameLauncher.slnx -c Release -p:Platform=x64`.
+- The agent part's app starts all go through `start.ps1` on folders made by `seed.ps1` (design "Agent Runs of the
+  App": fake keys only; never Settings' Steam-folder Reset; never Play, Enter or double-click a Steam tile; only
+  `Character Map (test)` may be launched; `%LOCALAPPDATA%\GameLauncher` is never touched; agents never turn the
+  network off).
+- Agents never start the app on `C:\Temp\gl-final` or any gate folder, and read only `logs\` there.
+- No benchmark: AC 15 and AC 23 are closed with ticket 14's figures.

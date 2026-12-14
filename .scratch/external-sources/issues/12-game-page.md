@@ -1,0 +1,86 @@
+# 12 — App: the game page
+
+Status: ready-for-agent
+Blocked by: 04, 09, 11
+Spec: `.scratch/external-sources/spec.md` — acceptance criteria 6 (the page's notice), 8, 11, 12, 13, 17, 21 (page
+commands); C2, C4
+Design: `.scratch/external-sources/design.md` — App Changes (the game page; Genre names); Events and Notices; Hero
+order (games added by hand); Steam store (`StoreLanguage`); Agent Runs of the App; Light verification; Test Plan
+(`ResourceTests`)
+
+Ticket rules: `design.md`, "Tickets" — an Opus subagent of the main session, one at a time, in the main checkout, on
+branch `external-sources/12-game-page`, in numeric order.
+
+## What to build
+
+The game page shows what is known about the game, offers the link commands, and gives games added by hand hero art.
+
+- `GamePage.xaml:27-35`: a third row; an "About" section (Level2) in row 1:
+  - the description `TextBlock` (wrapping, selectable, `MaxWidth` 1000): the Steam store text, else IGDB's summary
+    with `Language="en-US"` so screen readers read it in English (AC 12, C2);
+  - Genres, Developer and Released pairs, each collapsed when unknown: no "unknown" placeholders (AC 11);
+  - a command row (K8, N22):
+    - "Not this game" when linked, "Find this game" otherwise (`NotAsked`, `NoMatch`, `UnlinkedByPlayer`; C4), both
+      opening the link dialog of ticket 13 (a stub until then), and Unlink when linked: shown **whenever both Twitch
+      keys are stored**, usable or not, so a refused key still reaches the dialog and its explanation;
+    - Refresh data: shown for a Steam game always (the store needs no key), and for any game when both Twitch keys or
+      a SteamGridDB key are stored.
+  - The section is collapsed when nothing is known and no command shows. `Details` moves to row 2 (`:133`).
+- `GamePage.xaml.cs`:
+  - `Func<Game, Task<GameInfo?>> Info` and `Func<Game, Task<string?>> Description` beside `Hero` (`:99`); `Open`
+    (`:105-117`) asks both and applies them only if the page still shows the game (the `ShowHero` pattern);
+  - every `await` in an `async void` path sits in a `try` that drops `COMException` and `ObjectDisposedException`, as
+    `Motion.Glow` does since store-ux (R7).
+- `ShowHero` (`:204-231`) drops `game.Manual is not null` at `:210`, so a game added by hand asks for its hero; its
+  comment (`:201-203`) and the XAML comment (`GamePage.xaml:11-16`) are updated. A hand-added game keeps the blurred
+  cover fallback while it has no hero.
+- **K5**: `LibraryViewModel` forwards `OnlineDataChanged` on the interface thread, coalesced as `Changed` is
+  (`LibraryViewModel.cs:34-37`) with the **union** of the id sets (N17). `MainWindow.xaml.cs` (`Page()`, `:220-245`)
+  re-asks Info and Description, and the hero for a hand-added game, when the shown game is in the set; after Refresh
+  data returns, the page re-asks explicitly.
+- `MainWindow.xaml.cs:233-236`: `Info` and `Description` wired like `Hero`. `LibraryViewModel.cs:278`: `InfoOf`,
+  `DescriptionOf`, `Unlink`, `RefreshData`, off the interface thread.
+- `StoreLanguage` from a resource string `StoreLanguage` (`english` in en-US, `russian` in ru-RU), so it follows the
+  resolved language (`App.xaml.cs:53-65`).
+- Genre names: `Genre_{id}` in both `Resources.resw`, the 23 names of design "Genre names"; a lookup that returns
+  IGDB's name when the resource is missing, with no exception escaping (AC 13).
+- The page's `InfoBar` for `OnlineFailed` (`GamePage.xaml:124-125`), bound to the same view-model state as the
+  library's bar (ticket 04), so closing one closes both.
+- Strings (en-US, ru-RU) for the section, the labels and the commands.
+
+## Acceptance criteria
+
+- [ ] The page shows description, genres, developer and release date when known, and nothing for what is unknown.
+      (AC 11)
+- [ ] A Steam game shows the store text in the interface's language; with none, IGDB's summary marked English; a game
+      added by hand shows IGDB's summary marked English. (AC 12, C2)
+- [ ] Genre names show in the interface's language. (AC 13)
+- [ ] A game added by hand asks for its hero and shows it when there is one; otherwise the blurred fallback. (AC 8)
+- [ ] The commands show by the rules above; "Find this game" for a game without a link (C4); Refresh data asks again
+      and the page re-asks after it. (AC 17, AC 21 page commands)
+- [ ] The page's notice bar shares the library's state. (AC 6)
+- [ ] `ResourceTests.cs` (N8): both `Resources.resw` files parse and hold a non-empty `Genre_{id}` for all 23 ids;
+      every key in one exists in the other.
+- [ ] Every new string exists in en-US and ru-RU.
+- [ ] `dotnet test` passes.
+
+## Verification
+
+- `dotnet test tests/GameLauncher.Tests/GameLauncher.Tests.csproj -p:Platform=x64`.
+- One `dotnet publish GameLauncher.slnx -c Release -p:Platform=x64`.
+- Then, every start through `start.ps1` on a folder made by `seed.ps1` (design "Agent Runs of the App"; fake keys
+  only: `x` for SteamGridDB, `x`/`y` for Twitch; never Settings' Steam-folder Reset; never Play, Enter or double-click
+  a Steam tile; only `Character Map (test)` may be launched; `%LOCALAPPDATA%\GameLauncher` is never touched):
+  - no "unknown" placeholders on any page;
+  - on a hand-added game: no commands without keys; with the fake (refused) keys saved, "Find this game" and Refresh
+    data;
+  - a hand-added game keeps the blurred hero fallback;
+  - the Portal 2 page (app 620) shows the English store text, and the Russian one after switching the language and
+    restarting;
+  - screenshots in light, dark and high contrast; Narrator on the section, with the English text read in English.
+- No benchmark.
+
+## Notes
+
+- The store is asked for app 620 only, a public id; the seeded folder holds no other Steam game but public ones.
+- Line numbers date from `89950c2`; find the code by name if they moved.
