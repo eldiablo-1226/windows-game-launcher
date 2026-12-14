@@ -301,7 +301,7 @@ public sealed class WebTests : IDisposable
     }
 
     // A 200 with a body of zeros.
-    static HttpResponseMessage Zeros(long length, bool saysLength)
+    internal static HttpResponseMessage Zeros(long length, bool saysLength)
     {
         var content = new StreamContent(new ZeroStream(length));
         content.Headers.ContentLength = saysLength ? length : null;

@@ -104,6 +104,19 @@ public enum LinkState
     UnlinkedByPlayer,
 }
 
+/// <summary>A genre, by IGDB's id and its English name. The interface shows its own name for each one it knows.</summary>
+public sealed record Genre(long Id, string Name);
+
+/// <summary>
+/// What the online sources found about a game (<see cref="Library.GetInfo"/>). Only what is known: anything not known is
+/// null, and a game with no genres known has none.
+/// </summary>
+/// <param name="Summary">IGDB's description, in English.</param>
+/// <param name="Developer">The names of its developers, ", "-joined.</param>
+/// <param name="Released">The day of its first release, as IGDB gives it: a date in UTC, the same in every time zone.</param>
+public sealed record GameInfo(
+    string? Summary, string? Developer, DateOnly? Released, IReadOnlyList<Genre> Genres, LinkState Link);
+
 /// <summary>How taking a library back from schema version 9 to 8 went (<see cref="Library.UndoSchema9"/>).</summary>
 public enum SchemaUndo
 {
@@ -525,8 +538,9 @@ sealed class WebSource : IDisposable
 
 /// <summary>
 /// What the library knows of its online sources beyond the database, for the run (D6): a client for each service,
-/// which sources stopped and why, the key generation every request is sent under, IGDB's token, the games each source
-/// skips for the rest of the run, and whether a pass runs. Its lock is taken briefly, sometimes while the library's is
+/// which sources stopped and why, the key generation every request is sent under, IGDB's token, how many answers of
+/// each source in a row could not be used, the games each source skips for the rest of the run, whose covers the stores
+/// have settled, and whether a pass runs. Its lock is taken briefly, sometimes while the library's is
 /// held, never the other way round, and never across an await.
 /// </summary>
 sealed class Online : IDisposable
@@ -537,7 +551,9 @@ sealed class Online : IDisposable
     readonly CancellationTokenSource _closing = new();
     readonly long[] _generations = new long[3]; // by OnlineSource
     readonly OnlineFailure?[] _stops = new OnlineFailure?[3];
+    readonly int[] _unusableInRow = new int[3];
     readonly HashSet<long>[] _skipped = [[], [], []];
+    readonly HashSet<string> _coversSettled = [];
     (string Value, DateTimeOffset Expires)? _token;
     bool _started, _running, _again, _closed;
     int _passes;
@@ -594,6 +610,7 @@ sealed class Online : IDisposable
         {
             _generations[(int)source]++;
             _stops[(int)source] = null;
+            _unusableInRow[(int)source] = 0;
             if (source == OnlineSource.Igdb) _token = null;
         }
     }
@@ -639,6 +656,34 @@ sealed class Online : IDisposable
     public bool IsStopped(OnlineSource source)
     {
         lock (_lock) return _stops[(int)source] is not null;
+    }
+
+    /// <summary>
+    /// An answer of the source could not be used (class 2): how many have not been, in a row, counting this one. The
+    /// third in a row stops the source (the breaker).
+    /// </summary>
+    public int AnswerUnusable(OnlineSource source)
+    {
+        lock (_lock) return ++_unusableInRow[(int)source];
+    }
+
+    /// <summary>An answer of the source was read: the count of unusable ones in a row starts again.</summary>
+    public void AnswerRead(OnlineSource source)
+    {
+        lock (_lock) _unusableInRow[(int)source] = 0;
+    }
+
+    // --- Covers: SteamGridDB fills a store's games only once the store's own covers are settled in the run (S12).
+
+    /// <summary>Every cover a refresh of <paramref name="source"/> found missing was asked for, in this run.</summary>
+    public void SettleCovers(string source)
+    {
+        lock (_lock) _coversSettled.Add(source);
+    }
+
+    public bool CoversSettled(string source)
+    {
+        lock (_lock) return _coversSettled.Contains(source);
     }
 
     // --- Games skipped for the rest of the run: an answer about them could not be used (class 2).

@@ -141,8 +141,8 @@ public sealed class PassTests : IDisposable
     [Fact]
     public async Task Games_are_pending_for_each_usable_source_except_those_it_skips_and_none_for_a_stopped_source()
     {
-        AddGames(3);
-        var ids = _library.GetGames().Select(game => game.Id).ToList();
+        // Steam games, which IGDB's step for Steam games asks about, and which have no cover.
+        var ids = IgdbTests.AddSteamGames(_dataFolder, ("620", "Portal 2"), ("220", "Half-Life 2"), ("570", "Dota 2"));
         Assert.All(Enum.GetValues<OnlineSource>(), source => Assert.Equal(0, _library.CountPending(source))); // no keys
 
         SaveAllKeys();
@@ -176,7 +176,7 @@ public sealed class PassTests : IDisposable
         string how, OnlineFailure failure)
     {
         SaveAllKeys();
-        AddGames(3);
+        IgdbTests.AddSteamGames(_dataFolder, ("620", "Portal 2"), ("220", "Half-Life 2"), ("570", "Dota 2"));
         FakeWeb.Answer fails = how switch
         {
             "timeout" => FakeWeb.TimesOut,
@@ -235,15 +235,17 @@ public sealed class PassTests : IDisposable
     {
         SaveAllKeys();
         AddGames(2);
+        IgdbTests.AddSteamGames(_dataFolder, ("620", "Portal 2"), ("220", "Half-Life 2"));
         foreach (var source in Enum.GetValues<OnlineSource>()) _web.FailAll(source, FakeWeb.Unreachable);
 
-        // The pass has no source step yet: it sends nothing, so it tells nothing.
+        // The pass asks IGDB about the Steam games: its first request, for a token, finds no connection, and IGDB
+        // stops. Nothing is written.
         _library.StartOnlineSources();
-        await _library.Online.Pass.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.Empty(_web.Sent);
-        Assert.Empty(_failures);
+        await _time.RunWithClock(_library.Online.Pass);
+        Assert.Equal(["id.twitch.tv"], _web.Sent.Select(request => request.Uri.Host));
+        Assert.Equal([(OnlineSource.Igdb, OnlineFailure.Unreachable)], _failures);
 
-        // What the steps send, as they will send it: each source asked twice.
+        // What the other steps send, as they will send it: each source asked twice.
         for (var each = 0; each < 2; each++)
         {
             await AskBoth();
@@ -259,11 +261,13 @@ public sealed class PassTests : IDisposable
             "Online: the Steam store stopped for this run: it could not be reached (no connection to " +
             "store.steampowered.com /api/appdetails).", Log());
         Assert.Contains("Online: IGDB stopped for this run: it could not be reached (no connection to id.twitch.tv /oauth2/token).", Log());
+        Assert.Single(_web.Sent, request => request.Uri.Host == "id.twitch.tv"); // stopped: never asked again
         // The library goes on: its games, a search, a flag; and nothing was written by the sources.
         Assert.Equal(["Game 1", "Game 2"], _library.GetGames(search: "game").Select(game => game.Name));
         _library.SetFavorite(_library.GetGames()[0], true);
         Assert.Single(_library.GetGames(view: View.Favorites));
         Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online"));
+        Assert.Equal(0L, Sql("SELECT COUNT(*) FROM game_genres"));
         Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Igdb));
         Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.SteamGridDb));
     }
@@ -330,6 +334,142 @@ public sealed class PassTests : IDisposable
         {
             TaskScheduler.UnobservedTaskException -= Unobserved;
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Closing_the_library_while_the_pass_waits_for_IGDB_costs_nothing_and_writes_and_logs_nothing_after(bool seesCancel)
+    {
+        var unseen = new List<Exception>();
+        void Unobserved(object? sender, UnobservedTaskExceptionEventArgs e)
+        {
+            lock (unseen) unseen.Add(e.Exception);
+        }
+        TaskScheduler.UnobservedTaskException += Unobserved;
+        try
+        {
+            SaveAllKeys();
+            IgdbTests.AddSteamGames(_dataFolder, ("620", "Portal 2"), ("220", "Half-Life 2"));
+            _web.AnswerIgdb(new Dictionary<string, long[]> { ["620"] = [72], ["220"] = [233] }, new Dictionary<long, FakeWeb.Igdb.Game>());
+            var held = _web.Hold("api.igdb.com", "/v4/external_games", seesCancel);
+            _library.StartOnlineSources();
+            await _time.RunWithClock(held.Arrived);
+            var pass = _library.Online.Pass;
+
+            _library.Dispose();
+            var logAtClose = Log();
+            held.Release(FakeWeb.Igdb.ExternalGames((72, "620"), (233, "220")));
+            await pass.WaitAsync(TimeSpan.FromSeconds(10)); // ends, and without an exception
+
+            await Task.Delay(100); // anything still to come would come by now
+            Assert.Equal(logAtClose, Log());
+            Assert.False(File.Exists(Path.Combine(_dataFolder, "crashed")));
+            Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online"));
+            Assert.Single(_web.Sent, request => request.Uri.Host == "api.igdb.com");
+            Assert.Empty(_failures);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            Assert.Empty(unseen);
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= Unobserved;
+        }
+    }
+
+    // --- Order (K1): IGDB about every pending game, then SteamGridDB.
+
+    [Fact]
+    public async Task IGDB_is_asked_about_every_pending_Steam_game_before_SteamGridDB_is_asked_anything()
+    {
+        SaveAllKeys();
+        var apps = Enumerable.Range(1, 600).Select(app => $"{app}").ToList();
+        IgdbTests.AddSteamGames(_dataFolder, [.. apps.Select(app => (app, $"Game {app}"))]);
+        _web.AnswerIgdb(apps.ToDictionary(app => app, app => new[] { long.Parse(app) * 10 }), new Dictionary<long, FakeWeb.Igdb.Game>());
+        _web.On("www.steamgriddb.com", "/api/v2/", () => FakeWeb.Sgdb.Grids());
+        // A stand-in for SteamGridDB's step, which asks for one grid and notes what IGDB had still to be asked.
+        var pendingThen = new List<int>();
+        _library.SteamGridDbStep = async () =>
+        {
+            pendingThen.Add(_library.CountPending(OnlineSource.Igdb));
+            await _library.AskAsync(
+                OnlineSource.SteamGridDb, keys => Library.SteamGridDbRequest(keys[0], "/grids/steam/1"), interactive: false);
+        };
+
+        _library.StartOnlineSources();
+        await _time.RunWithClock(_library.Online.Pass);
+
+        var hosts = _web.Sent.Select(request => request.Uri.Host).ToList();
+        Assert.Equal(6, hosts.Count(host => host == "api.igdb.com")); // three chunks of 250, 250 and 100
+        Assert.True(hosts.LastIndexOf("api.igdb.com") < hosts.IndexOf("www.steamgriddb.com"));
+        Assert.Equal([0], pendingThen);
+        Assert.Equal(600L, Sql("SELECT COUNT(*) FROM online WHERE link_rule = 'appid'"));
+    }
+
+    // --- What starts a pass, once the online sources were started (D1).
+
+    [Fact]
+    public async Task A_refresh_that_saved_new_games_starts_a_pass_and_another_once_Steams_covers_are_settled()
+    {
+        SaveAllKeys();
+        _web.AnswerIgdb(new Dictionary<string, long[]> { ["620"] = [72] }, new Dictionary<long, FakeWeb.Igdb.Game>());
+        _library.StartOnlineSources();
+        await _time.RunWithClock(_library.Online.Pass);
+        Assert.False(_library.Online.CoversSettled("Steam"));
+        Assert.Equal(1, _library.Online.PassesBegun);
+
+        // A new game: one pass for it, one for the covers. Never the player's Steam: a made-up one.
+        _library.Integrations[0] = new FoundSteam(new FoundGame("620", "Portal 2", @"C:\Steam\steamapps\common\Portal 2"));
+        await _library.Refresh();
+        await _time.RunWithClock(Until(() => _library.Online.PassesBegun == 3 && _library.Online.Pass.IsCompleted));
+
+        Assert.Equal(LinkState.Linked, _library.GetInfo(_library.GetGames().Single()).Link);
+        Assert.True(_library.Online.CoversSettled("Steam"));
+
+        // Nothing new: the covers' pass alone.
+        await _library.Refresh();
+        await _time.RunWithClock(Until(() => _library.Online.PassesBegun == 4 && _library.Online.Pass.IsCompleted));
+        await Task.Delay(100);
+        Assert.Equal(4, _library.Online.PassesBegun);
+    }
+
+    [Fact]
+    public async Task A_key_that_checks_as_working_starts_a_pass_and_one_that_is_refused_does_not()
+    {
+        _library.StartOnlineSources();
+        await _library.Online.Pass.WaitAsync(TimeSpan.FromSeconds(10));
+        var game = IgdbTests.AddSteamGames(_dataFolder, ("620", "Portal 2"))[0];
+        _library.SetKey(OnlineKey.TwitchClientId, _clientId);
+        _library.SetKey(OnlineKey.TwitchClientSecret, _secret);
+        _web.On("id.twitch.tv", "/oauth2/token", FakeWeb.Status(HttpStatusCode.Forbidden));
+        Assert.Equal(KeyState.Refused, await _time.RunWithClock(_library.CheckKeyAsync(OnlineSource.Igdb)));
+        await Task.Delay(100);
+        Assert.Equal(1, _library.Online.PassesBegun); // saving keys starts none, nor does a refused key
+
+        _library.SetKey(OnlineKey.TwitchClientSecret, _secret);
+        _web.AnswerIgdb(new Dictionary<string, long[]> { ["620"] = [72] }, new Dictionary<long, FakeWeb.Igdb.Game>());
+        Assert.Equal(KeyState.Working, await _time.RunWithClock(_library.CheckKeyAsync(OnlineSource.Igdb)));
+        await _time.RunWithClock(Until(() => _library.Online.PassesBegun == 2 && _library.Online.Pass.IsCompleted));
+
+        Assert.Equal(LinkState.Linked, _library.GetInfo(_library.GetGames().Single(each => each.Id == game)).Link);
+        // The pass took the token the check was given.
+        Assert.Equal(2, _web.Sent.Count(request => request.Uri.AbsolutePath == "/oauth2/token"));
+    }
+
+    // Steam as a refresh finds it, made up.
+    sealed class FoundSteam(params FoundGame[] games) : IIntegration
+    {
+        public string Source => "Steam";
+
+        public Findings FindGames(Action<string> note) => new(games, Unsure: []);
+    }
+
+    // Done once the condition holds; with the clock helper, fails the test after 10 s of real time.
+    static async Task Until(Func<bool> done)
+    {
+        while (!done()) await Task.Delay(5);
     }
 
     // A request to each keyed source, as the pass sends one.

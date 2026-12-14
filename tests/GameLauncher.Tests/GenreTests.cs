@@ -1,0 +1,191 @@
+using GameLauncher.Core;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Time.Testing;
+
+namespace GameLauncher.Tests;
+
+// The genres IGDB gives games, as the library hands them out: the genres present, a filter of the grid by one, and
+// what is known of a game. What the online sources found is written here as the pass writes it (IgdbTests).
+public sealed class GenreTests : IDisposable
+{
+    readonly string _dataFolder = Directory.CreateTempSubdirectory("GameLauncherTests").FullName;
+    readonly Library _library;
+
+    public GenreTests() => _library = Library.Open(_dataFolder, time: new FakeTimeProvider());
+
+    public void Dispose()
+    {
+        _library.Dispose();
+        Directory.Delete(_dataFolder, recursive: true);
+    }
+
+    // Genre ids as IGDB has them.
+    const long Platform = 8, Puzzle = 9, Shooter = 5, RolePlaying = 12;
+
+    // --- AC 14: the genres present, and the filter beside view, search, sort and not installed.
+
+    [Fact]
+    public void Only_genres_some_game_has_are_listed_and_a_genre_filters_within_the_view_search_sort_and_not_installed()
+    {
+        var (portal, halfLife, gone) = Three(IgdbTests.AddSteamGames(_dataFolder,
+            ("620", "Portal 2"), ("220", "Half-Life 2"), ("7", "Uninstalled Shooter")));
+        var doom = _library.AddManualGame(@"C:\Games\DOOM\doom.exe", "DOOM").Game!.Id;
+        var braid = _library.AddManualGame(@"C:\Games\Braid\braid.exe", "Braid").Game!.Id;
+        _library.AddManualGame(@"C:\Games\Notes\notes.exe", "Notes"); // no genres
+        Genres((Shooter, "Shooter"), (Platform, "Platform"), (Puzzle, "Puzzle"), (RolePlaying, "Role-playing"));
+        Give(portal, Puzzle, Shooter);
+        Give(halfLife, Shooter);
+        Give(gone, Shooter);
+        Give(doom, Shooter);
+        Give(braid, Puzzle, Platform);
+        Sql($"UPDATE games SET installed = 0 WHERE id = {gone}");
+        Sql($"UPDATE games SET imported_time = 60000 WHERE id = {halfLife}");
+        Sql($"UPDATE games SET imported_time = 120000 WHERE id = {portal}");
+        _library.SetFavorite(Game(halfLife), true);
+        _library.SetHidden(Game(doom), true);
+
+        // Role-playing is a genre IGDB named once, which no game has now.
+        Assert.Equal(
+            [new Genre(Shooter, "Shooter"), new Genre(Platform, "Platform"), new Genre(Puzzle, "Puzzle")],
+            _library.GetGenres());
+
+        Assert.Equal(["Half-Life 2", "Portal 2"], Names(_library.GetGames(genre: Shooter)));
+        Assert.Equal(["Portal 2", "Half-Life 2"], Names(_library.GetGames(sort: SortOrder.TimePlayed, genre: Shooter)));
+        Assert.Equal(["Portal 2"], Names(_library.GetGames(search: "PORTAL", genre: Shooter)));
+        Assert.Equal(["Half-Life 2", "Portal 2", "Uninstalled Shooter"],
+            Names(_library.GetGames(includeNotInstalled: true, genre: Shooter)));
+        Assert.Equal(["Half-Life 2"], Names(_library.GetGames(view: View.Favorites, genre: Shooter)));
+        Assert.Equal(["DOOM"], Names(_library.GetGames(view: View.Hidden, genre: Shooter)));
+        Assert.Equal(["Portal 2"], Names(_library.GetGames(view: View.Steam, genre: Puzzle)));
+        Assert.Equal(["Braid"], Names(_library.GetGames(view: View.Manual, genre: Puzzle)));
+        Assert.Empty(_library.GetGames(genre: RolePlaying));
+        Assert.Empty(_library.GetGames(genre: 9999));
+        // No genre: every game, as before.
+        Assert.Equal(["Braid", "Half-Life 2", "Notes", "Portal 2"], Names(_library.GetGames()));
+    }
+
+    // --- AC 15 (S8): the filter is an index lookup per game; without one, the genres are not read at all.
+
+    [Fact]
+    public void A_genre_filter_looks_each_game_up_by_the_primary_key_of_game_genres_and_no_filter_does_not_read_it()
+    {
+        var filtered = Plan(Library.GamesQuery(byGenre: true));
+        var unfiltered = Plan(Library.GamesQuery(byGenre: false));
+
+        // One lookup of the whole key per game: by the primary key, or, as the bundled SQLite picks, by the covering
+        // index on game_id, which in a WITHOUT ROWID table carries the primary key's columns too. Never a scan.
+        var lookup = Assert.Single(filtered, step => step.Contains(" gg "));
+        Assert.StartsWith("SEARCH gg ", lookup);
+        Assert.Matches(@"USING (PRIMARY KEY|COVERING INDEX game_genres_game) \((genre_id=\? AND game_id=\?|game_id=\? AND genre_id=\?)\)", lookup);
+        Assert.DoesNotContain("game_genres", Library.GamesQuery(byGenre: false));
+        Assert.DoesNotContain(unfiltered, step => step.Contains("gg") || step.Contains("game_genres"));
+    }
+
+    // --- AC 11: only what is known.
+
+    [Fact]
+    public void A_games_info_holds_only_what_is_known_and_its_link_as_its_rule_says()
+    {
+        var games = IgdbTests.AddSteamGames(_dataFolder,
+            ("1", "Not asked"), ("2", "By app id"), ("3", "By name"), ("4", "First result"), ("5", "No match"),
+            ("6", "By the player"), ("7", "Unlinked"), ("8", "Failed once"));
+        Genres((Puzzle, "Puzzle"), (Shooter, "Shooter"));
+        Sql($"""
+            INSERT INTO online (game_id, link_rule, igdb_id, summary, developer, released, failed_runs) VALUES
+                ({games[1]}, 'appid', 72, 'Portals.', NULL, NULL, 0),
+                ({games[2]}, 'exact', 73, NULL, 'Valve', NULL, 0),
+                ({games[3]}, 'first', 74, NULL, NULL, 1303344000, 0),
+                ({games[4]}, 'none', NULL, NULL, NULL, NULL, 0),
+                ({games[5]}, 'player', 75, '', '', NULL, 0),
+                ({games[6]}, 'unlinked', NULL, NULL, NULL, NULL, 0),
+                ({games[7]}, NULL, NULL, NULL, NULL, NULL, 1)
+            """);
+        Give(games[5], Shooter, Puzzle);
+
+        Assert.Equal((null, null, null, LinkState.NotAsked), Known(games[0]));
+        Assert.Equal(("Portals.", null, null, LinkState.Linked), Known(games[1]));
+        Assert.Equal((null, "Valve", null, LinkState.Linked), Known(games[2]));
+        Assert.Equal((null, null, new DateOnly(2011, 4, 21), LinkState.Linked), Known(games[3]));
+        Assert.Equal((null, null, null, LinkState.NoMatch), Known(games[4]));
+        // An empty text is nothing known.
+        Assert.Equal((null, null, null, LinkState.LinkedByPlayer), Known(games[5]));
+        Assert.Equal((null, null, null, LinkState.UnlinkedByPlayer), Known(games[6]));
+        Assert.Equal((null, null, null, LinkState.NotAsked), Known(games[7]));
+        Assert.Equal([new Genre(Shooter, "Shooter"), new Genre(Puzzle, "Puzzle")], Info(games[5]).Genres);
+        Assert.All(games.Where(game => game != games[5]), game => Assert.Empty(Info(game).Genres));
+
+        // Once the library is closed, nothing is known, and nothing throws.
+        var game = Game(games[5]);
+        _library.Dispose();
+        var closed = _library.GetInfo(game);
+        Assert.Equal(new GameInfo(null, null, null, closed.Genres, LinkState.NotAsked), closed);
+        Assert.Empty(closed.Genres);
+        Assert.Empty(_library.GetGenres());
+    }
+
+    // --- Helpers.
+
+    static (long, long, long) Three(List<long> ids) => (ids[0], ids[1], ids[2]);
+
+    static List<string> Names(IReadOnlyList<Game> games) => [.. games.Select(game => game.Name)];
+
+    Game Game(long id) => _library.GetGames(includeNotInstalled: true).Concat(_library.GetGames(view: View.Hidden))
+        .First(game => game.Id == id);
+
+    GameInfo Info(long id) => _library.GetInfo(Game(id));
+
+    // What is known of a game, but its genres.
+    (string?, string?, DateOnly?, LinkState) Known(long id)
+    {
+        var info = Info(id);
+        return (info.Summary, info.Developer, info.Released, info.Link);
+    }
+
+    // Genres as IGDB names them, written as the pass writes them.
+    void Genres(params (long Id, string Name)[] genres)
+    {
+        foreach (var (id, name) in genres) Sql($"INSERT INTO genres (id, name) VALUES ({id}, '{name}')");
+    }
+
+    void Give(long game, params long[] genres)
+    {
+        foreach (var genre in genres) Sql($"INSERT INTO game_genres (genre_id, game_id) VALUES ({genre}, {game})");
+    }
+
+    // How SQLite runs a query of the library, step by step, on the library's own file.
+    List<string> Plan(string query)
+    {
+        using var db = Connection();
+        using var command = db.CreateCommand();
+        command.CommandText = "EXPLAIN QUERY PLAN " + query;
+        (string Name, object Value)[] parameters =
+            [("$all", false), ("$hidden", false), ("$favorites", false), ("$recent", false), ("$source", DBNull.Value), ("$genre", Shooter)];
+        foreach (var (name, value) in parameters)
+        {
+            if (query.Contains(name)) command.Parameters.AddWithValue(name, value);
+        }
+        using var reader = command.ExecuteReader();
+        var steps = new List<string>();
+        while (reader.Read()) steps.Add(reader.GetString(3));
+        return steps;
+    }
+
+    SqliteConnection Connection()
+    {
+        var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(_dataFolder, "library.db"),
+            Pooling = false,
+        }.ToString());
+        db.Open();
+        return db;
+    }
+
+    void Sql(string sql)
+    {
+        using var db = Connection();
+        using var command = db.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+}
