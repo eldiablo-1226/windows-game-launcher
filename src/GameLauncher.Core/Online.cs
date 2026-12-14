@@ -539,8 +539,8 @@ sealed class WebSource : IDisposable
 /// <summary>
 /// What the library knows of its online sources beyond the database, for the run (D6): a client for each service,
 /// which sources stopped and why, the key generation every request is sent under, IGDB's token, how many answers of
-/// each source in a row could not be used, the games each source skips for the rest of the run, whose covers the stores
-/// have settled, and whether a pass runs. Its lock is taken briefly, sometimes while the library's is
+/// each source in a row could not be used, the games each source skips for the rest of the run, the games a page waits
+/// for, whose covers the stores have settled, and whether a pass runs. Its lock is taken briefly, sometimes while the library's is
 /// held, never the other way round, and never across an await.
 /// </summary>
 sealed class Online : IDisposable
@@ -553,6 +553,7 @@ sealed class Online : IDisposable
     readonly OnlineFailure?[] _stops = new OnlineFailure?[3];
     readonly int[] _unusableInRow = new int[3];
     readonly HashSet<long>[] _skipped = [[], [], []];
+    readonly List<long> _priority = []; // games added by hand a page waits for, in the order it asked (K6)
     readonly HashSet<string> _coversSettled = [];
     (string Value, DateTimeOffset Expires)? _token;
     bool _started, _running, _again, _closed;
@@ -696,6 +697,38 @@ sealed class Online : IDisposable
     public HashSet<long> Skipped(OnlineSource source)
     {
         lock (_lock) return [.. _skipped[(int)source]];
+    }
+
+    // --- The priority set (K6): games added by hand whose link a page waits for, searched one at a time before the
+    // pass's next chunk. Its hero waits for the link (external-sources ticket 08).
+
+    /// <summary>
+    /// A page waits for the IGDB link of a game added by hand: the pass searches it before its next chunk, once it is
+    /// asked for a pass. False, and nothing changes, for a game IGDB skips for the rest of the run (3b): its page does
+    /// not wait for it again.
+    /// </summary>
+    public bool Prioritise(long game)
+    {
+        lock (_lock)
+        {
+            if (_skipped[(int)OnlineSource.Igdb].Contains(game)) return false;
+            if (!_priority.Contains(game)) _priority.Add(game);
+            return true;
+        }
+    }
+
+    /// <summary>The game a page has waited for longest, taken out of the priority set; null when none waits.</summary>
+    public long? NextPriority()
+    {
+        lock (_lock)
+        {
+            // One skipped since a page asked for it waits no more.
+            _priority.RemoveAll(_skipped[(int)OnlineSource.Igdb].Contains);
+            if (_priority.Count == 0) return null;
+            var game = _priority[0];
+            _priority.RemoveAt(0);
+            return game;
+        }
     }
 
     // --- The pass (N1): one at a time; something that may find new work during one makes it run once more.

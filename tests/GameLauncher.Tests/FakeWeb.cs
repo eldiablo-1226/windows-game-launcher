@@ -157,10 +157,13 @@ sealed class FakeWeb(TimeProvider? time = null) : HttpMessageHandler
         /// <summary>
         /// A game as <c>/v4/games</c> describes it, with the fields the launcher asks for. Its developers and
         /// <paramref name="Publishers"/> are its involved companies, only the first marked as developers.
+        /// <paramref name="External"/> are its records in other stores, which a search asks for: the store's number
+        /// among IGDB's external game sources (Steam's is 1) and the game's id there.
         /// </summary>
         public sealed record Game(
             long Id, string Name, string? Summary = null, long? Released = null, string[]? Developers = null,
-            string[]? Publishers = null, (long Id, string Name)[]? Genres = null, int? Ratings = null);
+            string[]? Publishers = null, (long Id, string Name)[]? Genres = null, int? Ratings = null,
+            (int Source, string Uid)[]? External = null);
 
         /// <summary>An answer of <c>/v4/external_games</c>: for each entry, the IGDB game and the store's id.</summary>
         public static HttpResponseMessage ExternalGames(params (long Game, string Uid)[] entries) =>
@@ -189,6 +192,11 @@ sealed class FakeWeb(TimeProvider? time = null) : HttpMessageHandler
                 })
                 .ToList();
             if (companies.Count > 0) fields["involved_companies"] = companies;
+            if (game.External is { } external)
+            {
+                fields["external_games"] = external.Select((record, at) =>
+                    new { id = 90_000 + at, uid = record.Uid, external_game_source = record.Source });
+            }
             return fields;
         }));
 
@@ -209,20 +217,32 @@ sealed class FakeWeb(TimeProvider? time = null) : HttpMessageHandler
             .. Regex.Match(query, @"where id = \(([^)]*)\)").Groups[1].Value
                 .Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse),
         ];
+
+        /// <summary>What a query of <c>/v4/games</c> searches for; null for a query that searches nothing.</summary>
+        public static string? SearchTerm(string query) =>
+            Regex.Match(query, "^search \"([^\"]*)\";") is { Success: true } search ? search.Groups[1].Value : null;
     }
 
     /// <summary>
     /// Twitch, which gives a new token at each request, and IGDB's API, which answers from made-up records:
-    /// <paramref name="steam"/>, the IGDB games each Steam app id is, and <paramref name="games"/>, what IGDB has on
-    /// them. The records are read at each request, so a test may change them between requests.
+    /// <paramref name="steam"/>, the IGDB games each Steam app id is, <paramref name="games"/>, what IGDB has on
+    /// them, and <paramref name="searches"/>, the games a search for each name finds, in IGDB's order (none for a name
+    /// not in it). The records are read at each request, so a test may change them between requests.
     /// </summary>
-    public void AnswerIgdb(IReadOnlyDictionary<string, long[]> steam, IReadOnlyDictionary<long, Igdb.Game> games)
+    public void AnswerIgdb(
+        IReadOnlyDictionary<string, long[]> steam, IReadOnlyDictionary<long, Igdb.Game> games,
+        IReadOnlyDictionary<string, Igdb.Game[]>? searches = null)
     {
         On("id.twitch.tv", "/oauth2/token", () => Twitch.Token($"token{Guid.NewGuid():N}"));
         On("api.igdb.com", "/v4/external_games", async (request, token) =>
             FakeWeb.Igdb.ExternalGames(steam, await request.Content!.ReadAsStringAsync(token)));
         On("api.igdb.com", "/v4/games", async (request, token) =>
-            FakeWeb.Igdb.Games(games, await request.Content!.ReadAsStringAsync(token)));
+        {
+            var query = await request.Content!.ReadAsStringAsync(token);
+            return FakeWeb.Igdb.SearchTerm(query) is { } term
+                ? FakeWeb.Igdb.Games(searches?.GetValueOrDefault(term) ?? [])
+                : FakeWeb.Igdb.Games(games, query);
+        });
     }
 
     /// <summary>SteamGridDB's API, <c>www.steamgriddb.com/api/v2</c>, and its pictures on <c>cdn2.steamgriddb.com</c>.</summary>

@@ -549,8 +549,11 @@ public sealed partial class Library
                 }
                 Online.PassBegun();
                 // Each usable source that is not stopped, in the order of "The Pass" (K1): IGDB about every pending
-                // game first, then SteamGridDB, whose covers of games added by hand follow their links.
-                await LinkSteamGamesAsync().ConfigureAwait(false);
+                // game first, Steam games, then games added by hand, with the games a page waits for before each
+                // next chunk of either; then SteamGridDB, whose covers of games added by hand follow their links.
+                var searched = new HashSet<long>(); // the games added by hand searched in this pass, each once
+                await LinkSteamGamesAsync(searched).ConfigureAwait(false);
+                await LinkHandAddedGamesAsync(searched).ConfigureAwait(false);
                 await SteamGridDbStep().ConfigureAwait(false);
                 running = Online.Again();
             }
@@ -576,20 +579,23 @@ public sealed partial class Library
         if (source == OnlineSource.SteamStore || Online.IsStopped(source) || !IsUsable(source)) return 0;
         var skipped = Online.Skipped(source);
         var pending = new List<long>();
+        string[] queries = source == OnlineSource.Igdb ? [PendingSteamGames, PendingHandAddedGames] : [PendingForSteamGridDb];
         lock (_gate)
         {
             if (_disposed) return 0;
-            using var command = Command(source == OnlineSource.Igdb ? PendingSteamGames : PendingForSteamGridDb);
-            using var reader = command.ExecuteReader();
-            while (reader.Read()) pending.Add(reader.GetInt64(0));
+            foreach (var query in queries)
+            {
+                using var command = Command(query);
+                using var reader = command.ExecuteReader();
+                while (reader.Read()) pending.Add(reader.GetInt64(0));
+            }
         }
         return pending.Count(game => !skipped.Contains(game));
     }
 
     // The Steam games IGDB was not asked about yet, as the IGDB step asks them: those that failed at earlier starts
     // last (failed_runs only orders this queue), with their link stamps. A game with no row has no link, and the stamp
-    // (0, null, null). Games added by hand are asked by name, in a step of their own (external-sources ticket 06), and
-    // are not counted until it exists.
+    // (0, null, null).
     const string PendingSteamGames =
         """
         SELECT g.id, g.source_key, g.name, COALESCE(o.generation, 0), o.link_rule, o.igdb_id
@@ -597,6 +603,20 @@ public sealed partial class Library
         WHERE g.source = 'Steam' AND o.link_rule IS NULL
         ORDER BY COALESCE(o.failed_runs, 0), g.id
         """;
+
+    // The games added by hand IGDB was not asked about yet, which it is asked about by name, likewise. A link the
+    // player chose or took away ('player', 'unlinked') is never null, so never pending: the pass does not touch it.
+    const string HandAddedGames =
+        """
+        SELECT g.id, g.name, COALESCE(o.generation, 0), o.link_rule, o.igdb_id
+        FROM games g LEFT JOIN online o ON o.game_id = g.id
+        WHERE g.source = 'Manual' AND o.link_rule IS NULL
+        """;
+
+    const string PendingHandAddedGames = HandAddedGames + "\nORDER BY COALESCE(o.failed_runs, 0), g.id";
+
+    // One of them, if it is one: a game a page waits for.
+    const string PendingHandAddedGame = HandAddedGames + "\nAND g.id = $id";
 
     // Games with a cover slot SteamGridDB may fill and has not settled: no cover, the executable's icon, or a
     // SteamGridDB cover to be asked for again.
@@ -621,12 +641,20 @@ public sealed partial class Library
     // again under the lock with the write of the answer, which is dropped unless all three are as they were.
     readonly record struct LinkStamp(long Generation, string? Rule, long? IgdbId);
 
-    // A Steam game the step asks about: by its app id, named in the log by its name, with its stamp.
-    sealed record SteamPending(long Id, string AppId, string Name, LinkStamp Stamp);
+    // A game an IGDB step asks about, named in the log by its name, with its stamp.
+    abstract record PendingGame(long Id, string Name, LinkStamp Stamp);
 
-    // What the step came to for a game: the IGDB game it is linked to; none, when IGDB has no record of its app id (a
-    // certain "none", class 1); or a failure, when an answer about it could not be used (class 2).
-    readonly record struct Outcome(SteamPending Game, IgdbGame? Entry, bool Failed = false);
+    // A Steam game, asked about by its app id.
+    sealed record SteamPending(long Id, string AppId, string Name, LinkStamp Stamp) : PendingGame(Id, Name, Stamp);
+
+    // A game added by hand, asked about by its name.
+    sealed record HandAddedPending(long Id, string Name, LinkStamp Stamp) : PendingGame(Id, Name, Stamp);
+
+    // What a step came to for a game: the IGDB game it is linked to, and by which rule ("appid", "exact", "first"); none,
+    // when IGDB has no record of its app id or found nothing by its name (a certain "none", class 1); or a failure, when
+    // an answer about it could not be used (class 2). Line: what the log says of a link by name once it is written.
+    readonly record struct Outcome(
+        PendingGame Game, IgdbGame? Entry, bool Failed = false, string Rule = "appid", string? Line = null);
 
     // How a step takes an answer of IGDB's API.
     enum Taken
@@ -644,14 +672,15 @@ public sealed partial class Library
     }
 
     // Asks IGDB about every Steam game it was not asked about yet, 250 at a time, those that failed at earlier starts
-    // last, until none is left, IGDB stops or the library closes. Each game is asked at most once in a pass: one whose
-    // answer was dropped waits for the next pass.
-    async Task LinkSteamGamesAsync()
+    // last, until none is left, IGDB stops or the library closes; before each chunk, the games added by hand a page
+    // waits for (K6). Each game is asked at most once in a pass: one whose answer was dropped waits for the next pass.
+    async Task LinkSteamGamesAsync(HashSet<long> searched)
     {
         if (!IsUsable(OnlineSource.Igdb)) return;
         var tally = new Tally();
         var asked = new HashSet<long>();
-        while (!Online.IsStopped(OnlineSource.Igdb) && NextSteamGames(asked) is { Count: > 0 } games)
+        while (!Online.IsStopped(OnlineSource.Igdb) && await SearchWaitedForAsync(searched).ConfigureAwait(false) &&
+            NextSteamGames(asked) is { Count: > 0 } games)
         {
             asked.UnionWith(games.Select(game => game.Id));
             tally.Asked += games.Count;
@@ -829,7 +858,8 @@ public sealed partial class Library
     // its link and what IGDB has on it together, under one check (3b). A failure is never written as anything IGDB
     // said: the game is skipped for the rest of the run, and counts one more failed start, under the same check.
     // OnlineDataChanged names the games each transaction linked or found none for; nothing written raises Changed,
-    // since no tile shows any of it (K5, S3). False once the library is closed.
+    // since no tile shows any of it (K5, S3). A link by name is told in the log once it is written. False once the
+    // library is closed.
     bool Write(List<Outcome> outcomes, Tally tally)
     {
         foreach (var outcome in outcomes.Where(outcome => outcome.Failed)) Online.Skip(OnlineSource.Igdb, outcome.Game.Id);
@@ -840,7 +870,7 @@ public sealed partial class Library
             {
                 if (_disposed) return false;
                 using var transaction = _db.BeginTransaction();
-                foreach (var (game, entry, failed) in batch)
+                foreach (var (game, entry, failed, rule, line) in batch)
                 {
                     if (StampOf(game.Id) != game.Stamp) continue; // its link changed while it was asked about
                     if (failed)
@@ -853,10 +883,11 @@ public sealed partial class Library
                             ("$id", game.Id));
                         continue;
                     }
-                    if (WriteLink(game.Id, entry) == 0) continue; // no longer in the library
+                    if (WriteLink(game.Id, entry, rule) == 0) continue; // no longer in the library
                     written.Add(game.Id);
                     if (entry is null) tally.None++;
                     else tally.Linked++;
+                    if (line is not null) Note(line);
                 }
                 transaction.Commit();
             }
@@ -865,9 +896,10 @@ public sealed partial class Library
         return true;
     }
 
-    // Callers hold _gate, in a transaction. The game's link by app id and what IGDB has on it, or none: what it had
-    // before goes, its genres too, and its failed starts are forgotten. 0 when the game is no longer in the library.
-    int WriteLink(long game, IgdbGame? entry)
+    // Callers hold _gate, in a transaction. The game's link by the rule that found it and what IGDB has on it, or none:
+    // what it had before goes, its genres too, and its failed starts are forgotten. Its name stays its own (AC 22). 0
+    // when the game is no longer in the library.
+    int WriteLink(long game, IgdbGame? entry, string rule)
     {
         var rows = Execute(
             """
@@ -877,7 +909,7 @@ public sealed partial class Library
                 link_rule = excluded.link_rule, igdb_id = excluded.igdb_id, steam_app_id = excluded.steam_app_id,
                 summary = excluded.summary, developer = excluded.developer, released = excluded.released, failed_runs = 0
             """,
-            ("$id", game), ("$rule", entry is null ? "none" : "appid"), ("$igdb", (object?)entry?.Id ?? DBNull.Value),
+            ("$id", game), ("$rule", entry is null ? "none" : rule), ("$igdb", (object?)entry?.Id ?? DBNull.Value),
             ("$app", (object?)entry?.SteamAppId ?? DBNull.Value), ("$summary", (object?)entry?.Summary ?? DBNull.Value),
             ("$developer", (object?)entry?.Developer ?? DBNull.Value),
             ("$released", (object?)entry?.Released ?? DBNull.Value));
@@ -908,8 +940,8 @@ public sealed partial class Library
     static LinkStamp StampFrom(SqliteDataReader row, int at) =>
         new(row.GetInt64(at), row[at + 1] as string, row.IsDBNull(at + 2) ? null : row.GetInt64(at + 2));
 
-    // The games an answer was about, for the log: "Portal 2", or 250 Steam game(s).
-    static string About(IReadOnlyCollection<SteamPending> games) =>
+    // The games an answer was about, for the log: "Portal 2", or 250 Steam game(s). A search is about one game.
+    static string About(IReadOnlyCollection<PendingGame> games) =>
         games.Count == 1 ? $"\"{games.First().Name}\"" : $"{games.Count} Steam game(s)";
 
     // A line of a step in the log, unless the library is closed (R7).
@@ -919,6 +951,123 @@ public sealed partial class Library
         {
             if (!_disposed) Note(message);
         }
+    }
+
+    // --- IGDB for games added by hand (step 3 of "The Pass"): linked by a search of their names (AC 19), which brings
+    // what IGDB has on each game found, so one request each. Their names are never changed by it (AC 22).
+
+    // The games added by hand searched before what was found is written, at most.
+    const int SearchedAtOnce = 20;
+
+    // Searches IGDB for every game added by hand it was not asked about yet, 20 at a time, those that failed at earlier
+    // starts last, until none is left, IGDB stops or the library closes; before each chunk, the games a page waits for
+    // (K6). Each game is searched at most once in a pass.
+    async Task LinkHandAddedGamesAsync(HashSet<long> searched)
+    {
+        if (!IsUsable(OnlineSource.Igdb)) return;
+        var tally = new Tally();
+        while (!Online.IsStopped(OnlineSource.Igdb) && await SearchWaitedForAsync(searched).ConfigureAwait(false) &&
+            NextHandAddedGames(searched) is { Count: > 0 } games)
+        {
+            searched.UnionWith(games.Select(game => game.Id));
+            var outcomes = new List<Outcome>();
+            var going = true;
+            foreach (var game in games)
+            {
+                var (outcome, goOn) = await SearchAsync(game, tally).ConfigureAwait(false);
+                if (outcome is { } came) outcomes.Add(came);
+                if (!(going = goOn)) break;
+            }
+            // What was settled before the step ended is written all the same; the rest stays as it was.
+            if (!Write(outcomes, tally) || !going) break;
+        }
+    }
+
+    // The games a page waits for (K6), each searched alone and written at once, so that the page does not wait for a
+    // chunk; one searched in this pass already, or no longer waiting for its link, is let go. False when the step is
+    // to end.
+    async Task<bool> SearchWaitedForAsync(HashSet<long> searched)
+    {
+        var tally = new Tally(); // not the Steam step's: its line counts Steam games alone
+        while (!Online.IsStopped(OnlineSource.Igdb) && Online.NextPriority() is { } id)
+        {
+            if (searched.Contains(id) || PendingHandAdded(id) is not { } game) continue;
+            searched.Add(id);
+            var (outcome, goOn) = await SearchAsync(game, tally).ConfigureAwait(false);
+            if (outcome is { } came && !Write([came], tally)) return false;
+            if (!goOn) return false;
+        }
+        return true;
+    }
+
+    // The next games added by hand to search, as many as a chunk holds, less those searched in this pass and those
+    // skipped for the run; null once the library is closed.
+    List<HandAddedPending>? NextHandAddedGames(HashSet<long> searched)
+    {
+        var skipped = Online.Skipped(OnlineSource.Igdb);
+        var games = new List<HandAddedPending>();
+        lock (_gate)
+        {
+            if (_disposed) return null;
+            using var command = Command(PendingHandAddedGames);
+            using var reader = command.ExecuteReader();
+            while (games.Count < SearchedAtOnce && reader.Read())
+            {
+                var id = reader.GetInt64(0);
+                if (!searched.Contains(id) && !skipped.Contains(id)) games.Add(new(id, reader.GetString(1), StampFrom(reader, 2)));
+            }
+        }
+        return games;
+    }
+
+    // A game added by hand with its stamp, while IGDB was not asked about it yet; null for any other game, and once the
+    // library is closed.
+    HandAddedPending? PendingHandAdded(long id)
+    {
+        lock (_gate)
+        {
+            if (_disposed) return null;
+            using var command = Command(PendingHandAddedGame, ("$id", id));
+            using var reader = command.ExecuteReader();
+            return reader.Read() ? new(id, reader.GetString(1), StampFrom(reader, 2)) : null;
+        }
+    }
+
+    // Searches IGDB for the game by its name, and picks what it is linked to (Igdb.Pick). The outcome is null when
+    // nothing was settled; GoOn is false when the step is to end: IGDB stopped, is not to be asked now, or the library
+    // closed.
+    async Task<(Outcome? Outcome, bool GoOn)> SearchAsync(HandAddedPending game, Tally tally)
+    {
+        // ponytail: a name of " and \ alone, which the search would be sent without, is linked to nothing with no
+        // request, as a search that found nothing. Search by its normalised name if such names ever need a link.
+        if (Igdb.Search(game.Name) is not { } query)
+        {
+            return (new Outcome(game, null, Rule: "none",
+                Line: $"Online: \"{game.Name}\" not linked to IGDB: no result (its name has nothing to search by)."), true);
+        }
+
+        var (answer, taken, generation) = await AskForStepAsync("games", query, tally).ConfigureAwait(false);
+        var found = taken == Taken.Body ? Igdb.ReadGames(answer.Body!) : null;
+        if (taken == Taken.Body && found is null) taken = Taken.Unusable;
+        if (taken == Taken.End) return (null, false);
+        // An answer that cannot be read, a status about the query, or one over the cap: about this game alone, so
+        // halving cannot help (class 2).
+        if (taken != Taken.Body) return (new Outcome(game, null, Failed: true), Unusable(About([game]), answer, generation));
+
+        Online.AnswerRead(OnlineSource.Igdb);
+        var (entry, rule, candidates) = Igdb.Pick(game.Name, found!);
+        return (new Outcome(game, entry, Rule: rule, Line: LinkLine(game, entry, rule, candidates)), true);
+    }
+
+    // What the log says of a link by name: `"Doom" linked to IGDB 7351 "DOOM" (2016): exact name, 3 candidate(s).`,
+    // where the candidates are the games found with its name; "…: first result."; or "…: no result."
+    static string LinkLine(HandAddedPending game, IgdbGame? entry, string rule, int candidates)
+    {
+        if (entry is null) return $"Online: \"{game.Name}\" not linked to IGDB: no result.";
+        var name = entry.Name is { } named ? $" \"{named}\"" : "";
+        var year = entry.Released is { } released ? $" ({DateTimeOffset.FromUnixTimeSeconds(released).UtcDateTime.Year})" : "";
+        return $"Online: \"{game.Name}\" linked to IGDB {entry.Id}{name}{year}: " +
+            (rule == "exact" ? $"exact name, {candidates} candidate(s)." : "first result.");
     }
 
     // --- What the online sources found.
