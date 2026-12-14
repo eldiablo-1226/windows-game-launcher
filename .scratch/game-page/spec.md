@@ -115,7 +115,7 @@ custom theme; the cover's colour is a glow inside the header, never the window's
 
 - Session history, statistics and charts of time played.
 - Editing a Steam game's name or cover.
-- Store pages, news, achievements, screenshots, descriptions and any network data.
+- Store pages, news, achievements, screenshots, descriptions and any network data. (superseded by `.scratch/external-sources/spec.md`)
 - Tags, notes and collections.
 - A game page for a game that is not in the current view (no deep links, no "open game" from outside the window).
 - Animating anything other than the cover between grid and page.
