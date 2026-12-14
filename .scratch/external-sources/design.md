@@ -953,7 +953,7 @@ games, a fake world:
 | # | Ticket | Status | Blocked by |
 |---|---|---|---|
 | 01 | Documents first | done | none |
-| 02 | Core: schema 9, the way back, keys at rest | ready-for-agent | 01 |
+| 02 | Core: schema 9, the way back, keys at rest | done | 01 |
 | 03 | Core: web layer, key checks, notices, pass skeleton | ready-for-agent | 02 |
 | 04 | App: Settings, notices, start after first frame, `--undo-schema-9`, check scripts | ready-for-agent | 03 |
 | 05 | Core: IGDB for Steam games, genres in queries | ready-for-agent | 03 |
