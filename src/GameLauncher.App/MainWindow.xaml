@@ -189,6 +189,10 @@
                         </InfoBar>
                         <InfoBar Severity="Warning" Message="{x:Bind ViewModel.RefreshFailures, Mode=OneWay}"
                                  IsOpen="{x:Bind ViewModel.RefreshFailed, Mode=TwoWay}" Closed="Bar_Closed" />
+                        <!-- An online source that stopped for the run, one line per source. A game's page has a bar
+                             bound to the same state: closing either closes both. -->
+                        <InfoBar Severity="Warning" Message="{x:Bind ViewModel.OnlineFailures, Mode=OneWay}"
+                                 IsOpen="{x:Bind ViewModel.OnlineFailed, Mode=TwoWay}" Closed="Bar_Closed" />
                         <InfoBar x:Name="LaunchFailedBar" Severity="Error" Closed="Bar_Closed" />
                         <InfoBar x:Name="RemoveFailedBar" Severity="Warning" Closed="Bar_Closed" />
                     </StackPanel>
@@ -480,6 +484,109 @@
                                 <HyperlinkButton x:Uid="OpenLogFolderButton" Grid.Column="2" VerticalAlignment="Center"
                                                  Click="OpenLogFolder_Click" />
                             </Grid>
+
+                            <!-- The online sources, each on the player's own keys: what it gives and where its keys are
+                                 had, then its fields, Save and Remove, and what is known of the saved keys, said aloud as
+                                 it changes. A saved key is never shown: its field is empty and says that a key is saved.
+                                 Save with every field of a source empty removes its keys; a field left empty beside a
+                                 filled one keeps its key. -->
+                            <TextBlock x:Uid="OnlineSourcesHeader" Margin="0,20,0,4" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                       AutomationProperties.HeadingLevel="Level2" />
+                            <Grid Style="{StaticResource Card}" RowSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <FontIcon Glyph="&#xE91B;" FontSize="20" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Uid="SteamGridDbHeader" />
+                                    <TextBlock x:Uid="SteamGridDbHint" Style="{StaticResource CardHint}" />
+                                </StackPanel>
+                                <HyperlinkButton x:Uid="SteamGridDbKeyLink" Grid.Column="2" VerticalAlignment="Center"
+                                                 NavigateUri="https://www.steamgriddb.com/profile/preferences/api" />
+                                <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" RowSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" MaxWidth="400" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <PasswordBox x:Name="SteamGridDbKeyBox" x:Uid="SteamGridDbKeyBox"
+                                                 PlaceholderText="{x:Bind ViewModel.SteamGridDbKeyPlaceholder, Mode=OneWay}" />
+                                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                                        <Button x:Uid="SaveSteamGridDbKeyButton" Style="{StaticResource AccentButtonStyle}"
+                                                Click="SaveSteamGridDbKey_Click" />
+                                        <Button x:Uid="RemoveSteamGridDbKeyButton" Click="RemoveSteamGridDbKey_Click" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="SteamGridDbKeyState" Grid.Row="2" Style="{StaticResource CardHint}"
+                                               Text="{x:Bind ViewModel.SteamGridDbKeyText, Mode=OneWay}"
+                                               AutomationProperties.LiveSetting="Polite" />
+                                </Grid>
+                            </Grid>
+
+                            <Grid Style="{StaticResource Card}" RowSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <FontIcon Glyph="&#xE8FD;" FontSize="20" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Uid="IgdbHeader" />
+                                    <TextBlock x:Uid="IgdbHint" Style="{StaticResource CardHint}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <HyperlinkButton x:Uid="TwitchApplicationLink" NavigateUri="https://dev.twitch.tv/console/apps" />
+                                    <HyperlinkButton x:Uid="IgdbKeysHowLink" NavigateUri="https://api-docs.igdb.com/#account-creation" />
+                                </StackPanel>
+                                <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" RowSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" MaxWidth="400" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBox x:Name="TwitchClientIdBox" x:Uid="TwitchClientIdBox" IsSpellCheckEnabled="False"
+                                             IsTextPredictionEnabled="False"
+                                             PlaceholderText="{x:Bind ViewModel.TwitchClientIdPlaceholder, Mode=OneWay}" />
+                                    <PasswordBox x:Name="TwitchClientSecretBox" x:Uid="TwitchClientSecretBox" Grid.Row="1"
+                                                 PlaceholderText="{x:Bind ViewModel.TwitchClientSecretPlaceholder, Mode=OneWay}" />
+                                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+                                        <Button x:Uid="SaveTwitchKeysButton" Style="{StaticResource AccentButtonStyle}"
+                                                Click="SaveTwitchKeys_Click" />
+                                        <Button x:Uid="RemoveTwitchKeysButton" Click="RemoveTwitchKeys_Click" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="IgdbKeyState" Grid.Row="3" Style="{StaticResource CardHint}"
+                                               Text="{x:Bind ViewModel.IgdbKeyText, Mode=OneWay}"
+                                               AutomationProperties.LiveSetting="Polite" />
+                                </Grid>
+                            </Grid>
+
+                            <!-- The Steam store needs no key; what the sources give is theirs, and the line after says so.
+                                 Its parts touch, the lines broken inside their tags: white space between them would be
+                                 shown as a space, and the strings carry their own. -->
+                            <TextBlock x:Uid="SteamStoreHint" Margin="0,4,0,0" Style="{StaticResource CardHint}" />
+                            <TextBlock Style="{StaticResource CardHint}"><Run x:Uid="AttributionIgdb" /><Hyperlink
+                                NavigateUri="https://www.igdb.com/"><Run Text="IGDB.com" /></Hyperlink><Run
+                                x:Uid="AttributionTerms" /><Hyperlink NavigateUri="https://legal.twitch.com/legal/developer-agreement/"><Run
+                                x:Uid="AttributionAgreement" /></Hyperlink><Run x:Uid="AttributionArt" /><Hyperlink
+                                NavigateUri="https://www.steamgriddb.com/"><Run Text="SteamGridDB" /></Hyperlink><Run
+                                x:Uid="AttributionStore" /><Hyperlink NavigateUri="https://store.steampowered.com/"><Run
+                                x:Uid="AttributionStoreName" /></Hyperlink><Run x:Uid="AttributionEnd" /></TextBlock>
 
                             <TextBlock x:Uid="AboutHeader" Margin="0,20,0,4" Style="{StaticResource BodyStrongTextBlockStyle}"
                                        AutomationProperties.HeadingLevel="Level2" />

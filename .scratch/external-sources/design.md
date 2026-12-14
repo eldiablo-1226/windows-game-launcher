@@ -955,7 +955,7 @@ games, a fake world:
 | 01 | Documents first | done | none |
 | 02 | Core: schema 9, the way back, keys at rest | done | 01 |
 | 03 | Core: web layer, key checks, notices, pass skeleton | done | 02 |
-| 04 | App: Settings, notices, start after first frame, `--undo-schema-9`, check scripts | ready-for-agent | 03 |
+| 04 | App: Settings, notices, start after first frame, `--undo-schema-9`, check scripts | done | 03 |
 | 05 | Core: IGDB for Steam games, genres in queries | ready-for-agent | 03 |
 | 06 | Core: matching games added by hand | ready-for-agent | 05 |
 | 07 | Gate: live IGDB check | ready-for-human | 04, 06 |

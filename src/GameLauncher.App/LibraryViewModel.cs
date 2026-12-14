@@ -35,6 +35,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         {
             if (Interlocked.Exchange(ref _changesQueued, 1) == 0) _interfaceThread.Post(_ => LookAtLibrary(), null);
         };
+        // An online source that stops for the run says so once, from whatever thread it stopped on.
+        library.OnlineFailed += (source, failure) => _interfaceThread.Post(_ => ShowOnlineFailure(source, failure), null);
         RefreshCommand.Execute(null);
     }
 
@@ -125,6 +127,40 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Whether <see cref="RefreshFailures"/> is on screen. The player can close it.</summary>
     [ObservableProperty]
     public partial bool RefreshFailed { get; set; }
+
+    /// <summary>
+    /// Which online sources stopped for this run, and why, one line per source: the ones that stopped since the
+    /// player last closed the notice.
+    /// </summary>
+    [ObservableProperty]
+    public partial string OnlineFailures { get; private set; } = "";
+
+    /// <summary>
+    /// Whether <see cref="OnlineFailures"/> is on screen. Every notice that shows it is bound to this both ways (the
+    /// library's, and the game page's), so that the player closing one closes them all. A source that stops later
+    /// opens them again, with its own line.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool OnlineFailed { get; set; }
+
+    /// <summary>What the settings page says of the SteamGridDB key, beside its field.</summary>
+    [ObservableProperty]
+    public partial string SteamGridDbKeyText { get; private set; } = "";
+
+    /// <summary>What the settings page says of the Twitch keys, which IGDB takes, beside their fields.</summary>
+    [ObservableProperty]
+    public partial string IgdbKeyText { get; private set; } = "";
+
+    // What each key's field says while it is empty: that a key is saved, or nothing. A saved key is never shown.
+
+    [ObservableProperty]
+    public partial string SteamGridDbKeyPlaceholder { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial string TwitchClientIdPlaceholder { get; private set; } = "";
+
+    [ObservableProperty]
+    public partial string TwitchClientSecretPlaceholder { get; private set; } = "";
 
     /// <summary>
     /// Where Steam is, for the settings page: the folder that was detected, or that there is none, and under it
@@ -344,6 +380,110 @@ public sealed partial class LibraryViewModel : ObservableObject
         SteamFolderText = string.Join(Environment.NewLine, lines.Where(line => line is not null));
         SteamFolderChosen = chosen is not null;
         SteamFolderLacksSteam = chosen is not null && !_library.SteamFound;
+    }
+
+    /// <summary>
+    /// Lets the online sources ask about the games they have no answer for. Called once, after the window's first
+    /// frame; returns at once, and the asking is done in the background.
+    /// </summary>
+    public void StartOnline() => _library.StartOnlineSources();
+
+    readonly List<(OnlineSource Source, OnlineFailure Failure)> _onlineFailures = []; // since the notice was closed
+
+    void ShowOnlineFailure(OnlineSource source, OnlineFailure failure)
+    {
+        if (_closed) return;
+        _onlineFailures.RemoveAll(each => each.Source == source);
+        _onlineFailures.Add((source, failure));
+        OnlineFailures = string.Join(Environment.NewLine,
+            from each in _onlineFailures
+            select string.Format(Strings.GetString($"OnlineFailed_{each.Failure}"), SourceName(each.Source)));
+        OnlineFailed = true;
+    }
+
+    partial void OnOnlineFailedChanged(bool value)
+    {
+        if (!value) _onlineFailures.Clear();
+    }
+
+    // The services by their own names, which are the same in every language. The Steam store never stops a run.
+    static string SourceName(OnlineSource source) => source switch
+    {
+        OnlineSource.SteamGridDb => "SteamGridDB",
+        OnlineSource.Igdb => "IGDB",
+        _ => "Steam",
+    };
+
+    /// <summary>
+    /// Reads again what is known of the keys, for the settings page: which are saved, and what each source's last
+    /// check found. Away from the interface thread: a key's state is found by decrypting it, behind the library's lock.
+    /// </summary>
+    public async Task ShowKeys() => ShowKeys(await Task.Run(ReadKeys));
+
+    /// <summary>
+    /// Saves the keys the player typed for <paramref name="source"/>, in the order of its fields (SteamGridDB: the key;
+    /// IGDB: the Twitch Client ID, then the Client Secret), and checks them with one request to the service. A field left
+    /// empty keeps the key saved before it; all of them empty removes the source's keys, and nothing is checked. Away
+    /// from the interface thread, as everything the keys take is.
+    /// </summary>
+    public async Task SaveKeysAsync(OnlineSource source, params string[] typed)
+    {
+        var keys = KeysOf(source);
+        var given = typed.Any(value => !string.IsNullOrWhiteSpace(value));
+        if (given) SetKeyText(source, Strings.GetString("KeyState_Checking"));
+        var read = await Task.Run(async () =>
+        {
+            for (var i = 0; i < keys.Length; i++)
+            {
+                if (!given) _library.SetKey(keys[i], null);
+                else if (!string.IsNullOrWhiteSpace(typed[i])) _library.SetKey(keys[i], typed[i]);
+            }
+            if (given) await _library.CheckKeyAsync(source);
+            return ReadKeys();
+        });
+        if (!_closed) ShowKeys(read);
+    }
+
+    /// <summary>Removes the keys of <paramref name="source"/>. Away from the interface thread.</summary>
+    public async Task RemoveKeys(OnlineSource source)
+    {
+        var read = await Task.Run(() =>
+        {
+            foreach (var key in KeysOf(source)) _library.SetKey(key, null);
+            return ReadKeys();
+        });
+        if (!_closed) ShowKeys(read);
+    }
+
+    static OnlineKey[] KeysOf(OnlineSource source) => source == OnlineSource.SteamGridDb
+        ? [OnlineKey.SteamGridDb]
+        : [OnlineKey.TwitchClientId, OnlineKey.TwitchClientSecret];
+
+    // What the settings page shows of the keys, read together.
+    sealed record KeysRead(KeyState SteamGridDb, KeyState Igdb, bool SteamGridDbSaved, bool ClientIdSaved, bool SecretSaved);
+
+    KeysRead ReadKeys() => new(
+        _library.GetKeyState(OnlineSource.SteamGridDb), _library.GetKeyState(OnlineSource.Igdb),
+        _library.HasKey(OnlineKey.SteamGridDb), _library.HasKey(OnlineKey.TwitchClientId),
+        _library.HasKey(OnlineKey.TwitchClientSecret));
+
+    void ShowKeys(KeysRead keys)
+    {
+        SteamGridDbKeyText = Strings.GetString($"KeyState_{keys.SteamGridDb}");
+        // IGDB takes two keys: one of them alone is said apart from none.
+        IgdbKeyText = Strings.GetString(keys.Igdb == KeyState.Missing && keys.ClientIdSaved != keys.SecretSaved
+            ? "KeyState_MissingOne" : $"KeyState_{keys.Igdb}");
+        SteamGridDbKeyPlaceholder = Saved(keys.SteamGridDbSaved);
+        TwitchClientIdPlaceholder = Saved(keys.ClientIdSaved);
+        TwitchClientSecretPlaceholder = Saved(keys.SecretSaved);
+
+        static string Saved(bool saved) => saved ? Strings.GetString("KeySaved") : "";
+    }
+
+    void SetKeyText(OnlineSource source, string text)
+    {
+        if (source == OnlineSource.SteamGridDb) SteamGridDbKeyText = text;
+        else IgdbKeyText = text;
     }
 
     /// <summary>Closes the library when the window closes.</summary>

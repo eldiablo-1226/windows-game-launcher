@@ -132,6 +132,20 @@ public partial class App : Application
             Environment.Exit(0);
         }
 
+        // "--undo-schema-9" takes the library back to schema version 8, for a launcher from before the online sources
+        // (spec.md, Notes), and does nothing else: once no other launcher has the folder open, and before the library
+        // is opened, which would migrate it again. The outcome is said as a refusal is, and the launcher ends. Not heard
+        // beside a benchmark switch, whose library is its own.
+        if (Benchmark.Kind is null && Environment.GetCommandLineArgs().Contains("--undo-schema-9"))
+        {
+            var undone = Library.UndoSchema9(DataFolder);
+            MessageBoxW(0,
+                string.Format(new ResourceLoader().GetString($"UndoSchema9_{undone}"), DataFolder, Path.Combine(DataFolder, "logs")),
+                new ResourceLoader().GetString("AppTitle/Text"),
+                undone is SchemaUndo.Done or SchemaUndo.NothingToUndo ? 0x40u /* MB_ICONINFORMATION */ : 0x10u /* MB_ICONERROR */);
+            Environment.Exit(0);
+        }
+
         try
         {
             // The benchmark's own library is generated, and nothing in it can be started.
