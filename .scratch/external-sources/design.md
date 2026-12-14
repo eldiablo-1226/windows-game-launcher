@@ -606,7 +606,7 @@ hosts and paths. Every line below is asserted by substring in at least one Core 
 - `Online: the IGDB answer for 250 Steam game(s) was over 16 MB; asked again in halves.`
 - `Online: IGDB stopped for this run: 3 answers in a row could not be read (400 from api.igdb.com /v4/games).`
 - `Online: "Doom" linked to IGDB 7351 "DOOM" (2016): exact name, 3 candidate(s).` / `…: first result.` /
-  `…: no result.`
+  `Online: "Made-up Game" not linked to IGDB: no result.`
 - `Online: SteamGridDB gave 37 cover(s) from cdn2.steamgriddb.com; 4 game(s) have none.`
 - `Online: SteamGridDB stopped for this run: the key was refused (401 from www.steamgriddb.com /api/v2/grids/steam/570).`
 - `Online: Steam store description of "Portal 2" (russian): kept.`
@@ -958,7 +958,7 @@ games, a fake world:
 | 03 | Core: web layer, key checks, notices, pass skeleton | done | 02 |
 | 04 | App: Settings, notices, start after first frame, `--undo-schema-9`, check scripts | done | 03 |
 | 05 | Core: IGDB for Steam games, genres in queries | done | 03 |
-| 06 | Core: matching games added by hand | ready-for-agent | 05 |
+| 06 | Core: matching games added by hand | done | 05 |
 | 07 | Gate: live IGDB check | ready-for-human | 04, 06 |
 | 08 | Core: SteamGridDB covers and heroes | ready-for-agent | 06, 07 |
 | 09 | Gate: live SteamGridDB check | ready-for-human | 08 |
@@ -1174,3 +1174,15 @@ rule and one link stamp; everything is tested in Core with fake handlers.
   - `CountPending(Igdb)` counts Steam games only until ticket 06 adds the hand-added games' step.
   - The stamp check's tests change the row through the database while the request is held, not through an
     `internal` member.
+- 2026-12-15, ticket 06:
+  - The link line of a search that found nothing reads `Online: "Made-up Game" not linked to IGDB: no result.`
+    ("Logging"). In `exact name, 3 candidate(s)` the candidates are the games found with the game's own name, among
+    which the most ratings won.
+  - Name normalisation takes ™ ® © out before NFKC, which would make ™ the letters "TM"; every character that is not a
+    letter, a mark or a digit becomes a space.
+  - A name that is nothing but `"` and `\`, which a search drops, sends no request and is stored as `'none'`.
+  - The priority set is served before each chunk of both IGDB steps, the Steam games' too, so that a page does not
+    wait behind every Steam chunk.
+  - A search result's Steam app id (its first `external_games` record with `external_game_source = 1`) is kept in
+    `online.steam_app_id`, for SteamGridDB to follow (AC 20).
+  - `CountPending(Igdb)` counts games added by hand.
