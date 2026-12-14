@@ -6,7 +6,7 @@
 # Refuses first, as text and before any call to the file system, GameLauncher's own data folder
 # (%LOCALAPPDATA%\GameLauncher) and anything inside it, as Library.ChooseDataFolder does (N20). Then refuses a folder
 # that has no library.db and seeded.txt in it. Then starts
-# src\GameLauncher.App\bin\x64\Release\net10.0-windows10.0.22621.0\win-x64\publish\GameLauncher.exe
+# src\GameLauncher.App\bin\Release\net10.0-windows10.0.22621.0\win-x64\publish\GameLauncher.exe
 # --data-folder <folder> [arguments], the build of "dotnet publish GameLauncher.slnx -c Release -p:Platform=x64", and
 # returns at once, saying the process id. Works in Windows PowerShell 5.1 and in PowerShell 7.
 #
@@ -53,7 +53,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $folder 'library.db') -PathType Leaf
 }
 
 $repository = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..', '..', '..'))
-$exe = [IO.Path]::Combine($repository, 'src', 'GameLauncher.App', 'bin', 'x64', 'Release',
+$exe = [IO.Path]::Combine($repository, 'src', 'GameLauncher.App', 'bin', 'Release',
     'net10.0-windows10.0.22621.0', 'win-x64', 'publish', 'GameLauncher.exe')
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
     Refuse "no published launcher at $exe; run: dotnet publish GameLauncher.slnx -c Release -p:Platform=x64"

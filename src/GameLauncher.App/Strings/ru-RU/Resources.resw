@@ -109,11 +109,29 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="DataFolderRefused_InsideOwnFolder" xml:space="preserve"><value>Параметр --data-folder не принимает собственную папку данных GameLauncher и папки внутри неё. Он нужен, чтобы тестовые данные не попадали в вашу библиотеку.
 
 Собственная папка данных: {0}</value></data>
+  <data name="UndoSchema9_Done" xml:space="preserve"><value>Библиотека возвращена к версии 8: её может открыть GameLauncher, выпущенный до онлайн-источников. Игры, сеансы, часы в игре, избранное, параметры и ключи сохранены; данные онлайн-источников удалены. Библиотека в прежнем виде сохранена в файле library.v9.db.
+
+Папка данных: {0}</value></data>
+  <data name="UndoSchema9_NothingToUndo" xml:space="preserve"><value>Отменять нечего: у библиотеки не версия 9. Ничего не изменено.
+
+Папка данных: {0}</value></data>
+  <data name="UndoSchema9_TooNew" xml:space="preserve"><value>Эта библиотека сохранена более новой версией GameLauncher, поэтому к версии 8 она не возвращена. Ничего не изменено.
+
+Папка данных: {0}</value></data>
+  <data name="UndoSchema9_Failed" xml:space="preserve"><value>Не удалось вернуть библиотеку к версии 8. Она осталась прежней; причина записана в журнал за сегодня.
+
+Папка данных: {0}
+Журналы: {1}</value></data>
   <data name="RefreshButton.Label" xml:space="preserve"><value>Обновить</value></data>
   <data name="ShowNotInstalledButton.Label" xml:space="preserve"><value>Показывать неустановленные</value></data>
   <data name="RefreshFailed_FilesUnreadable" xml:space="preserve"><value>Не удалось обновить игры {0}: файлы {0} не читаются. Библиотека осталась прежней; подробности — в папке журналов.</value></data>
   <data name="RefreshFailed_TimedOut" xml:space="preserve"><value>Не удалось обновить игры {0}: чтение заняло слишком много времени. Библиотека осталась прежней.</value></data>
   <data name="RefreshFailed_Error" xml:space="preserve"><value>Не удалось обновить игры {0}: произошла непредвиденная ошибка. Библиотека осталась прежней; подробности — в папке журналов.</value></data>
+  <data name="OnlineFailed_KeyRefused" xml:space="preserve"><value>{0} отклонил ключ. Запросы к {0} не отправляются, пока в параметрах не сохранён новый ключ.</value></data>
+  <data name="OnlineFailed_RateLimited" xml:space="preserve"><value>{0} просит присылать меньше запросов. Запросы к нему возобновятся при следующем запуске.</value></data>
+  <data name="OnlineFailed_TimedOut" xml:space="preserve"><value>{0} не ответил вовремя. Запросы к нему возобновятся при следующем запуске.</value></data>
+  <data name="OnlineFailed_Unreachable" xml:space="preserve"><value>Не удалось связаться с {0}. Запросы к нему возобновятся при следующем запуске.</value></data>
+  <data name="OnlineFailed_Error" xml:space="preserve"><value>Ответы {0} не удалось использовать. Запросы к нему возобновятся при следующем запуске; подробности — в папке журналов.</value></data>
   <data name="SearchBox.PlaceholderText" xml:space="preserve"><value>Поиск</value></data>
   <data name="SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Поиск игр</value></data>
   <data name="GameCount" xml:space="preserve"><value>Игр: {0:N0}</value></data>
@@ -156,6 +174,45 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="LogsHeader.Text" xml:space="preserve"><value>Журналы</value></data>
   <data name="LogsHint.Text" xml:space="preserve"><value>Что делал GameLauncher и что пошло не так. Файлы остаются на этом компьютере.</value></data>
   <data name="OpenLogFolderButton.Content" xml:space="preserve"><value>Открыть папку журналов</value></data>
+  <data name="OnlineSourcesHeader.Text" xml:space="preserve"><value>Онлайн-источники</value></data>
+  <data name="SteamGridDbHeader.Text" xml:space="preserve"><value>SteamGridDB</value></data>
+  <data name="SteamGridDbHint.Text" xml:space="preserve"><value>Обложки и фоновые изображения для игр, у которых их нет</value></data>
+  <data name="SteamGridDbKeyLink.Content" xml:space="preserve"><value>Получить ключ</value></data>
+  <data name="SteamGridDbKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Получить ключ API SteamGridDB</value></data>
+  <data name="SteamGridDbKeyBox.Header" xml:space="preserve"><value>Ключ API SteamGridDB</value></data>
+  <data name="SaveSteamGridDbKeyButton.Content" xml:space="preserve"><value>Сохранить</value></data>
+  <data name="SaveSteamGridDbKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Сохранить ключ SteamGridDB</value></data>
+  <data name="RemoveSteamGridDbKeyButton.Content" xml:space="preserve"><value>Удалить</value></data>
+  <data name="RemoveSteamGridDbKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Удалить ключ SteamGridDB</value></data>
+  <data name="IgdbHeader.Text" xml:space="preserve"><value>IGDB</value></data>
+  <data name="IgdbHint.Text" xml:space="preserve"><value>Описания, жанры, разработчики и даты выхода. IGDB нужны Client ID и Client Secret приложения Twitch.</value></data>
+  <data name="TwitchApplicationLink.Content" xml:space="preserve"><value>Зарегистрировать приложение</value></data>
+  <data name="TwitchApplicationLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Зарегистрировать приложение Twitch</value></data>
+  <data name="IgdbKeysHowLink.Content" xml:space="preserve"><value>Как это сделать</value></data>
+  <data name="IgdbKeysHowLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Как получить ключи IGDB</value></data>
+  <data name="TwitchClientIdBox.Header" xml:space="preserve"><value>Twitch Client ID</value></data>
+  <data name="TwitchClientSecretBox.Header" xml:space="preserve"><value>Twitch Client Secret</value></data>
+  <data name="SaveTwitchKeysButton.Content" xml:space="preserve"><value>Сохранить</value></data>
+  <data name="SaveTwitchKeysButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Сохранить ключи Twitch</value></data>
+  <data name="RemoveTwitchKeysButton.Content" xml:space="preserve"><value>Удалить</value></data>
+  <data name="RemoveTwitchKeysButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Удалить ключи Twitch</value></data>
+  <data name="SteamStoreHint.Text" xml:space="preserve"><value>Магазин Steam: описания игр Steam, ключ не нужен</value></data>
+  <data name="AttributionIgdb.Text" xml:space="preserve"><value>Данные об играх: </value></data>
+  <data name="AttributionTerms.Text" xml:space="preserve"><value>, по </value></data>
+  <data name="AttributionAgreement.Text" xml:space="preserve"><value>Соглашению об услугах для разработчиков Twitch</value></data>
+  <data name="AttributionArt.Text" xml:space="preserve"><value>. Изображения: </value></data>
+  <data name="AttributionStore.Text" xml:space="preserve"><value>. Описания игр Steam: </value></data>
+  <data name="AttributionStoreName.Text" xml:space="preserve"><value>магазин Steam</value></data>
+  <data name="AttributionEnd.Text" xml:space="preserve"><value>.</value></data>
+  <data name="KeySaved" xml:space="preserve"><value>Ключ сохранён</value></data>
+  <data name="KeyState_Missing" xml:space="preserve"><value>Ключ не сохранён</value></data>
+  <data name="KeyState_MissingOne" xml:space="preserve"><value>Нужны и Client ID, и Client Secret</value></data>
+  <data name="KeyState_Unchecked" xml:space="preserve"><value>Сохранено, ещё не проверено</value></data>
+  <data name="KeyState_Working" xml:space="preserve"><value>Работает</value></data>
+  <data name="KeyState_Refused" xml:space="preserve"><value>Отклонён: сохраните новый ключ</value></data>
+  <data name="KeyState_CouldNotCheck" xml:space="preserve"><value>Не удалось проверить. Подробности — в папке журналов.</value></data>
+  <data name="KeyState_Unreadable" xml:space="preserve"><value>Сохранённый ключ нельзя прочитать в этой учётной записи Windows. Введите его снова.</value></data>
+  <data name="KeyState_Checking" xml:space="preserve"><value>Проверка…</value></data>
   <data name="AboutHeader.Text" xml:space="preserve"><value>О программе</value></data>
   <data name="AboutName.Text" xml:space="preserve"><value>GameLauncher</value></data>
   <data name="Version" xml:space="preserve"><value>Версия {0}</value></data>

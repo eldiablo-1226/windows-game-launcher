@@ -43,7 +43,11 @@ public sealed partial class MainWindow : Window
             ViewModel.Close();
             if (settings != (SettingsView.Visibility == Visibility.Visible))
                 Motion.Enter(settings ? SettingsView : LibraryView);
-            if (settings) ViewModel.ShowSteamFolder();
+            if (settings)
+            {
+                ViewModel.ShowSteamFolder();
+                ShowKeys();
+            }
             else if (e.SelectedItemContainer is { Tag: string view })
             {
                 ViewModel.View = Enum.Parse<View>(view);
@@ -116,7 +120,32 @@ public sealed partial class MainWindow : Window
             };
             Navigation.SelectedItem = LibraryItem; // not in markup: see the rail in MainWindow.xaml
             FocusSelected();
+            StartOnlineAfterFirstFrame();
         };
+        // What is known of a key is said aloud as it changes, the keyboard staying where it is. XAML leaves raising a
+        // live region's event to the app.
+        foreach (var line in new[] { SteamGridDbKeyState, IgdbKeyState })
+        {
+            line.RegisterPropertyChangedCallback(TextBlock.TextProperty, (element, _) =>
+                (FrameworkElementAutomationPeer.FromElement((UIElement)element)
+                    ?? FrameworkElementAutomationPeer.CreatePeerForElement((UIElement)element))
+                .RaiseAutomationEvent(AutomationEvents.LiveRegionChanged));
+        }
+    }
+
+    // The online sources start asking once the window has shown its first frame, and not before (R8): on the second
+    // tick of the composition target, the one that hands the first frame over, where the benchmark measures its first
+    // frame. Never from the application's start, which runs before the window is even activated.
+    void StartOnlineAfterFirstFrame()
+    {
+        var ticks = 0;
+        void Rendering(object? sender, object e)
+        {
+            if (++ticks < 2) return;
+            CompositionTarget.Rendering -= Rendering;
+            ViewModel.StartOnline();
+        }
+        CompositionTarget.Rendering += Rendering;
     }
 
     // The title bar drags the window everywhere but over what it holds that takes the pointer: Back, the menu button,
@@ -277,6 +306,35 @@ public sealed partial class MainWindow : Window
     }
 
     async void ResetSteamFolder_Click(object sender, RoutedEventArgs e) => await ViewModel.SetSteamFolder(null);
+
+    async void ShowKeys() => await ViewModel.ShowKeys();
+
+    // A key leaves its field as it is saved: a saved key is never shown again. Its field then says that one is saved.
+    async void SaveSteamGridDbKey_Click(object sender, RoutedEventArgs e)
+    {
+        var key = SteamGridDbKeyBox.Password;
+        SteamGridDbKeyBox.Password = "";
+        await ViewModel.SaveKeysAsync(OnlineSource.SteamGridDb, key);
+    }
+
+    async void RemoveSteamGridDbKey_Click(object sender, RoutedEventArgs e)
+    {
+        SteamGridDbKeyBox.Password = "";
+        await ViewModel.RemoveKeys(OnlineSource.SteamGridDb);
+    }
+
+    async void SaveTwitchKeys_Click(object sender, RoutedEventArgs e)
+    {
+        var (clientId, secret) = (TwitchClientIdBox.Text, TwitchClientSecretBox.Password);
+        TwitchClientIdBox.Text = TwitchClientSecretBox.Password = "";
+        await ViewModel.SaveKeysAsync(OnlineSource.Igdb, clientId, secret);
+    }
+
+    async void RemoveTwitchKeys_Click(object sender, RoutedEventArgs e)
+    {
+        TwitchClientIdBox.Text = TwitchClientSecretBox.Password = "";
+        await ViewModel.RemoveKeys(OnlineSource.Igdb);
+    }
 
     async void AddGame_Click(object sender, RoutedEventArgs e)
     {
