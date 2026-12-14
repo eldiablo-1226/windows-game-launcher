@@ -1,6 +1,6 @@
 # 07 — The game page: hero art, coloured Play, icon buttons
 
-Status: ready-for-human
+Status: done
 Blocked by: 03, 04, 06
 Spec: `.scratch/store-ux/spec.md` — acceptance criteria 14–20, 23
 Design: `.scratch/store-ux/design.md` — D1, D5 (with its two layers); step 5
@@ -237,3 +237,9 @@ Per box:
 - Tests (ticked): `dotnet test GameLauncher.slnx -p:Platform=x64` passed 272 of 272. The build has no warnings. There
   are no new strings.
 - AC 23: our page at 1600 × 1000 beside the Store's `02-pdp-game.png` is in the report, for the author.
+
+### 2026-12-14 — closed at the author's request
+
+The author asked to close every store-ux ticket. The boxes still unticked here were not checked, and this ticket is
+closed without them: Narrator, the keyboard at 100 % scale with Windows' animation effects off, and the frame boxes
+that the light verification rule (ticket 10's Comments) replaced.

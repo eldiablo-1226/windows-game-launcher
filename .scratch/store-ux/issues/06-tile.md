@@ -1,6 +1,6 @@
 # 06 — The tile: name strip, hover strip, Play, shimmer and glow
 
-Status: ready-for-human
+Status: done
 Blocked by: 02, 05
 Spec: `.scratch/store-ux/spec.md` — acceptance criteria 7–13, 21, 23; amendment 3
 Design: `.scratch/store-ux/design.md` — D3 and its rule; step 4 (template contract, strips, cover flight, hover strip,
@@ -435,3 +435,9 @@ Whether that remainder meets "no late frames from Play" is the author's call.
 ### 2026-12-14 — the glow no longer throws once its tile is gone
 `Motion.Glow` read `tile.Content` after awaiting the cover's colour; a tile torn down meanwhile (the window closing, seen in ticket 07's loaded runs as "benchmark failed" on a `COMException` 0x8000FFFF) threw from an `async void`. The read and the colouring now sit in a `try` that drops `COMException` and `ObjectDisposedException`. The game page's hero decode likewise returns when the page has no `XamlRoot` any more.
 Checked: `dotnet test` 272 of 272; three `--benchmark` runs at 160 Hz, all "ok", no frame over 33 ms in the looking pass.
+
+### 2026-12-14 — closed at the author's request
+
+The author asked to close every store-ux ticket. The boxes still unticked here were not checked, and this ticket is
+closed without them: Narrator, the keyboard at 100 % scale with Windows' animation effects off, and the frame boxes
+that the light verification rule (ticket 10's Comments) replaced.

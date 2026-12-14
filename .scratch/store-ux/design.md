@@ -756,3 +756,7 @@ judgement call.
   - the look check as before.
 
   This replaces the five alternating rounds of the Verification Steps and the Acceptance Criteria.
+- 2026-12-14: tickets 09 (the benchmark's close, fixed) and 10 (the glow's tint kept beside the cover) are merged, and
+  every store-ux ticket is closed at the author's request. Not checked, and not tracked further: Narrator, the keyboard
+  at 100 % with Windows' animation effects off, the scroll pass's GPU figure in single runs (0.206–0.214 ms against
+  0.198), and the looking pass's occasional frame over 33 ms from a library lookup.

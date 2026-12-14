@@ -1,6 +1,6 @@
 # 10 — Garbage collections make the hover pass's few frames over 33 ms
 
-Status: ready-for-human
+Status: done
 Blocked by: —
 Spec: `.scratch/store-ux/spec.md` — AC 21
 Design: `.scratch/store-ux/design.md` — step 4 (GPU pass rule: no UI-thread frame over 33 ms; the hover pass's
@@ -195,3 +195,20 @@ and 150 %. Its PrintWindow captures were compared pixel by pixel with ticket 08'
   - at about 17:30 the scratchpad was emptied, ticket 08's `t08\` included, and so was `%TEMP%\GameLauncher.Benchmark`;
   - the capture build and the shipping build were restored offline into a private folder, from NuGet's HTTP cache.
     Nothing was downloaded, and `%LOCALAPPDATA%\GameLauncher` was not touched.
+
+### 2026-12-14 — a third run of the published fix, and the ticket closed
+
+Run 1 rebuilt the benchmark's library and saved no tints yet, so it was not a fair run. A third run of the same
+published build (`72105b8`, 160 Hz, `vodka.exe` gone, CPU at 15 %) ended with exit code 0:
+
+| | scroll | looking | hover | limit |
+|---|---|---|---|---|
+| GPU ms per frame | 0.206 | 0.216 | 0.237 | 0.198 / 0.235 / 0.280 with the allowance |
+| frames over 33 ms | 0 | 1 (45.3 ms; its lookup took 44.1 ms) | 0 | 0 |
+| longest frame, ms | 19.6 | 45.3 | 25.2 | |
+
+`first-frame-ms` 392, memory 357 MB. The hover pass, this ticket's subject, holds in runs 2 and 3. What is left is not
+from it: the scroll pass, where the fix never runs, is 0.008–0.016 ms over in single runs, within the spread single
+runs showed today; the looking pass's one long frame is a library lookup, unchanged since the baseline. The author
+asked to close every store-ux ticket, so this one is `done` with the first box unticked; neither leftover is tracked
+further.

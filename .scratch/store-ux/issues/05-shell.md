@@ -1,6 +1,6 @@
 # 05 — The shell: title bar with search, and the labelled rail
 
-Status: ready-for-human
+Status: done
 Blocked by: 01, 02
 Spec: `.scratch/store-ux/spec.md` — acceptance criteria 1–6 (1 and 5 as amended), 21, 23, 24
 Design: `.scratch/store-ux/design.md` — D2, D4 (with their spike pass criteria); step 3; spikes S
@@ -344,3 +344,9 @@ Median (spread, max − min), ms of GPU time per frame:
   away and the focus lands in "Search games", so the box unfolds and the name hides, as it does whenever the search
   holds the focus. A click on a rail item leaves the focus there, so a mouse user who picks a view and then narrows
   the window may meet it too (not tried with the mouse). For a later ticket, if wanted.
+
+### 2026-12-14 — closed at the author's request
+
+The author asked to close every store-ux ticket. The boxes still unticked here were not checked, and this ticket is
+closed without them: Narrator, the keyboard at 100 % scale with Windows' animation effects off, and the frame boxes
+that the light verification rule (ticket 10's Comments) replaced.

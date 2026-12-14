@@ -1,6 +1,6 @@
 # 08 — The check pass and side-by-side screenshots
 
-Status: ready-for-human
+Status: done
 Blocked by: 05, 06, 07
 Spec: `.scratch/store-ux/spec.md` — all acceptance criteria, especially 21, 23, 24
 Design: `.scratch/store-ux/design.md` — Acceptance Criteria, Verification Steps
@@ -249,8 +249,8 @@ Ticket 07, the game page (check build captures, published build for UI Automatio
   animations were turned off in the app alone, because no Windows setting may change.
 - [ ] Ctrl+F from Settings by key, the mouse's back button, double-click on a tile, and a real drag of the title bar.
 - [ ] The accent Play's contrast on a colourless cover (from ticket 07).
-- [ ] Whether the hover pass meets the allowance; ticket 10.
-- [ ] Triage tickets 09 and 10.
+- [x] Whether the hover pass meets the allowance; ticket 10.
+- [x] Triage tickets 09 and 10.
 - [ ] Pages one after another at 160 Hz, when the display is on.
 
 ### 2026-12-14 — the author approved the side-by-side page
@@ -258,3 +258,9 @@ Ticket 07, the game page (check build captures, published build for UI Automatio
 The author approved the side-by-side page (AC 23), sent as one self-contained file with the same 18 screens. `spec.md`
 and `design.md` are now `Status: done`. This ticket stays `ready-for-human` for AC 21 and the author's checks above;
 tickets 09 and 10 wait for triage.
+
+### 2026-12-14 — closed at the author's request
+
+The author asked to close every store-ux ticket. The boxes still unticked here were not checked, and this ticket is
+closed without them: Narrator, the keyboard at 100 % scale with Windows' animation effects off, and the frame boxes
+that the light verification rule (ticket 10's Comments) replaced.
