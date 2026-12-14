@@ -195,6 +195,11 @@ static class Benchmark
                 Me.Refresh();
                 Write(Invariant($"ok {figures} games={library.Games.Count} window={size.Width}x{size.Height} scale={scale:0.##} ") +
                     Invariant($"memory-mb={Me.WorkingSet64 / 1048576}"));
+                // Closed from the queue, not from here: this code runs inside the frame event that ended the last
+                // pass, and XAML ends the process (0xC000027B) when another of its messages is dispatched before that
+                // event returns. The window's teardown waits on another process, to let go of its drag-and-drop
+                // registration, and dispatches what comes in meanwhile (store-ux ticket 09).
+                await Task.Yield();
                 window.Close();
             }
             catch (Exception e)
