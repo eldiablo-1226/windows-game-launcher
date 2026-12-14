@@ -71,7 +71,10 @@ public enum OnlineFailure
     /// <summary>The service could not be reached: no network, or no such host.</summary>
     Unreachable,
 
-    /// <summary>The service's answers could not be used, several times in a row. The log has the details.</summary>
+    /// <summary>
+    /// The service's answers could not be used: it failed, or several of its answers in a row could not be read. The
+    /// log has the details.
+    /// </summary>
     Error,
 }
 
@@ -210,4 +213,509 @@ static partial class Secrets
 
     [LibraryImport("kernel32.dll")]
     private static partial nint LocalFree(nint memory);
+}
+
+/// <summary>What one request to an online source came to (<see cref="WebSource.SendAsync"/>).</summary>
+enum WebResult
+{
+    /// <summary>A 200, with the whole of its body, within the cap.</summary>
+    Ok,
+
+    /// <summary>Another status, for the caller to judge: a 404, a 401, a 400 … Never a 3xx, a 429 or a 5xx.</summary>
+    Status,
+
+    /// <summary>A 200 whose body went over the cap.</summary>
+    TooLarge,
+
+    /// <summary>A 3xx: a redirection, which is never followed.</summary>
+    Redirected,
+
+    /// <summary>A 429 three times in a row.</summary>
+    RateLimited,
+
+    /// <summary>A 5xx.</summary>
+    ServerError,
+
+    /// <summary>No answer within the time limit.</summary>
+    TimedOut,
+
+    /// <summary>No connection: no network, no such host, or the connection broke.</summary>
+    Unreachable,
+
+    /// <summary>
+    /// Nothing was sent: the address is not one of the service's, or the source may not be asked now (no key, a key
+    /// refused or unreadable, or the source stopped for the run).
+    /// </summary>
+    NotSent,
+
+    /// <summary>The library was closed before the answer came.</summary>
+    Closed,
+}
+
+/// <summary>What came of one request: the result, the status if one came, the body of a 200, and where it was sent.</summary>
+sealed record WebAnswer(WebResult Result, Uri? Address = null, int Status = 0, byte[]? Body = null)
+{
+    public static readonly WebAnswer NotSent = new(WebResult.NotSent);
+
+    /// <summary>For the log: what came back, and from where. Never a query or a body, where a token may be.</summary>
+    public override string ToString()
+    {
+        var where = Address is null ? "" : $" {Address.Host} {Address.AbsolutePath}";
+        return Result switch
+        {
+            WebResult.Ok or WebResult.Status or WebResult.Redirected or WebResult.RateLimited or WebResult.ServerError =>
+                $"{Status} from{where}",
+            WebResult.TooLarge => $"an answer over {WebSource.Cap >> 20} MB from{where}",
+            WebResult.TimedOut => $"no answer in time from{where}",
+            WebResult.Unreachable => $"no connection to{where}",
+            WebResult.NotSent => Address is null ? "not sent" : $"not sent to {Address.Scheme}://{Address.Authority}",
+            _ => "the launcher was closing",
+        };
+    }
+}
+
+/// <summary>
+/// The requests to one online service, made as <see cref="SteamCdn"/> makes its own: to the service's own hosts only,
+/// over HTTPS on the default port, never redirected, without cookies, and with no header but the credentials the
+/// service requires, which the caller adds. No User-Agent: every one of these hosts answers without one. Every answer
+/// has a time limit and a size cap, and is not trusted. One request is in flight at a time, their starts paced apart on
+/// the library's clock, and a request the player waits for goes before the pass's next one. The client is made at the
+/// first request, so a run that asks the service nothing makes none.
+/// </summary>
+sealed class WebSource : IDisposable
+{
+    /// <summary>The largest answer taken, JSON or picture alike. Anything larger is a failure (R5).</summary>
+    public const int Cap = 16 << 20;
+
+    // An API answers within this or not at all; a picture may take longer.
+    static readonly TimeSpan ApiTime = TimeSpan.FromSeconds(20);
+    static readonly TimeSpan PictureTime = TimeSpan.FromSeconds(30);
+
+    // A 429 is waited out for as long as its Retry-After asks, up to this; without one, 1 s and then 2 s. The third 429
+    // in a row ends the request.
+    static readonly TimeSpan LongestRetryWait = TimeSpan.FromSeconds(10);
+    const int TriesAtMost = 3;
+
+    readonly string[] _hosts;
+    readonly TimeSpan _spacing;
+    readonly TimeProvider _time;
+    readonly HttpMessageHandler? _handler; // the tests' stand-in for the network; null for the network itself
+    readonly CancellationToken _closing;
+    readonly Lock _lock = new();
+    readonly Queue<TaskCompletionSource> _interactive = new(); // waiting for the slot, ahead of the pass's
+    readonly Queue<TaskCompletionSource> _passing = new();
+    HttpClient? _client;
+    bool _busy; // a request holds the slot
+    DateTimeOffset? _lastStart;
+    bool _disposed;
+
+    public WebSource(
+        string name, TimeSpan spacing, TimeProvider time, HttpMessageHandler? handler, CancellationToken closing,
+        params string[] hosts)
+    {
+        Name = name;
+        _spacing = spacing;
+        _time = time;
+        _handler = handler;
+        _closing = closing;
+        _hosts = hosts;
+    }
+
+    /// <summary>The service, as the log names it.</summary>
+    public string Name { get; }
+
+    /// <summary>Whether the client was made, that is, whether anything was ever about to be sent.</summary>
+    public bool HasClient
+    {
+        get { lock (_lock) return _client is not null; }
+    }
+
+    /// <summary>Whether the service may be asked at an address: HTTPS, the default port, one of its own hosts.</summary>
+    public bool Allows(Uri? address) =>
+        address is { IsAbsoluteUri: true } &&
+        address is { Scheme: "https", IsDefaultPort: true, UserInfo: "" } &&
+        _hosts.Contains(address.Host, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>What the network is reached through: it follows no redirection, and keeps and sends no cookie.</summary>
+    internal static SocketsHttpHandler NetworkHandler() => new() { AllowAutoRedirect = false, UseCookies = false };
+
+    /// <summary>
+    /// Sends the request that <paramref name="build"/> makes, once its turn comes, and waits out up to two 429s. Nothing
+    /// the network, the service or a close does makes this throw. <paramref name="build"/> is called again for each
+    /// try, since a request can be sent only once.
+    /// </summary>
+    /// <param name="interactive">The player waits for the answer: it goes before the pass's next request.</param>
+    /// <param name="picture">A picture, which is given longer to arrive.</param>
+    public async Task<WebAnswer> SendAsync(Func<HttpRequestMessage> build, bool interactive, bool picture = false)
+    {
+        // Refused before anything waits.
+        using (var first = build())
+        {
+            if (!Allows(first.RequestUri)) return new(WebResult.NotSent, first.RequestUri);
+        }
+
+        try
+        {
+            await Turn(interactive).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return new(WebResult.Closed);
+        }
+        try
+        {
+            for (var tries = 1; ; tries++)
+            {
+                using var request = build();
+                await Paced().ConfigureAwait(false);
+                var (answer, retryAfter) = await Exchange(request, picture).ConfigureAwait(false);
+                if (answer.Status != 429) return answer;
+                if (tries == TriesAtMost) return answer with { Result = WebResult.RateLimited };
+
+                var wait = retryAfter ?? TimeSpan.FromSeconds(tries);
+                if (wait > LongestRetryWait) wait = LongestRetryWait;
+                if (wait < TimeSpan.Zero) wait = TimeSpan.Zero; // a date in the past; and -1 ms would wait for ever
+                await Task.Delay(wait, _time, _closing).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (_closing.IsCancellationRequested)
+        {
+            return new(WebResult.Closed);
+        }
+        finally
+        {
+            Release();
+        }
+    }
+
+    // One try: the answer, and how long a 429 asks to be left alone, when it says.
+    async Task<(WebAnswer Answer, TimeSpan? RetryAfter)> Exchange(HttpRequestMessage request, bool picture)
+    {
+        var address = request.RequestUri!;
+        // The time limit runs on the library's clock, and differs between an API and a picture, so it is the
+        // request's own and not the client's.
+        using var timeout = new CancellationTokenSource(picture ? PictureTime : ApiTime, _time);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, _closing);
+        try
+        {
+            if (Client() is not { } client) return (new(WebResult.Closed, address), null);
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, either.Token)
+                .ConfigureAwait(false);
+            var status = (int)response.StatusCode;
+            WebResult? failed = status switch
+            {
+                200 => null,
+                >= 300 and < 400 => WebResult.Redirected,
+                >= 500 => WebResult.ServerError,
+                _ => WebResult.Status, // a 429 among them, which the caller waits out
+            };
+            if (failed is { } result) return (new(result, address, status), status == 429 ? RetryAfter(response) : null);
+
+            var body = await Read(response.Content, either.Token).ConfigureAwait(false);
+            return (body is null ? new(WebResult.TooLarge, address, status) : new(WebResult.Ok, address, status, body), null);
+        }
+        catch (OperationCanceledException) when (_closing.IsCancellationRequested)
+        {
+            return (new(WebResult.Closed, address), null);
+        }
+        catch (OperationCanceledException)
+        {
+            // The request's own time limit, or one the client or the network keeps.
+            return (new(WebResult.TimedOut, address), null);
+        }
+        catch (ObjectDisposedException)
+        {
+            return (new(WebResult.Closed, address), null); // the client, closed with the library
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException)
+        {
+            return (new(WebResult.Unreachable, address), null);
+        }
+    }
+
+    TimeSpan? RetryAfter(HttpResponseMessage response) => response.Headers.RetryAfter switch
+    {
+        { Delta: { } delta } => delta,
+        { Date: { } date } => date - _time.GetUtcNow(),
+        _ => null,
+    };
+
+    // The body, or null when it goes over the cap. Read no further than that, whatever the answer says its length is.
+    static async Task<byte[]?> Read(HttpContent content, CancellationToken token)
+    {
+        if (content.Headers.ContentLength > Cap) return null;
+        using var stream = await content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        using var body = new MemoryStream();
+        var buffer = new byte[81920];
+        for (int read; (read = await stream.ReadAsync(buffer, token).ConfigureAwait(false)) > 0;)
+        {
+            if (body.Length + read > Cap) return null;
+            body.Write(buffer, 0, read);
+        }
+        return body.ToArray();
+    }
+
+    // Waits for the service's one slot. A request the player waits for gets it before any of the pass's.
+    Task Turn(bool interactive)
+    {
+        lock (_lock)
+        {
+            if (_disposed) return Task.FromCanceled(new CancellationToken(canceled: true));
+            if (!_busy)
+            {
+                _busy = true;
+                return Task.CompletedTask;
+            }
+            // Its continuation runs on its own, not inside the Release of the request before it.
+            var waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            (interactive ? _interactive : _passing).Enqueue(waiter);
+            return waiter.Task;
+        }
+    }
+
+    // Hands the slot to the next request waiting for it, the player's first.
+    void Release()
+    {
+        TaskCompletionSource? next;
+        lock (_lock)
+        {
+            if (!_interactive.TryDequeue(out next) && !_passing.TryDequeue(out next)) _busy = false;
+        }
+        next?.TrySetResult();
+    }
+
+    // Waits until the service's spacing has passed since the last request started, and marks this one's start.
+    async Task Paced()
+    {
+        TimeSpan wait;
+        lock (_lock) wait = _lastStart is { } last ? last + _spacing - _time.GetUtcNow() : TimeSpan.Zero;
+        if (wait > TimeSpan.Zero) await Task.Delay(wait, _time, _closing).ConfigureAwait(false);
+        lock (_lock) _lastStart = _time.GetUtcNow();
+    }
+
+    HttpClient? Client()
+    {
+        lock (_lock)
+        {
+            if (_disposed) return null;
+            return _client ??= new HttpClient(_handler ?? NetworkHandler(), disposeHandler: _handler is null)
+            {
+                Timeout = Timeout.InfiniteTimeSpan, // each request has its own (Exchange)
+            };
+        }
+    }
+
+    /// <summary>Ends the requests waiting for their turn, and the client with those under way.</summary>
+    public void Dispose()
+    {
+        TaskCompletionSource[] waiting;
+        HttpClient? client;
+        lock (_lock)
+        {
+            _disposed = true;
+            waiting = [.. _interactive, .. _passing];
+            _interactive.Clear();
+            _passing.Clear();
+            client = _client;
+        }
+        foreach (var waiter in waiting) waiter.TrySetCanceled();
+        client?.Dispose();
+    }
+}
+
+/// <summary>
+/// What the library knows of its online sources beyond the database, for the run (D6): a client for each service,
+/// which sources stopped and why, the key generation every request is sent under, IGDB's token, the games each source
+/// skips for the rest of the run, and whether a pass runs. Its lock is taken briefly, sometimes while the library's is
+/// held, never the other way round, and never across an await.
+/// </summary>
+sealed class Online : IDisposable
+{
+    readonly Lock _lock = new();
+    // ponytail: never disposed. Requests ending after the close still read its token, which a disposed source no
+    // longer hands out; it holds no timer, so the collector takes it with the library.
+    readonly CancellationTokenSource _closing = new();
+    readonly long[] _generations = new long[3]; // by OnlineSource
+    readonly OnlineFailure?[] _stops = new OnlineFailure?[3];
+    readonly HashSet<long>[] _skipped = [[], [], []];
+    (string Value, DateTimeOffset Expires)? _token;
+    bool _started, _running, _again, _closed;
+    int _passes;
+
+    public Online(TimeProvider time, HttpMessageHandler? handler)
+    {
+        // IGDB allows 4 requests a second; SteamGridDB names no limit and is given the same; the Steam store's is
+        // about 200 in 5 minutes.
+        Igdb = new("IGDB", TimeSpan.FromMilliseconds(275), time, handler, _closing.Token, "id.twitch.tv", "api.igdb.com");
+        SteamGridDb = new("SteamGridDB", TimeSpan.FromMilliseconds(250), time, handler, _closing.Token,
+            "www.steamgriddb.com", "cdn2.steamgriddb.com");
+        SteamStore = new("the Steam store", TimeSpan.FromMilliseconds(1500), time, handler, _closing.Token,
+            "store.steampowered.com");
+    }
+
+    public WebSource Igdb { get; }
+    public WebSource SteamGridDb { get; }
+    public WebSource SteamStore { get; }
+
+    public WebSource Web(OnlineSource source) => source switch
+    {
+        OnlineSource.Igdb => Igdb,
+        OnlineSource.SteamGridDb => SteamGridDb,
+        _ => SteamStore,
+    };
+
+    /// <summary>The task of the passes running now, or of the last ones. For the tests to wait on.</summary>
+    public Task Pass { get; set; } = Task.CompletedTask;
+
+    /// <summary>How many passes began in this run.</summary>
+    public int PassesBegun
+    {
+        get { lock (_lock) return _passes; }
+    }
+
+    // --- Keys.
+
+    /// <summary>
+    /// How many times a key of the source was saved or removed in this run. A request sent under one number and
+    /// answered under another was the old key's (R10).
+    /// </summary>
+    public long Generation(OnlineSource source)
+    {
+        lock (_lock) return _generations[(int)source];
+    }
+
+    /// <summary>
+    /// A key of the source was saved or removed, under the library's lock with the write: what is sent from now on is
+    /// the new key's, the source may be asked again in this run, and a Twitch key drops the token held.
+    /// </summary>
+    public void KeySaved(OnlineSource source)
+    {
+        lock (_lock)
+        {
+            _generations[(int)source]++;
+            _stops[(int)source] = null;
+            if (source == OnlineSource.Igdb) _token = null;
+        }
+    }
+
+    /// <summary>IGDB's token, if one is held for the keys of <paramref name="generation"/>.</summary>
+    public (string Value, DateTimeOffset Expires)? Token(long generation)
+    {
+        lock (_lock) return _generations[(int)OnlineSource.Igdb] == generation ? _token : null;
+    }
+
+    /// <summary>Holds a token, unless the Twitch keys were saved since <paramref name="generation"/>.</summary>
+    public void HoldToken(string value, DateTimeOffset expires, long generation)
+    {
+        lock (_lock)
+        {
+            if (_generations[(int)OnlineSource.Igdb] == generation) _token = (value, expires);
+        }
+    }
+
+    public void DropToken()
+    {
+        lock (_lock) _token = null;
+    }
+
+    // --- Stops.
+
+    /// <summary>
+    /// Stops the source for the rest of the run, unless a key of it was saved since <paramref name="generation"/> or it
+    /// is stopped already: then nothing changes, and this is null. Otherwise whether the player is to be told, which is
+    /// once per stop, so once per source and run until a key is saved again, and never for the Steam store (C12).
+    /// </summary>
+    public bool? Stop(OnlineSource source, OnlineFailure failure, long generation)
+    {
+        lock (_lock)
+        {
+            var at = (int)source;
+            if (_generations[at] != generation || _stops[at] is not null) return null;
+            _stops[at] = failure;
+            return source != OnlineSource.SteamStore;
+        }
+    }
+
+    public bool IsStopped(OnlineSource source)
+    {
+        lock (_lock) return _stops[(int)source] is not null;
+    }
+
+    // --- Games skipped for the rest of the run: an answer about them could not be used (class 2).
+
+    public void Skip(OnlineSource source, long game)
+    {
+        lock (_lock) _skipped[(int)source].Add(game);
+    }
+
+    public HashSet<long> Skipped(OnlineSource source)
+    {
+        lock (_lock) return [.. _skipped[(int)source]];
+    }
+
+    // --- The pass (N1): one at a time; something that may find new work during one makes it run once more.
+
+    /// <summary>The first call lets passes run, and is true: one is to be queued. Later calls change nothing.</summary>
+    public bool Start()
+    {
+        lock (_lock)
+        {
+            if (_started || _closed) return false;
+            return _started = _running = true;
+        }
+    }
+
+    /// <summary>
+    /// Asks for a pass: true when one is to be queued now. While one runs, it runs once more instead. Before
+    /// <see cref="Start"/>, nothing: the first pass looks at everything anyway.
+    /// </summary>
+    public bool Trigger()
+    {
+        lock (_lock)
+        {
+            if (!_started || _closed) return false;
+            if (!_running) return _running = true;
+            _again = true;
+            return false;
+        }
+    }
+
+    public void PassBegun()
+    {
+        lock (_lock) _passes++;
+    }
+
+    /// <summary>At the end of a pass: true when it was asked for during it, for one more. Otherwise the passes end.</summary>
+    public bool Again()
+    {
+        lock (_lock)
+        {
+            if (_again && !_closed)
+            {
+                _again = false;
+                return true;
+            }
+            _again = _running = false;
+            return false;
+        }
+    }
+
+    /// <summary>The passes ended early, by a close or a failure.</summary>
+    public void Ended()
+    {
+        lock (_lock) _again = _running = false;
+    }
+
+    /// <summary>
+    /// Ends every request still on its way, then the clients. Called once the library is closed, so that what a
+    /// request finds when it ends is a closed library, which it writes nothing to and logs nothing in (R7).
+    /// </summary>
+    public void Dispose()
+    {
+        lock (_lock) _closed = true;
+        _closing.Cancel();
+        Igdb.Dispose();
+        SteamGridDb.Dispose();
+        SteamStore.Dispose();
+    }
 }

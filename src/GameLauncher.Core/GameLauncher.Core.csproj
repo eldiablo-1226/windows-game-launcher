@@ -16,6 +16,8 @@
   <ItemGroup>
     <!-- For one test only: an integration that is too slow cannot be made out of files, so the test adds its own. -->
     <InternalsVisibleTo Include="GameLauncher.Tests" />
+    <!-- The App's own assembly: the benchmark waits on what the online sources have still to ask. -->
+    <InternalsVisibleTo Include="GameLauncher" />
   </ItemGroup>
 
 </Project>

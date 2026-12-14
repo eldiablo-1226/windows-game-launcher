@@ -1,0 +1,341 @@
+using System.Net;
+using System.Net.Http.Headers;
+using GameLauncher.Core;
+using Microsoft.Extensions.Time.Testing;
+
+namespace GameLauncher.Tests;
+
+// The requests to the online services, as every source step sends them: where they may go, what they carry, how long
+// an answer is waited for, how large it may be, and in what order they go. The network is FakeWeb; the clock is a fake
+// one, moved on by RunWithClock where a test waits on it.
+public sealed class WebTests : IDisposable
+{
+    readonly string _dataFolder = Directory.CreateTempSubdirectory("GameLauncherTests").FullName;
+    readonly FakeTimeProvider _time = new();
+    readonly FakeWeb _web;
+    readonly Online _online; // the services on their own, without a library
+    readonly List<(OnlineSource, OnlineFailure)> _failures = [];
+    readonly Library _library;
+
+    public WebTests()
+    {
+        _web = new(_time);
+        _online = new(_time, _web);
+        _library = Library.Open(_dataFolder, time: _time, web: _web);
+        _library.OnlineFailed += (source, failure) =>
+        {
+            lock (_failures) _failures.Add((source, failure));
+        };
+    }
+
+    public void Dispose()
+    {
+        _online.Dispose();
+        _library.Dispose();
+        Directory.Delete(_dataFolder, recursive: true);
+    }
+
+    const string Grids = "https://www.steamgriddb.com/api/v2/grids/steam/570";
+
+    // --- Where a request may go.
+
+    [Theory]
+    [InlineData("http://www.steamgriddb.com/api/v2/grids/steam/570")]
+    [InlineData("https://steamgriddb.com/api/v2/grids/steam/570")]
+    [InlineData("https://www.steamgriddb.com.example.org/api/v2/grids/steam/570")]
+    [InlineData("https://www.steamgriddb.com:8443/api/v2/grids/steam/570")]
+    [InlineData("https://someone@www.steamgriddb.com/api/v2/grids/steam/570")]
+    [InlineData("https://api.igdb.com/v4/games")] // another service's
+    public async Task A_request_that_is_not_HTTPS_on_the_default_port_to_a_host_of_its_service_is_refused_before_it_is_sent(
+        string address)
+    {
+        var answer = await _online.SteamGridDb.SendAsync(() => new(HttpMethod.Get, address), interactive: false);
+
+        Assert.Equal(WebResult.NotSent, answer.Result);
+        Assert.Empty(_web.Sent);
+        Assert.False(_online.SteamGridDb.HasClient);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.MovedPermanently)]
+    [InlineData(HttpStatusCode.Found)]
+    [InlineData(HttpStatusCode.TemporaryRedirect)]
+    [InlineData(HttpStatusCode.PermanentRedirect)]
+    public async Task A_redirection_is_a_failure_and_is_not_followed(HttpStatusCode status)
+    {
+        _web.On("www.steamgriddb.com", "/api/v2/", () => new(status)
+        {
+            Headers = { Location = new("https://cdn2.steamgriddb.com/grid/elsewhere.png") },
+        });
+
+        var answer = await _online.SteamGridDb.SendAsync(() => new(HttpMethod.Get, Grids), interactive: false);
+
+        Assert.Equal(WebResult.Redirected, answer.Result);
+        Assert.Equal((int)status, answer.Status);
+        Assert.Single(_web.Sent);
+    }
+
+    [Theory]
+    [InlineData(true)] // the answer says how long it is
+    [InlineData(false)] // it does not, as a chunked answer
+    public async Task An_answer_over_16_MB_is_a_failure_and_one_of_16_MB_is_taken(bool saysLength)
+    {
+        _web.On("www.steamgriddb.com", "/api/v2/over", () => Zeros(WebSource.Cap + 1, saysLength));
+        _web.On("www.steamgriddb.com", "/api/v2/full", () => Zeros(WebSource.Cap, saysLength));
+
+        var over = await _time.RunWithClock(_online.SteamGridDb.SendAsync(
+            () => new(HttpMethod.Get, "https://www.steamgriddb.com/api/v2/over"), interactive: false));
+        var full = await _time.RunWithClock(_online.SteamGridDb.SendAsync(
+            () => new(HttpMethod.Get, "https://www.steamgriddb.com/api/v2/full"), interactive: false));
+
+        Assert.Equal(WebResult.TooLarge, over.Result);
+        Assert.Null(over.Body);
+        Assert.Equal(WebResult.Ok, full.Result);
+        Assert.Equal(WebSource.Cap, full.Body!.Length);
+    }
+
+    [Theory]
+    [InlineData(false, 20)] // an API's answer
+    [InlineData(true, 30)] // a picture
+    public async Task An_answer_is_waited_for_20_s_and_a_picture_30_s(bool picture, int seconds)
+    {
+        var held = _web.Hold("cdn2.steamgriddb.com", "/"); // never answered
+        var answer = _online.SteamGridDb.SendAsync(
+            () => new(HttpMethod.Get, "https://cdn2.steamgriddb.com/grid/a.png"), interactive: false, picture);
+        await held.Arrived;
+
+        _time.Advance(TimeSpan.FromSeconds(seconds) - TimeSpan.FromMilliseconds(1));
+        await Task.Delay(50);
+        Assert.False(answer.IsCompleted);
+        _time.Advance(TimeSpan.FromMilliseconds(1));
+
+        Assert.Equal(WebResult.TimedOut, (await answer.WaitAsync(TimeSpan.FromSeconds(10))).Result);
+    }
+
+    // --- What a request carries.
+
+    [Fact]
+    public async Task Requests_carry_no_User_Agent_and_no_cookie_and_no_header_but_their_services_credentials()
+    {
+        _library.SetKey(OnlineKey.SteamGridDb, "made-up-key");
+        _library.SetKey(OnlineKey.TwitchClientId, "made-up-id");
+        _library.SetKey(OnlineKey.TwitchClientSecret, "made-up-secret");
+        // Every answer sets a cookie, as the Steam store's do: none is sent back.
+        foreach (var host in new[] { "www.steamgriddb.com", "cdn2.steamgriddb.com", "api.igdb.com", "store.steampowered.com" })
+            _web.On(host, "/", () => WithCookie(FakeWeb.Json(new { success = true, data = Array.Empty<object>() })));
+        _web.On("id.twitch.tv", "/oauth2/token", () => WithCookie(FakeWeb.Twitch.Token("made-up-token")));
+
+        await _library.CheckKeyAsync(OnlineSource.SteamGridDb);
+        await _library.CheckKeyAsync(OnlineSource.Igdb);
+        await _time.RunWithClock(Task.WhenAll(
+            _library.AskIgdbAsync("games", "fields name; where id = 7351;", interactive: false),
+            _library.AskIgdbAsync("games", "fields name; where id = 7352;", interactive: true),
+            _library.AskAsync(OnlineSource.SteamGridDb, keys => Library.SteamGridDbRequest(keys[0], "/grids/steam/570"),
+                interactive: false),
+            _library.AskAsync(OnlineSource.SteamGridDb, _ => new(HttpMethod.Get, "https://cdn2.steamgriddb.com/grid/a.png"),
+                interactive: false, picture: true),
+            _library.AskAsync(OnlineSource.SteamStore,
+                _ => new(HttpMethod.Get, "https://store.steampowered.com/api/appdetails?appids=620&l=english"),
+                interactive: true)));
+
+        Assert.Equal(7, _web.Sent.Count);
+        Assert.All(_web.Sent, sent =>
+        {
+            string[] credentials = sent.Uri.Host switch
+            {
+                "www.steamgriddb.com" => ["Authorization"],
+                "api.igdb.com" => ["Authorization", "Client-ID"],
+                _ => [], // a picture, Twitch's token service, the Steam store
+            };
+            Assert.Equal(credentials, sent.Headers.Keys.Order());
+        });
+    }
+
+    [Fact]
+    public void The_network_is_reached_through_a_handler_that_follows_no_redirection_and_keeps_no_cookie()
+    {
+        using var handler = WebSource.NetworkHandler();
+
+        Assert.False(handler.AllowAutoRedirect);
+        Assert.False(handler.UseCookies);
+    }
+
+    // --- 429.
+
+    [Fact]
+    public async Task A_429_is_waited_out_for_as_long_as_its_Retry_After_asks_but_never_more_than_10_s()
+    {
+        _library.SetKey(OnlineKey.SteamGridDb, "made-up-key");
+        var tries = 0;
+        _web.On("www.steamgriddb.com", "/api/v2/", () => ++tries == 1 ? TooManyRequests(TimeSpan.FromSeconds(60)) : FakeWeb.Sgdb.Grids());
+
+        var answer = await _time.RunWithClock(AskSteamGridDb());
+
+        Assert.Equal(WebResult.Ok, answer.Result);
+        Assert.Equal(2, _web.Sent.Count);
+        Assert.InRange(_web.Sent[1].At - _web.Sent[0].At, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(11));
+        Assert.Empty(_failures);
+    }
+
+    [Fact]
+    public async Task Without_Retry_After_a_429_is_waited_out_1_s_then_2_s_and_the_third_stops_the_source_as_rate_limited_once()
+    {
+        _library.SetKey(OnlineKey.SteamGridDb, "made-up-key");
+        _web.On("www.steamgriddb.com", "/api/v2/", () => TooManyRequests(null));
+
+        var answer = await _time.RunWithClock(AskSteamGridDb());
+
+        Assert.Equal(WebResult.RateLimited, answer.Result);
+        var at = _web.Sent.Select(sent => sent.At).ToList();
+        Assert.Equal(3, at.Count);
+        Assert.InRange(at[1] - at[0], TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1.5));
+        Assert.InRange(at[2] - at[1], TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2.5));
+        Assert.Equal([(OnlineSource.SteamGridDb, OnlineFailure.RateLimited)], _failures);
+        Assert.Contains(
+            "Online: SteamGridDB stopped for this run: it asked for fewer requests (429 from www.steamgriddb.com " +
+            "/api/v2/grids/steam/570).", Log());
+        // Stopped: nothing more is sent this run, and the player is told once.
+        Assert.Equal(WebResult.NotSent, (await AskSteamGridDb()).Result);
+        Assert.Equal(3, _web.Sent.Count);
+        Assert.Single(_failures);
+        Assert.Equal(0, _library.CountPending(OnlineSource.SteamGridDb));
+        Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.SteamGridDb));
+    }
+
+    // --- Order and pace.
+
+    [Fact]
+    public async Task A_request_the_player_waits_for_goes_before_the_passs_next_one()
+    {
+        _web.On("www.steamgriddb.com", "/api/v2/", () => FakeWeb.Sgdb.Grids());
+        var held = _web.Hold("www.steamgriddb.com", "/api/v2/grids/steam/1");
+        var running = Send("/grids/steam/1", interactive: false);
+        await held.Arrived;
+
+        var passNext = Send("/grids/steam/2", interactive: false);
+        var player = Send("/heroes/steam/3", interactive: true);
+        held.Release(FakeWeb.Sgdb.Grids());
+        await _time.RunWithClock(Task.WhenAll(running, passNext, player));
+
+        Assert.Equal(
+            ["/api/v2/grids/steam/1", "/api/v2/heroes/steam/3", "/api/v2/grids/steam/2"],
+            _web.Sent.Select(sent => sent.Uri.AbsolutePath));
+
+        Task<WebAnswer> Send(string path, bool interactive) => _online.SteamGridDb.SendAsync(
+            () => new(HttpMethod.Get, "https://www.steamgriddb.com/api/v2" + path), interactive);
+    }
+
+    [Theory]
+    [InlineData(OnlineSource.Igdb, 275)]
+    [InlineData(OnlineSource.SteamGridDb, 250)]
+    [InlineData(OnlineSource.SteamStore, 1500)]
+    public async Task Requests_to_a_service_go_one_at_a_time_and_start_at_least_its_spacing_apart(
+        OnlineSource source, int spacing)
+    {
+        var host = FakeWeb.HostsOf(source)[^1];
+        var (inFlight, most) = (0, 0);
+        _web.On(host, "/", async (_, _) =>
+        {
+            most = Math.Max(most, Interlocked.Increment(ref inFlight));
+            await Task.Delay(5);
+            Interlocked.Decrement(ref inFlight);
+            return FakeWeb.Json(new { });
+        });
+
+        await _time.RunWithClock(Task.WhenAll(Enumerable.Range(0, 4).Select(each =>
+            _online.Web(source).SendAsync(() => new(HttpMethod.Get, $"https://{host}/{each}"), interactive: each % 2 == 0))));
+
+        var starts = _web.Sent.Select(sent => sent.At).ToList();
+        Assert.Equal(4, starts.Count);
+        Assert.All(starts.Zip(starts.Skip(1)), pair => Assert.True(pair.Second - pair.First >= TimeSpan.FromMilliseconds(spacing)));
+        Assert.Equal(1, most);
+    }
+
+    // --- Lazy clients (S10).
+
+    [Fact]
+    public async Task A_run_without_keys_makes_no_client_and_sends_nothing()
+    {
+        _library.AddManualGame(@"C:\Games\Hollow\hollow.exe", "Hollow");
+
+        _library.StartOnlineSources();
+        await _library.Online.Pass;
+        await _library.CheckKeyAsync(OnlineSource.SteamGridDb);
+        await _library.CheckKeyAsync(OnlineSource.Igdb);
+        Assert.Equal(WebResult.NotSent, (await AskSteamGridDb()).Result);
+        Assert.Equal(WebResult.NotSent, (await _library.AskIgdbAsync("games", "fields name;", interactive: false)).Result);
+
+        Assert.All(Enum.GetValues<OnlineSource>(), source =>
+        {
+            Assert.False(_library.Online.Web(source).HasClient);
+            Assert.Equal(0, _library.CountPending(source));
+        });
+        Assert.Empty(_web.Sent);
+    }
+
+    [Fact]
+    public async Task A_services_first_request_makes_its_client_and_no_other()
+    {
+        _library.SetKey(OnlineKey.SteamGridDb, "made-up-key");
+        _web.On("www.steamgriddb.com", "/api/v2/", () => FakeWeb.Sgdb.Heroes());
+
+        await _library.CheckKeyAsync(OnlineSource.SteamGridDb);
+
+        Assert.True(_library.Online.SteamGridDb.HasClient);
+        Assert.False(_library.Online.Igdb.HasClient);
+        Assert.False(_library.Online.SteamStore.HasClient);
+    }
+
+    Task<WebAnswer> AskSteamGridDb() => _library.AskAsync(
+        OnlineSource.SteamGridDb, keys => Library.SteamGridDbRequest(keys[0], "/grids/steam/570"), interactive: false);
+
+    static HttpResponseMessage TooManyRequests(TimeSpan? retryAfter) => new(HttpStatusCode.TooManyRequests)
+    {
+        Headers = { RetryAfter = retryAfter is { } wait ? new RetryConditionHeaderValue(wait) : null },
+    };
+
+    static HttpResponseMessage WithCookie(HttpResponseMessage answer)
+    {
+        answer.Headers.Add("Set-Cookie", "sessionid=made-up; Path=/; Secure");
+        return answer;
+    }
+
+    // A 200 with a body of zeros.
+    static HttpResponseMessage Zeros(long length, bool saysLength)
+    {
+        var content = new StreamContent(new ZeroStream(length));
+        content.Headers.ContentLength = saysLength ? length : null;
+        return new(HttpStatusCode.OK) { Content = content };
+    }
+
+    // Zeros, as many as asked for, made as they are read; its length is not known beforehand.
+    sealed class ZeroStream(long length) : Stream
+    {
+        long _left = length;
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = (int)Math.Min(count, _left);
+            Array.Clear(buffer, offset, read);
+            _left -= read;
+            return read;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    // The log so far. The library may be writing a line at this very moment.
+    string Log() => string.Concat(Directory.GetFiles(Path.Combine(_dataFolder, "logs")).Select(file =>
+    {
+        using var reader = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+        return reader.ReadToEnd();
+    }));
+}

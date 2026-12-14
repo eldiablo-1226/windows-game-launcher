@@ -337,7 +337,8 @@ public sealed partial class Library : IDisposable
 
     // ponytail: one connection behind one lock, held for every use of _db: timers and process exits arrive on
     // other threads. Give readers their own connection if a query ever has to wait noticeably.
-    readonly Lock _gate = new();
+    // Visible to the tests, which hold it to show that the online sources start without waiting for it.
+    internal readonly Lock _gate = new();
     readonly SqliteConnection _db;
     readonly IProcessAdapter _processes;
     readonly TimeProvider _time;
@@ -354,11 +355,12 @@ public sealed partial class Library : IDisposable
 
     Library(
         string dataFolder, IProcessAdapter processes, TimeProvider time, string? steamFolder,
-        Func<Uri, Task<byte[]>> fetchCover)
+        Func<Uri, Task<byte[]>> fetchCover, HttpMessageHandler? web)
     {
         _processes = processes;
         _time = time;
         _fetchCover = fetchCover;
+        Online = new(time, web);
         _steamFolderGiven = steamFolder;
         // Asked at each refresh, so that a new setting counts from the next one. A library that was closed
         // meanwhile has no Steam.
@@ -449,20 +451,26 @@ public sealed partial class Library : IDisposable
     /// Steam in it means there is no Steam. <see cref="SteamFolderOverride"/> goes before either.
     /// </param>
     /// <param name="fetchCover">
-    /// Gets the bytes at a network address, for a cover or hero art that is not on this machine: the launcher's
-    /// only use of the network. Null, as the launcher passes it, means: over HTTPS from Steam's public image CDN, and from
-    /// nowhere else.
+    /// Gets the bytes at a network address, for a Steam game's cover or hero art that is not on this machine. Null, as
+    /// the launcher passes it, means: over HTTPS from Steam's public image CDN, and from nowhere else.
+    /// </param>
+    /// <param name="web">
+    /// What the requests to the online sources (SteamGridDB, IGDB and the Steam store) are sent through, in place of
+    /// the network: for the tests. Null, as the launcher passes it, means the network itself, through one client per
+    /// service, made at that service's first request, which follows no redirection and keeps no cookie. Nothing is
+    /// sent to a source without its key, but to the Steam store, which needs none.
     /// </param>
     /// <exception cref="LibraryTooNewException">The library was written by a newer version of the launcher.</exception>
     /// <exception cref="LibraryUnreadableException">The library file is damaged, or the disk refused.</exception>
     public static Library Open(
         string dataFolder, IProcessAdapter? processes = null, TimeProvider? time = null, string? steamFolder = null,
-        Func<Uri, Task<byte[]>>? fetchCover = null)
+        Func<Uri, Task<byte[]>>? fetchCover = null, HttpMessageHandler? web = null)
     {
         time ??= TimeProvider.System;
         try
         {
-            return new(dataFolder, processes ?? new WindowsProcesses(), time, steamFolder, fetchCover ?? SteamCdn.Fetch);
+            return new(dataFolder, processes ?? new WindowsProcesses(), time, steamFolder, fetchCover ?? SteamCdn.Fetch,
+                web);
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
@@ -560,7 +568,9 @@ public sealed partial class Library : IDisposable
 
     /// <summary>
     /// Raised after a session ends and the times of its game have changed, after a refresh that added or changed
-    /// games, and each time the cover of a game a refresh found has arrived. May come from any thread.
+    /// games, and each time the cover of a game a refresh found has arrived. What the online sources find that no
+    /// tile shows (a description, genres, a developer, a release date, a link, hero art) does not raise it, so that it
+    /// costs the library no new look: <see cref="OnlineDataChanged"/> tells of that. May come from any thread.
     /// </summary>
     public event Action? Changed;
 
@@ -1438,7 +1448,8 @@ public sealed partial class Library : IDisposable
 
     /// <summary>
     /// Closes the library and releases the database. A session still running stays open in the database and is
-    /// closed at its last-seen time by the next <see cref="Open"/>.
+    /// closed at its last-seen time by the next <see cref="Open"/>. Requests still on their way to an online source
+    /// are ended, and what they bring is dropped.
     /// </summary>
     public void Dispose()
     {
@@ -1448,6 +1459,8 @@ public sealed partial class Library : IDisposable
             foreach (var timer in _timers) timer.Dispose();
             _db.Dispose();
         }
+        // Only now: a request ended here finds the library closed, and writes and logs nothing (R7).
+        Online.Dispose();
     }
 
     // Writes the session's last-seen time, which is now unless the caller knows better, and closes it once the
