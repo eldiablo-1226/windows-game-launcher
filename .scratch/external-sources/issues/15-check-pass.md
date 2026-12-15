@@ -43,15 +43,18 @@ The author's steps, in their own terminal:
    and another sort; "All genres" clears it.
 5. Open `DOOM` (added by hand): **look:** its cover, a hero on its page, and the About section (description marked
    English, genres, developer, released, and the link to its page on RAWG).
-6. "Not this game" → search → choose another entry → Link: the data changes, the name stays. Then Unlink: the
-   SteamGridDB cover and hero are gone and "Find this game" shows. Then Refresh data.
+6. "Not this game" → search → choose another entry → Link: the data changes, the name stays. Then Refresh data: the
+   link and all that came with it stay. Then Unlink: the SteamGridDB cover and hero are gone, "Find this game" shows, and
+   Refresh data does not (C20). Then "Find this game" → the right entry → Link.
 7. Open Portal 2: the English store description, genres and developer, and no link commands.
 8. Settings → language Russian → restart: Portal 2's description in Russian; genre names in Russian.
 9. Narrator over the Settings section, the page's section, the link dialog and the Genre menu.
 10. Light, dark and high contrast; display scale 100 % and 150 %.
-11. **Offline with keys** (N2): close the launcher; turn the network off; start it again; open a game's page and press
-    Refresh data (everything else was fetched once, so nothing would be asked). **Look:** one notice per keyed source,
-    no crash, and the window comes up as fast as before. Turn the network back on.
+11. **Offline with keys** (N2): close the launcher; turn the network off; start it again. **Look:** the window comes up
+    as fast as before. Add any program as a game, so that the sources have something to ask: everything else was fetched
+    once. **Look:** one notice, with a line for RAWG and one for SteamGridDB. Then open the page of `DOOM` and press
+    Refresh data. **Look:** its page says that not everything could be had, and shows what it showed before (C21). No
+    crash anywhere. Turn the network back on.
 12. Close the launcher. Remove the keys from every gate folder, or delete `C:\Temp\gl-g09` and `C:\Temp\gl-final`
     (N11).
 13. Tell the main session what each step showed.
@@ -71,9 +74,10 @@ requests are used up stays unknown: a run that meets it says so in its log.
       build; findings in Comments.
 - [ ] Each of the spec's 24 criteria is ticked with its evidence, or left open with the reason.
 - [ ] Author part: both keys "Working"; covers from `cdn2.steamgriddb.com`; the Genre menu filters; a hand-added game
-      gets a cover and a hero shown on its page; "Not this game" relinks, then Unlink, then Refresh data; Russian
-      after a restart; Narrator; light, dark and high contrast; 100 % and 150 %; offline with keys: one notice per
-      keyed source, no crash, start time unchanged.
+      gets a cover and a hero shown on its page; "Not this game" relinks, Refresh data keeps the link, Unlink takes it
+      away; Russian after a restart; Narrator; light, dark and high contrast; 100 % and 150 %; offline with keys: one
+      notice per keyed source once a game is added, Refresh data says on its page that it failed, no crash, start time
+      unchanged.
 - [ ] The UNVERIFIED facts left (the store's 429/403) are recorded.
 - [ ] The author removed the keys from every gate folder, or deleted them.
 - [ ] `spec.md` says `Status: done` once the author closes the ticket.

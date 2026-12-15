@@ -29,9 +29,15 @@ The game page shows what is known about the game, offers the link commands, and 
     - Refresh data: shown for a Steam game always (the store needs no key), and for a game added by hand when a RAWG or
       a SteamGridDB key is stored, unless the player unlinked it (C20).
   - **An `InfoBar` of the page's own for a command that did not work** (C21), beside `LaunchFailedBar`: when
-    `RefreshDataAsync` (and `LinkAsync`, ticket 13) returns false while the page still shows the game. With a key refused
-    or unreadable, the texts of the link dialog (ticket 13); otherwise that not everything could be had, and that the log
-    says why. The command can be given again, and the bar closes when it is.
+    `RefreshDataAsync` (and `LinkAsync`, ticket 13) returns false while the page still shows the game. It has one line
+    for each key that is refused or unreadable among those this game's sources need: RAWG's and SteamGridDB's for a game
+    added by hand, SteamGridDB's alone for a Steam game (`GetKeyState`). With no such key it says that not everything
+    could be had, and that the details are in the log folder. The command can be given again, and the bar closes when it
+    is. The two key texts take the service's name, since the link dialog (ticket 13) says the same of RAWG's:
+    - `Refused` → "The {0} key was refused. Check it in Settings.";
+    - `Unreadable` → "The saved {0} key can't be read. Enter it again in Settings."
+  - **One command at a time**: while one is on its way the command row is disabled, and the keyboard keeps its place in
+    it. Of two that overlap, one comes to nothing (ticket 11, "For later tickets"). It may take some seconds.
   - The section is collapsed when nothing is known and no command shows. `Details` moves to row 2 (`:133`).
 - `GamePage.xaml.cs`:
   - `Func<Game, Task<GameInfo?>> Info` and `Func<Game, Task<string?>> Description` beside `Hero` (`:99`); `Open`
@@ -68,7 +74,9 @@ The game page shows what is known about the game, offers the link commands, and 
       commands on a Steam game's page (C14); Refresh data asks again and the page re-asks after it. (AC 17, AC 21 page
       commands)
 - [ ] The page's notice bar shares the library's state. (AC 6)
-- [ ] Refresh data that could not be had says so on the page, and what the page showed stays. (C21)
+- [ ] Refresh data that could not be had says so on the page, naming a refused or unreadable key, SteamGridDB's too,
+      and what the page showed stays. (C21)
+- [ ] While a command is on its way no other can be given, and the keyboard keeps its place.
 - [ ] `ResourceTests.cs` (N8): both `Resources.resw` files parse and hold a non-empty `Genre_{id}` for all 19 ids;
       every key in one exists in the other.
 - [ ] Every new string exists in en-US and ru-RU.

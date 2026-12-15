@@ -883,8 +883,12 @@ beside the benchmark switches. Texts `UndoSchema9_{Done|NothingToUndo|TooNew|Fai
   - Refresh data: shown for a Steam game always (the store needs no key), and for a game added by hand when a RAWG or a
     SteamGridDB key is stored, unless the player unlinked it (C20).
 - **A command that did not work** (C21): an `InfoBar` of the page's own, beside `LaunchFailedBar`, when `LinkAsync` or
-  `RefreshDataAsync` returns false while the page still shows the game. With a key refused or unreadable, the dialog's
-  texts; otherwise that not everything could be had, and that the log says why. It closes when the command is given again.
+  `RefreshDataAsync` returns false while the page still shows the game. One line for each refused or unreadable key among
+  those the game's sources need (RAWG's and SteamGridDB's for a game added by hand, SteamGridDB's for a Steam game);
+  with no such key, that not everything could be had, and that the details are in the log folder. It closes when the
+  command is given again.
+- **One command at a time**: the command row is disabled while one is on its way, since of two that overlap one comes to
+  nothing ("Correcting the link").
 - With an `Entry`, a `HyperlinkButton` to its `Page`, "RAWG: {Title}", beside what came from there (C17): the link RAWG
   asks for, and how the player sees which game this one was taken for.
 - The section is collapsed when nothing is known and no command shows. `Details` moves to row 2 (`:133`).
@@ -905,7 +909,8 @@ beside the benchmark switches. Texts `UndoSchema9_{Done|NothingToUndo|TooNew|Fai
 and Cancel. Link closes the dialog → `LinkAsync` → the page re-asks (K5), or says that it did not work (C21). One
 `InfoBar` when `SearchRawgAsync` returns null, its text from `GetKeyState(Rawg)` (K8): `Refused` → "The RAWG key was
 refused. Check it in Settings."; `Unreadable` → "The saved RAWG key can't be read. Enter it again in Settings.";
-otherwise "RAWG could not be reached."
+otherwise "RAWG could not be reached." An empty list is no failure: a line in its place says that RAWG found nothing, and
+to try the game's English name.
 
 **The Genre button** (ticket 14): `GenreButton` after `SortButton` (`MainWindow.xaml:162-173`), its `MenuFlyout` built
 on `Opening`: "All genres", then one `RadioMenuFlyoutItem` per present genre sorted by display name in the current
@@ -1534,3 +1539,6 @@ rule and one link stamp; everything is tested in Core with fake handlers.
   - "Events and Notices": Refresh data's last word, and `Changed` when a cover goes.
   - "Logging": the lines of the player's commands. "Test Plan": what `LinkTests` checks besides, whom step 5 of the
     integration test is about, and what makes the notices show in the author's offline run.
+- 2026-12-15, after ticket 11 (the main session), for tickets 12, 13 and 15:
+  - "App Changes": whose keys the page's bar names; one command at a time; what the dialog says when RAWG finds nothing.
+  - Ticket 15's steps 6 and 11 go by C20 and C21: Refresh data before Unlink, and a game added offline for the notices.

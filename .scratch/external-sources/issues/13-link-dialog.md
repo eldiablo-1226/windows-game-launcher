@@ -22,9 +22,11 @@ links the chosen entry.
 - Link closes the dialog → `LinkAsync` → the page re-asks (K5), or shows its own bar when that returns false (C21,
   ticket 12). The game's name never changes (AC 22).
 - One `InfoBar` when `SearchRawgAsync` returns null, its text from `GetKeyState(Rawg)` (K8):
-  - `Refused` → "The RAWG key was refused. Check it in Settings.";
-  - `Unreadable` → "The saved RAWG key can't be read. Enter it again in Settings.";
+  - `Refused` → "The RAWG key was refused. Check it in Settings." (ticket 12's text, with RAWG's name);
+  - `Unreadable` → "The saved RAWG key can't be read. Enter it again in Settings." (the same);
   - otherwise "RAWG could not be reached."
+- An empty list is no failure (ticket 11): a line in the list's place says that RAWG found nothing, and to try the game's
+  English name, since RAWG has its names in English. It is said to a screen reader as well.
 - `LibraryViewModel.cs`: `SearchRawg`, `Link`, off the interface thread.
 - The page's stub of ticket 12 opens this dialog for both commands.
 - Every `await` in an `async void` path of the dialog sits in a `try` that drops `COMException` and
@@ -38,6 +40,7 @@ links the chosen entry.
       (AC 21, AC 22) With fake keys there are no results: this box is ticked from ticket 11's Core tests and the
       dialog's wiring here, and seen with real results by the author in ticket 15.
 - [ ] With RAWG not usable, Search shows the bar with the text for the key's state.
+- [ ] A search that finds nothing says so, and the next one can be made at once.
 - [ ] The dialog can be used by keyboard alone; Narrator names every control and result.
 - [ ] Every new string exists in en-US and ru-RU.
 - [ ] `dotnet test` passes.
