@@ -165,7 +165,7 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     /// <summary>
     /// Which online sources stopped for this run, and why, one line per source: the ones that stopped since the
-    /// player last closed the notice.
+    /// player last closed the notice, or saved or removed the key of theirs.
     /// </summary>
     [ObservableProperty]
     public partial string OnlineFailures { get; private set; } = "";
@@ -375,6 +375,29 @@ public sealed partial class LibraryViewModel : ObservableObject
     public Task<string?> DescriptionOf(Game game) => Task.Run(() => _library.GetSteamDescriptionAsync(game, StoreLanguage));
 
     /// <summary>
+    /// Searches RAWG for games by name (Library.SearchRawgAsync): what it found, which may be nothing; or null, and what
+    /// is to be said: that RAWG's key is refused or cannot be read, or, with neither, that RAWG could not be reached.
+    /// </summary>
+    public async Task<(IReadOnlyList<RawgEntry>? Found, string? Failure)> SearchRawg(string name)
+    {
+        var (found, key) = await Task.Run(async () =>
+            (await _library.SearchRawgAsync(name), _library.GetKeyState(OnlineSource.Rawg)));
+        return (found, found is null ? KeyFailure(OnlineSource.Rawg, key) ?? Strings.GetString("LinkSearch_Unreachable") : null);
+    }
+
+    /// <summary>
+    /// Links a game to the one of RAWG's that the player chose for it (Library.LinkAsync). Null when that is done;
+    /// otherwise what its page is to say, as after <see cref="RefreshData"/>, but of RAWG's key alone: a cover that
+    /// SteamGridDB did not give does not undo a link.
+    /// </summary>
+    public async Task<string?> Link(Game game, RawgEntry entry)
+    {
+        var (linked, key) = await Task.Run(async () =>
+            (await _library.LinkAsync(game, entry.Id), _library.GetKeyState(OnlineSource.Rawg)));
+        return linked ? null : KeyFailure(OnlineSource.Rawg, key) ?? Strings.GetString("GameDataFailed");
+    }
+
+    /// <summary>
     /// Takes a game's link to RAWG away (Library.Unlink): away from the interface thread, for that reads the icon of the
     /// game's executable. A link that could not be taken away stays, and the log says why.
     /// </summary>
@@ -485,10 +508,15 @@ public sealed partial class LibraryViewModel : ObservableObject
         if (_closed) return;
         _onlineFailures.RemoveAll(each => each.Source == source);
         _onlineFailures.Add((source, failure));
+        ShowOnlineFailures();
+    }
+
+    void ShowOnlineFailures()
+    {
         OnlineFailures = string.Join(Environment.NewLine,
             from each in _onlineFailures
             select string.Format(Strings.GetString($"OnlineFailed_{each.Failure}"), SourceName(each.Source)));
-        OnlineFailed = true;
+        OnlineFailed = _onlineFailures.Count > 0;
     }
 
     partial void OnOnlineFailedChanged(bool value)
@@ -518,6 +546,9 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         var given = !string.IsNullOrWhiteSpace(typed);
         if (given) SetKeyText(source, Strings.GetString("KeyState_Checking"));
+        // What the notice says of the source holds no longer: with another key it may be asked again in this run.
+        _onlineFailures.RemoveAll(each => each.Source == source);
+        ShowOnlineFailures();
         var read = await Task.Run(async () =>
         {
             _library.SetKey(source == OnlineSource.SteamGridDb ? OnlineKey.SteamGridDb : OnlineKey.Rawg, typed);

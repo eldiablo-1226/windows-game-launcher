@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using GameLauncher.Core;
@@ -51,15 +52,21 @@ public sealed class ResourceTests
         Assert.Equal(StoreLanguage.Russian, Enum.Parse<StoreLanguage>(Russian["StoreLanguage"], ignoreCase: true));
     }
 
-    // Root.Language and each dialog's own: by them a screen reader picks the voice.
+    // Root.Language, and what does not take it from there: by them a screen reader picks the voice.
     [Fact]
     public void The_texts_say_what_language_they_are_in()
     {
-        Assert.All(English.Where(Says), text => Assert.Equal("en-US", text.Value));
-        Assert.All(Russian.Where(Says), text => Assert.Equal("ru-RU", text.Value));
+        Assert.All(English, text => Says(text, "en-US"));
+        Assert.All(Russian, text => Says(text, "ru-RU"));
         Assert.Contains("Root.Language", English.Keys);
+        Assert.All(English.Keys.Where(key => key.EndsWith("Dialog.Title")),
+            title => Assert.Contains(title.Replace(".Title", ".Language"), English.Keys));
 
-        static bool Says(KeyValuePair<string, string> text) => text.Key.EndsWith(".Language");
+        static void Says(KeyValuePair<string, string> text, string language)
+        {
+            if (text.Key.EndsWith(".Language")) Assert.Equal(language, text.Value);
+            if (text.Key.EndsWith(".Culture")) Assert.Equal($"{CultureInfo.GetCultureInfo(language).LCID}", text.Value);
+        }
     }
 
     static Dictionary<string, string> Texts(string language, [CallerFilePath] string here = "") =>

@@ -76,6 +76,15 @@
   <data name="GameDataFailed" xml:space="preserve"><value>Not all of the data could be fetched. The details are in the log folder.</value></data>
   <data name="KeyFailed_Refused" xml:space="preserve"><value>The {0} key was refused. Check it in Settings.</value></data>
   <data name="KeyFailed_Unreadable" xml:space="preserve"><value>The saved {0} key can't be read. Enter it again in Settings.</value></data>
+  <data name="LinkDialog.Title" xml:space="preserve"><value>Find this game on RAWG</value></data>
+  <data name="LinkDialog.PrimaryButtonText" xml:space="preserve"><value>Link</value></data>
+  <data name="LinkDialog.CloseButtonText" xml:space="preserve"><value>Cancel</value></data>
+  <data name="LinkNameBox.Header" xml:space="preserve"><value>Name</value></data>
+  <data name="LinkSearchButton.Content" xml:space="preserve"><value>Search</value></data>
+  <data name="LinkEntries.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Games found</value></data>
+  <data name="LinkSearch_Searching" xml:space="preserve"><value>Searching…</value></data>
+  <data name="LinkSearch_Nothing" xml:space="preserve"><value>RAWG found nothing. Its names are in English: try the game's English name.</value></data>
+  <data name="LinkSearch_Unreachable" xml:space="preserve"><value>RAWG could not be reached.</value></data>
   <data name="Genre_1" xml:space="preserve"><value>Racing</value></data>
   <data name="Genre_2" xml:space="preserve"><value>Shooter</value></data>
   <data name="Genre_3" xml:space="preserve"><value>Adventure</value></data>
@@ -226,6 +235,9 @@ Logs: {1}</value></data>
   <data name="SteamStoreHint.Text" xml:space="preserve"><value>Steam store: descriptions of Steam games, no key needed</value></data>
   <data name="Root.Language" xml:space="preserve"><value>en-US</value><comment>Not shown: the language of these texts, for a screen reader.</comment></data>
   <data name="AddGameDialog.Language" xml:space="preserve"><value>en-US</value><comment>Not shown: as Root.Language, for a dialog is not inside the window's content.</comment></data>
+  <data name="LinkDialog.Language" xml:space="preserve"><value>en-US</value><comment>Not shown: as AddGameDialog.Language.</comment></data>
+  <data name="CoverPreview.Language" xml:space="preserve"><value>en-US</value><comment>Not shown: as Root.Language, which a picture does not take from what it is in.</comment></data>
+  <data name="AttributionStoreLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Culture" xml:space="preserve"><value>1033</value><comment>Not shown: Root.Language by its number, which a link within a text does not take from it.</comment></data>
   <data name="StoreLanguage" xml:space="preserve"><value>english</value><comment>Not shown: the language the Steam store is asked for its descriptions in, one of Core's StoreLanguage.</comment></data>
   <data name="AttributionData.Text" xml:space="preserve"><value>Game data from </value></data>
   <data name="AttributionArt.Text" xml:space="preserve"><value>. Art from </value></data>

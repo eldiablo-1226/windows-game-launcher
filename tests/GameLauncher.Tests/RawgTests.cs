@@ -261,9 +261,11 @@ public sealed class RawgTests : IDisposable
     // --- Its texts.
 
     [Theory]
-    // A paragraph, a break, a heading and a list item are lines, however RAWG breaks its own.
-    [InlineData("<p>One.</p><p>Two.</p>", "One.\nTwo.")]
-    [InlineData("<p>One.</p>\n\n<p class=\"x\">Two.</P>\n", "One.\nTwo.")]
+    // A paragraph is set apart by an empty line; a break, a heading and a list item are lines, however RAWG breaks its own.
+    [InlineData("<p>One.</p><p>Two.</p>", "One.\n\nTwo.")]
+    [InlineData("<p>One.</p>\n\n<p class=\"x\">Two.</P>\n", "One.\n\nTwo.")]
+    [InlineData("One.<p>Two.</p>Three.", "One.\n\nTwo.\n\nThree.")]
+    [InlineData("<ul><li>Guns</li></ul><p>And more.</p>", "Guns\n\nAnd more.")]
     [InlineData("One<br>Two<br/>Three<BR />Four", "One\nTwo\nThree\nFour")]
     [InlineData("<h3>Plot</h3>Gordon wakes up.", "Plot\nGordon wakes up.")]
     [InlineData("Features:<ul><li>Guns</li><li>Demons</li></ul>And more.", "Features:\nGuns\nDemons\nAnd more.")]
@@ -282,7 +284,7 @@ public sealed class RawgTests : IDisposable
     // The same text in Spanish is cut off, at a line that says so and at no other.
     [InlineData("<p>In English.</p><p>Español<br />En español.</p>", "In English.")]
     [InlineData("<p>In English.</p><p> Espa&ntilde;ol </p><p>En español.</p>", "In English.")]
-    [InlineData("<p>An Español edition.</p><p>Español is spoken.</p>", "An Español edition.\nEspañol is spoken.")]
+    [InlineData("<p>An Español edition.</p><p>Español is spoken.</p>", "An Español edition.\n\nEspañol is spoken.")]
     // Nothing left is nothing known.
     [InlineData("", null)]
     [InlineData("<p> </p><br/>&nbsp;<img src=\"a.png\">", null)]

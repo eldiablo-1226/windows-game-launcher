@@ -265,6 +265,8 @@ public sealed partial class MainWindow : Window
         page.Hero = ViewModel.HeroOf;
         page.Info = ViewModel.InfoOf;
         page.Description = ViewModel.DescriptionOf;
+        page.SearchRawg = ViewModel.SearchRawg;
+        page.Link = ViewModel.Link;
         page.Unlink = ViewModel.Unlink;
         page.RefreshData = ViewModel.RefreshData;
         ViewModel.OnlineDataChanged += games =>
@@ -355,9 +357,9 @@ public sealed partial class MainWindow : Window
 
         // An added game is selected, and the keyboard goes to its tile: the empty library's own button is gone. The
         // tile is brought into view first, the least way: one far down the grid has not been made yet.
-        if (await new GameDialog(AppWindow.Id, file.Path, Library.SuggestName(file.Path), dialog =>
+        if (await Ask(new GameDialog(AppWindow.Id, file.Path, Library.SuggestName(file.Path), dialog =>
                 ViewModel.AddGame(dialog.Executable, dialog.GameName, dialog.CoverImage, dialog.Arguments, dialog.WorkingFolder))
-            { XamlRoot = Content.XamlRoot }.ShowAsync() == ContentDialogResult.Primary)
+            { XamlRoot = Content.XamlRoot }) == ContentDialogResult.Primary)
         {
             if (ViewModel.Selected is { } game)
             {
@@ -396,7 +398,7 @@ public sealed partial class MainWindow : Window
             CloseButtonText = _strings.GetString("Cancel"),
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await question.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await Ask(question) != ContentDialogResult.Primary) return;
 
         var onPage = ViewModel.Opened is not null; // Back may have been pressed while the question was asked
         var removed = ViewModel.RemoveGame(game);
@@ -406,6 +408,17 @@ public sealed partial class MainWindow : Window
         if (onPage && removed) BackToGrid(game);
         else if (!onPage) FocusSelected();
         AnnounceIfEmpty();
+    }
+
+    // Shows a dialog. For a screen reader it is in a window, a popup that WinUI gives the dialog's title for a name but
+    // not its language: that is told here, once the dialog is in the popup and before the keyboard is.
+    internal static async Task<ContentDialogResult> Ask(ContentDialog dialog)
+    {
+        dialog.Loading += (_, _) =>
+        {
+            if (dialog.Parent is Popup popup) popup.Language = dialog.Language;
+        };
+        return await dialog.ShowAsync();
     }
 
     // A bar about a game is opened anew each time, even over itself, so that a screen reader tells it again.

@@ -579,7 +579,8 @@
                             <TextBlock Style="{StaticResource CardHint}"><Run x:Uid="AttributionData" /><Hyperlink
                                 NavigateUri="https://rawg.io/"><Run Text="RAWG" /></Hyperlink><Run x:Uid="AttributionArt" /><Hyperlink
                                 NavigateUri="https://www.steamgriddb.com/"><Run Text="SteamGridDB" /></Hyperlink><Run
-                                x:Uid="AttributionStore" /><Hyperlink NavigateUri="https://store.steampowered.com/"><Run
+                                x:Uid="AttributionStore" /><Hyperlink x:Uid="AttributionStoreLink"
+                                NavigateUri="https://store.steampowered.com/"><Run
                                 x:Uid="AttributionStoreName" /></Hyperlink><Run x:Uid="AttributionEnd" /></TextBlock>
 
                             <TextBlock x:Uid="AboutHeader" Margin="0,20,0,4" Style="{StaticResource BodyStrongTextBlockStyle}"

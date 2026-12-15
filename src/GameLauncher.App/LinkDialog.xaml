@@ -1,0 +1,53 @@
+<ContentDialog
+    x:Class="GameLauncher.App.LinkDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:core="using:GameLauncher.Core"
+    x:Uid="LinkDialog"
+    Style="{StaticResource DefaultContentDialogStyle}"
+    DefaultButton="Primary"
+    IsPrimaryButtonEnabled="False">
+    <!-- One size from the start, so that the dialog does not jump when a search brings its games: one width, however
+         long their names, and this height, or the window's where that is less. The list gets shorter then, and the
+         buttons stay in sight. -->
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxHeight">520</x:Double>
+    </ContentDialog.Resources>
+    <Grid Width="400" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="NameBox" x:Uid="LinkNameBox" KeyDown="NameBox_KeyDown" />
+            <Button x:Name="SearchButton" x:Uid="LinkSearchButton" Grid.Column="1" VerticalAlignment="Bottom"
+                    AllowFocusWhenDisabled="True" Click="Search_Click" />
+        </Grid>
+        <!-- Nothing to see: it asks for all the height there is. FullSizeDesired is made for that, but leaves the
+             buttons right under the box until a search moves them (WinUI 2.7.2). -->
+        <Border Grid.Row="1" Height="520" />
+        <!-- Of the list, the line and the bar, one at most is there at a time (Show). RAWG has its names in English,
+             whatever the launcher is shown in, and each row says so; the list itself is named in the launcher's
+             language. -->
+        <ListView x:Name="Entries" x:Uid="LinkEntries" Grid.Row="1" Visibility="Collapsed"
+                  SelectionChanged="Entries_SelectionChanged">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                    <Setter Property="Language" Value="en-US" />
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="core:RawgEntry">
+                    <TextBlock Margin="0,8" Text="{x:Bind Title}" TextWrapping="Wrap" />
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <TextBlock x:Name="Line" Grid.Row="1" TextWrapping="Wrap" Visibility="Collapsed"
+                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <InfoBar x:Name="FailedBar" Grid.Row="1" VerticalAlignment="Top" Severity="Warning" IsClosable="False" />
+    </Grid>
+</ContentDialog>

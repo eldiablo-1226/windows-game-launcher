@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Windows.ApplicationModel.Resources;
 using Microsoft.Windows.Storage.Pickers;
 using Windows.Foundation;
@@ -112,6 +113,15 @@ public sealed partial class GamePage : UserControl
     /// <summary>Returns the Steam store's description of a Steam game; null or empty when there is none to show.</summary>
     public Func<Game, Task<string?>>? Description { get; set; }
 
+    /// <summary>Searches RAWG for games by name: returns what it found, or null and why it could not be asked.</summary>
+    public Func<string, Task<(IReadOnlyList<RawgEntry>? Found, string? Failure)>>? SearchRawg { get; set; }
+
+    /// <summary>
+    /// Links a game added by hand to the one of RAWG's that the player chose for it. Returns null when that is done,
+    /// otherwise what the page is to say.
+    /// </summary>
+    public Func<Game, RawgEntry, Task<string?>>? Link { get; set; }
+
     /// <summary>Takes the link to RAWG of a game added by hand away, with what came with it.</summary>
     public Func<Game, Task>? Unlink { get; set; }
 
@@ -155,6 +165,8 @@ public sealed partial class GamePage : UserControl
     /// <summary>Shows the game as it is now: the page follows every change to it.</summary>
     public void Show(Game game)
     {
+        // The cover of another game is not to be seen here, not for a frame (PutCover).
+        if (Game?.Id != game.Id) CoverImage.Source = CoverPreview.Source = null;
         Game = game;
         NameBlock.Text = NameOnCard.Text = game.Name;
         AutomationProperties.SetName(Scroller, game.Name);
@@ -182,7 +194,7 @@ public sealed partial class GamePage : UserControl
         if (_coloured != game.Cover) ShowCoverColour(game, again: true);
         if (_cover == (game.Cover, game.CoverIsIcon)) return;
         _cover = (game.Cover, game.CoverIsIcon);
-        Put(CoverImage, game.Cover is null || game.CoverIsIcon ? null : LibraryViewModel.Picture(game.Cover, 300));
+        PutCover(CoverImage, game.CoverIsIcon ? null : game.Cover, 300);
         Put(IconImage, LibraryViewModel.IconPicture(game.Cover, game.CoverIsIcon));
         NameOnCard.Visibility = LibraryViewModel.NameInPlaceOfCover(game.Cover);
         if (game.Manual is not null) ShowCoverChoice(game);
@@ -238,7 +250,7 @@ public sealed partial class GamePage : UserControl
 
     // What an answer that comes once the window has closed throws when it touches the page: there is nothing left to
     // show it on.
-    static bool Gone(Exception e) => e is COMException or ObjectDisposedException;
+    internal static bool Gone(Exception e) => e is COMException or ObjectDisposedException;
 
     // The cover at 32 by 48 pixels (CoverTint.Small), blurred, as a PNG in memory; none when it cannot be read.
     static Task<IRandomAccessStream?> Blurred(string cover) => Task.Run(async () =>
@@ -380,34 +392,42 @@ public sealed partial class GamePage : UserControl
     void EnableCommands(Game game) =>
         LinkButton.IsEnabled = UnlinkButton.IsEnabled = RefreshDataButton.IsEnabled = !_commanded.Contains(game.Id);
 
-    // "Not this game" and "Find this game": the dialog that searches RAWG for the game to link this one to opens here
-    // (ticket 13).
-    void Link_Click(object sender, RoutedEventArgs e)
+    // "Not this game" and "Find this game": the player chooses a game of RAWG's in the dialog, and once that has closed,
+    // the game it was opened for is linked to it. A second press while a dialog opens throws, and comes to nothing.
+    async void Link_Click(object sender, RoutedEventArgs e)
     {
+        if (Game is not { } opened) return;
+        try
+        {
+            var dialog = new LinkDialog(opened.Name, SearchRawg!) { XamlRoot = XamlRoot };
+            if (await MainWindow.Ask(dialog) == ContentDialogResult.Primary && dialog.Chosen is { } entry)
+                Command(opened, game => Link!(game, entry));
+        }
+        catch (Exception gone) when (Gone(gone)) { }
     }
 
-    void Unlink_Click(object sender, RoutedEventArgs e) => Command(async game =>
+    void Unlink_Click(object sender, RoutedEventArgs e) => Command(Game, async game =>
     {
         await Unlink!(game);
         return null;
     });
 
-    void RefreshData_Click(object sender, RoutedEventArgs e) => Command(RefreshData!);
+    void RefreshData_Click(object sender, RoutedEventArgs e) => Command(Game, RefreshData!);
 
-    // A command on the game's link or data, one at a time for each game: of two that overlap, one comes to nothing. It
+    // A command on a game's link or data, one at a time for each game: of two that overlap, one comes to nothing. It
     // may take some seconds, and its buttons are disabled meanwhile. Then the page asks again, also after a command that
     // did not get all it was to, for it may have got some; and says what the command returned, if anything. A page that
     // shows another game by then, or none, says nothing.
-    async void Command(Func<Game, Task<string?>> command)
+    async void Command(Game? of, Func<Game, Task<string?>> command)
     {
-        if (Game is not { } game || !_commanded.Add(game.Id)) return;
-        EnableCommands(game);
+        if (of is not { } game || !_commanded.Add(game.Id)) return;
+        EnableCommands(Game!); // the buttons are those of the game shown, whichever the command is on
         DataFailedBar.IsOpen = false;
         try
         {
             var failure = await command(game);
             _commanded.Remove(game.Id);
-            if (Visibility != Visibility.Visible || Game.Id != game.Id) return;
+            if (Visibility != Visibility.Visible || Game!.Id != game.Id) return;
             AskAgain();
             if (failure is null) return;
             DataFailedBar.Message = failure;
@@ -544,6 +564,14 @@ public sealed partial class GamePage : UserControl
         image.Visibility = picture is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    // A cover from its file, or none. One that takes the place of another does so in the bitmap that shows, which keeps
+    // its picture until the new one is decoded: a bitmap made anew is empty until then, and the card with it.
+    static void PutCover(Image image, string? file, int height)
+    {
+        if (file is not null && image.Source is BitmapImage shown) shown.UriSource = new Uri(file);
+        else Put(image, file is null ? null : LibraryViewModel.Picture(file, height));
+    }
+
     // A button's icon and words, those of a tile's menu item: the words are its tooltip and its name for a screen
     // reader. Given again only when they change.
     static void Say(Button button, FontIcon icon, (string Item, string Glyph) what)
@@ -677,7 +705,7 @@ public sealed partial class GamePage : UserControl
 
     void Preview(string? picture)
     {
-        Put(CoverPreview, picture is null ? null : LibraryViewModel.Picture(picture, 72));
+        PutCover(CoverPreview, picture, 72);
         NoCoverIcon.Visibility = picture is null ? Visibility.Visible : Visibility.Collapsed;
     }
 
