@@ -41,6 +41,9 @@ have in flight.
     cover_is_icon = 1, cover_from_sgdb = 0 WHERE id = $id AND cover IS $sgdbFile`, else the icon file deleted; with no
     icon, `cover = NULL, cover_is_icon = 0, cover_from_sgdb = 0` under the same condition (N14).
   - Link, Unlink and Refresh data raise `OnlineDataChanged([id])` (K5).
+- **RAWG's writes check `source_key` beside the stamp**, as SteamGridDB's do (`IsStill`): SQLite gives the id of a
+  removed game to the next one added, and both have the stamp `(0, null, null)`, so an answer about the first could be
+  written to the second (found in ticket 08, left there).
 - The never-throw contract (R7) on all four calls.
 
 ## Acceptance criteria
@@ -66,6 +69,8 @@ have in flight.
     not written and its file is deleted; the new link's cover is fetched;
   - `HeroTests` **C9:** after Unlink, null with no request;
   - fetched-once **never final:** a Refresh data (new generation) puts `failed_runs` back to 0.
+- [ ] `RawgTests`, **an id given again:** a game is removed while RAWG is asked about it, and the next one added gets its
+      id: neither the late answer nor a late failure is written to it, and it is asked about by its own name.
 - [ ] `OnlineFlowTests.cs` (real SQLite in a temp folder; 30 Steam and 10 hand-added games; a fake world):
   1. **no keys (AC 4, C1, N4):** a refresh, then for one Steam and one hand-added game `GetInfo`, `GetHeroAsync` and
      `GetSteamDescriptionAsync`, with a handler that fails any RAWG or SteamGridDB host: only Valve's hosts are asked,

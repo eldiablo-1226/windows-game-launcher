@@ -509,7 +509,8 @@ them, and no link. So:
 There is no rule "RAWG writes require `link_rule IS NULL`": it would refuse those one-game steps.
 
 A SteamGridDB write also needs the game's `source_key` to be the one read with the stamp (ticket 08): SQLite gives the
-id of the last game, once that is removed, to the next one added, and both may read `(0, null, null)`.
+id of the last game, once that is removed, to the next one added, and both may read `(0, null, null)`. RAWG's writes do
+not check it yet: ticket 11 adds it.
 `RemoveManualGame` takes the id out of the skip sets, the priority set and `_heroFailures` for the same reason.
 
 The pass's link write also clears `sgdb_id`, which was found by the game's own name. A cover, a hero or a "none" that
