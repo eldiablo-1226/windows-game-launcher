@@ -6,8 +6,7 @@
     x:Uid="LinkDialog"
     Style="{StaticResource DefaultContentDialogStyle}"
     DefaultButton="Primary"
-    IsPrimaryButtonEnabled="False"
-    FullSizeDesired="True">
+    IsPrimaryButtonEnabled="False">
     <!-- One size from the start, so that the dialog does not jump when a search brings its games: one width, however
          long their names, and this height, or the window's where that is less. The list gets shorter then, and the
          buttons stay in sight. -->
@@ -28,6 +27,9 @@
             <Button x:Name="SearchButton" x:Uid="LinkSearchButton" Grid.Column="1" VerticalAlignment="Bottom"
                     AllowFocusWhenDisabled="True" Click="Search_Click" />
         </Grid>
+        <!-- Nothing to see: it asks for all the height there is. FullSizeDesired is made for that, but leaves the
+             buttons right under the box until a search moves them (WinUI 2.7.2). -->
+        <Border Grid.Row="1" Height="520" />
         <!-- Of the list, the line and the bar, one at most is there at a time (Show). RAWG has its names in English,
              whatever the launcher is shown in, and each row says so; the list itself is named in the launcher's
              language. -->
