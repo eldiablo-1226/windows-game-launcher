@@ -400,7 +400,7 @@ public sealed partial class GamePage : UserControl
         try
         {
             var dialog = new LinkDialog(opened.Name, SearchRawg!) { XamlRoot = XamlRoot };
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.Chosen is { } entry)
+            if (await MainWindow.Ask(dialog) == ContentDialogResult.Primary && dialog.Chosen is { } entry)
                 Command(opened, game => Link!(game, entry));
         }
         catch (Exception gone) when (Gone(gone)) { }

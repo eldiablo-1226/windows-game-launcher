@@ -236,6 +236,8 @@ Logs: {1}</value></data>
   <data name="Root.Language" xml:space="preserve"><value>en-US</value><comment>Not shown: the language of these texts, for a screen reader.</comment></data>
   <data name="AddGameDialog.Language" xml:space="preserve"><value>en-US</value><comment>Not shown: as Root.Language, for a dialog is not inside the window's content.</comment></data>
   <data name="LinkDialog.Language" xml:space="preserve"><value>en-US</value><comment>Not shown: as AddGameDialog.Language.</comment></data>
+  <data name="CoverPreview.Language" xml:space="preserve"><value>en-US</value><comment>Not shown: as Root.Language, which a picture does not take from what it is in.</comment></data>
+  <data name="AttributionStoreLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Culture" xml:space="preserve"><value>1033</value><comment>Not shown: Root.Language by its number, which a link within a text does not take from it.</comment></data>
   <data name="StoreLanguage" xml:space="preserve"><value>english</value><comment>Not shown: the language the Steam store is asked for its descriptions in, one of Core's StoreLanguage.</comment></data>
   <data name="AttributionData.Text" xml:space="preserve"><value>Game data from </value></data>
   <data name="AttributionArt.Text" xml:space="preserve"><value>. Art from </value></data>
