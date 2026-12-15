@@ -1068,7 +1068,7 @@ public sealed partial class Library
             {
                 if (_disposed) return null;
                 if (!IsStill(game)) continue;
-                _heroFailures[$"game-{id}"] = false;
+                _failedDownloads[$"game-{id}"] = false;
                 Note($"\"{game.Name}\" has no hero art; it is not asked for again until the launcher is next started ({art.Told}).");
                 return null;
             }
