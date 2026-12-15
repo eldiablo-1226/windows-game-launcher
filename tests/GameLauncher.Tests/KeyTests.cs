@@ -485,7 +485,7 @@ public sealed class KeyTests : IDisposable
 
     // A request of SteamGridDB's, as the pass sends one.
     Task<WebAnswer> AskSteamGridDb() => _library.AskAsync(
-        OnlineSource.SteamGridDb, key => Library.SteamGridDbRequest(key, "/grids/steam/570"), interactive: false);
+        OnlineSource.SteamGridDb, key => SteamGridDb.Request(key, "/grids/steam/570"), interactive: false);
 
     // A request of RAWG's, as the pass sends one.
     Task<WebAnswer> AskRawg() =>

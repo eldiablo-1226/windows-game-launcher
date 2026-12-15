@@ -581,10 +581,10 @@ public sealed partial class Library : IDisposable
 
     /// <summary>
     /// Raised after a session ends and the times of its game have changed, after a refresh that added or changed
-    /// games, and each time the cover of a game a refresh found has arrived. What the online sources find, or a store's
-    /// own files say, that no tile shows (a description, genres, a developer, a release date, a link, hero art) does not
-    /// raise it, so that it costs the library no new look: <see cref="OnlineDataChanged"/> tells of that. May come from
-    /// any thread.
+    /// games, and each time a cover has arrived: one of a game a refresh found, or one from SteamGridDB. What the online
+    /// sources find, or a store's own files say, that no tile shows (a description, genres, a developer, a release date, a
+    /// link, hero art) does not raise it, so that it costs the library no new look: <see cref="OnlineDataChanged"/> tells
+    /// of that. May come from any thread.
     /// </summary>
     public event Action? Changed;
 
@@ -700,7 +700,8 @@ public sealed partial class Library : IDisposable
     /// Adds a game by its executable. Its cover is <paramref name="coverImage"/>, copied into the data folder; or,
     /// with no image or one that cannot be shown, the icon of the executable; or, with no icon either, nothing.
     /// A cover that could not be made never keeps the game from being added: the log says why. Once the online sources
-    /// are started, RAWG is then asked about it by its name, in the background.
+    /// are started, they are then asked about it by its name, in the background: RAWG, and SteamGridDB for a cover if it
+    /// has none yet or an icon.
     /// </summary>
     /// <param name="arguments">Handed to the game at each launch exactly as given.</param>
     /// <param name="workingFolder">
@@ -742,8 +743,7 @@ public sealed partial class Library : IDisposable
             result = new(Find(added), null);
         }
         if (unused is not null) DeleteCover(unused);
-        // Only now, with its cover written, may the online sources ask about it (R1): RAWG by its name, once they
-        // are started.
+        // Only now, with its cover written, are the online sources asked about it (R1), once they are started.
         AskOnlineAgain();
         return result;
     }
@@ -841,6 +841,7 @@ public sealed partial class Library : IDisposable
             if (_running.Contains(game.Id)) return false;
             // One statement, so one transaction: the sessions go with the game (ON DELETE CASCADE).
             Execute("DELETE FROM games WHERE id = $id", ("$id", game.Id));
+            Online.Forget(game.Id);
         }
         if (cover is not null) DeleteCover(cover);
         Note($"\"{game.Name}\" was removed from the library, with its sessions and its cover.");

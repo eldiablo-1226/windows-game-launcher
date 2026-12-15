@@ -157,6 +157,114 @@ public sealed class CoverOriginTests : IDisposable
         Assert.Equal([landed], Files());
     }
 
+    // --- The pass, whose picture takes a while to come: it is kept only for the game it was looked for, while that has the
+    // link and the cover it had then (R1, R2, R3).
+
+    [Theory]
+    [InlineData("UPDATE online SET generation = 1")]
+    [InlineData("UPDATE online SET link_rule = 'unlinked'")]
+    [InlineData("UPDATE online SET rawg_id = 7")]
+    public async Task A_picture_on_its_way_when_its_games_link_changes_is_dropped_though_the_icon_is_as_it_was(string change)
+    {
+        var game = Add("Hollow", icon: true);
+        var held = await PassUntil("cdn2.steamgriddb.com", "/grid/1.png");
+
+        Sql(change);
+        held.Release(FakeWeb.Bytes(Landed));
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+
+        Assert.Equal((game.Cover, true), (Now(game).Cover, Now(game).CoverIsIcon));
+        Assert.Equal("1|0", Origin(game));
+        Assert.Equal([game.Cover!], Files());
+        Assert.Equal("0|0", Sql("SELECT sgdb_cover_asked || '|' || failed_runs FROM online")); // it is asked again
+        await AskAgain();
+        Assert.Equal(Landed, File.ReadAllBytes(Now(game).Cover!));
+        Assert.Equal([Now(game).Cover!], Files());
+    }
+
+    [Fact]
+    public async Task A_search_begun_before_its_game_was_linked_settles_nothing_and_the_game_is_looked_for_again_by_its_link()
+    {
+        var game = Add("Hollow", icon: true);
+        var held = await PassUntil("www.steamgriddb.com", "/api/v2/search/");
+        Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online")); // no row yet: its stamp is (0, null, null)
+
+        Sql($"INSERT INTO online (game_id, link_rule, rawg_id, rawg_name) VALUES ({game.Id}, 'player', 7, 'Hollow Knight (2017)')");
+        held.Release(FakeWeb.Sgdb.Search((1, "Hollow")));
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+
+        Assert.Single(_web.Sent);
+        Assert.Equal("0|0", Sql("SELECT sgdb_cover_asked || '|' || COALESCE(sgdb_id, 0) FROM online"));
+        Assert.Equal([game.Cover!], Files());
+        await AskAgain();
+        Assert.Equal("/api/v2/search/autocomplete/hollow%20knight", _web.Sent[1].Uri.AbsolutePath);
+        Assert.Equal(2L, Sql("SELECT sgdb_id FROM online"));
+        Assert.Equal(Landed, File.ReadAllBytes(Now(game).Cover!));
+    }
+
+    [Fact]
+    public async Task A_cover_the_player_chooses_while_a_picture_is_on_its_way_is_kept_and_the_picture_leaves_no_file()
+    {
+        var game = Add("Hollow", icon: true);
+        var held = await PassUntil("cdn2.steamgriddb.com", "/grid/1.png");
+
+        var picture = CoverTests.Png(60, 90, red: 200);
+        var chosen = _library.EditManualGame(game, game.Manual!.Executable, "Hollow", Picture(picture)).Game!;
+        held.Release(FakeWeb.Bytes(Landed));
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+        await AskAgain();
+
+        Assert.Equal(chosen.Cover, Now(game).Cover);
+        Assert.Equal(picture, File.ReadAllBytes(chosen.Cover!));
+        Assert.Equal("0|0", Origin(game));
+        Assert.Equal([chosen.Cover!], Files());
+        Assert.DoesNotContain(_web.Sent.Skip(3), request => request.Uri.Host.EndsWith("steamgriddb.com")); // nor is it asked again
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // another is added, and gets the id the removed one had
+    public async Task A_picture_for_a_game_that_was_removed_leaves_no_file_and_is_not_given_to_the_next_one_added(bool another)
+    {
+        var game = Add("Hollow", icon: false);
+        var held = await PassUntil("cdn2.steamgriddb.com", "/grid/1.png");
+
+        _library.RemoveManualGame(game);
+        var next = another ? Add("Other", icon: false) : null;
+        Assert.Equal(another ? game.Id : null, next?.Id);
+        held.Release(FakeWeb.Bytes(Landed));
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+
+        Assert.Equal(next is null ? [] : new string?[] { null }, _library.GetGames().Select(now => now.Cover));
+        Assert.False(Directory.Exists(Covers));
+        // The other one's slot is settled by what was asked about it, and not by the removed one's answer.
+        Assert.Equal(another ? 1L : 0L, (long)_web.Sent.Count(request => request.Uri.AbsolutePath.EndsWith("/other")));
+    }
+
+    // Lets the pass run, with a key of SteamGridDB, until it waits for this; what it knows is a game for each of two names.
+    async Task<FakeWeb.Held> PassUntil(string host, string path)
+    {
+        FakeWeb.Sgdb.Picture Cover(int id) => new($"https://cdn2.steamgriddb.com/grid/{id}.png", 600, 900);
+        _web.AnswerSteamGridDb(
+            new Dictionary<string, (long, string)[]> { ["hollow"] = [(1, "Hollow")], ["hollow knight"] = [(2, "Hollow Knight")] },
+            new Dictionary<string, FakeWeb.Sgdb.Picture[]> { ["/grids/game/1"] = [Cover(1)], ["/grids/game/2"] = [Cover(2)] });
+        _web.On("cdn2.steamgriddb.com", "/", () => FakeWeb.Bytes(Landed));
+        _library.SetKey(OnlineKey.SteamGridDb, $"sgdb{Guid.NewGuid():N}"); // made up
+        var held = _web.Hold(host, path);
+        _library.StartOnlineSources();
+        await _time.RunWithClock(held.Arrived, step: 250);
+        // Once it is let go, what is asked again is answered at once.
+        if (host.StartsWith("cdn2")) _web.On(host, "/", () => FakeWeb.Bytes(Landed));
+        else _web.On(host, path, () => FakeWeb.Sgdb.Search((2, "Hollow Knight")));
+        return held;
+    }
+
+    Task AskAgain()
+    {
+        _library.AskOnlineAgain();
+        return _time.RunWithClock(_library.Online.Pass, step: 250);
+    }
+
     // --- The rule for whoever writes a cover next.
 
     [Fact]

@@ -147,6 +147,12 @@ static class Rawg
         return found.Count > 0 ? (found[0].Entry, "first", 0) : (null, "none", 0);
     }
 
+    // The objects in a list; null without the list.
+    static IEnumerable<JsonElement>? Items(JsonElement item, string list) =>
+        item.TryGetProperty(list, out var items) && items.ValueKind == JsonValueKind.Array
+            ? items.EnumerateArray().Where(each => each.ValueKind == JsonValueKind.Object)
+            : null;
+
     // The genres in a list, each once; one without an id or a name is left out. Null without the list.
     static List<Genre>? Genres(JsonElement item, string list) => Items(item, list)?
         .Select(genre => Number(genre, "id") is { } id && Text(genre, "name") is { } name ? new Genre(id, name) : null)

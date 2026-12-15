@@ -185,7 +185,7 @@ public sealed class WebTests : IDisposable
         await _time.RunWithClock(Task.WhenAll(
             _library.AskAsync(OnlineSource.Rawg, key => Rawg.SearchRequest(key, "Doom"), interactive: false),
             _library.AskAsync(OnlineSource.Rawg, key => Rawg.GameRequest(key, 2454), interactive: true),
-            _library.AskAsync(OnlineSource.SteamGridDb, key => Library.SteamGridDbRequest(key, "/grids/steam/570"),
+            _library.AskAsync(OnlineSource.SteamGridDb, key => SteamGridDb.Request(key, "/grids/steam/570"),
                 interactive: false),
             _library.AskAsync(OnlineSource.SteamGridDb, _ => new(HttpMethod.Get, "https://cdn2.steamgriddb.com/grid/a.png"),
                 interactive: false, picture: true),
@@ -336,7 +336,7 @@ public sealed class WebTests : IDisposable
     }
 
     Task<WebAnswer> AskSteamGridDb() => _library.AskAsync(
-        OnlineSource.SteamGridDb, key => Library.SteamGridDbRequest(key, "/grids/steam/570"), interactive: false);
+        OnlineSource.SteamGridDb, key => SteamGridDb.Request(key, "/grids/steam/570"), interactive: false);
 
     static HttpResponseMessage TooManyRequests(TimeSpan? retryAfter) => new(HttpStatusCode.TooManyRequests)
     {

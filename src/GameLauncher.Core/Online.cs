@@ -325,12 +325,6 @@ static class Json
         }
     }
 
-    /// <summary>The objects in a list; null without the list.</summary>
-    public static IEnumerable<JsonElement>? Items(JsonElement item, string list) =>
-        item.TryGetProperty(list, out var items) && items.ValueKind == JsonValueKind.Array
-            ? items.EnumerateArray().Where(each => each.ValueKind == JsonValueKind.Object)
-            : null;
-
     /// <summary>A whole number, if that is what is there.</summary>
     public static long? Number(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
@@ -815,12 +809,22 @@ sealed class Online : IDisposable
         lock (_lock) return [.. _skipped[(int)source]];
     }
 
-    // --- The priority set (K6): games added by hand whose link a page waits for, searched one at a time before the
-    // pass's next chunk. Its hero waits for the link (external-sources ticket 08).
+    /// <summary>The game was removed. The next one added may get its id, and none of this is about that one.</summary>
+    public void Forget(long game)
+    {
+        lock (_lock)
+        {
+            foreach (var skipped in _skipped) skipped.Remove(game);
+            _priority.Remove(game);
+        }
+    }
+
+    // --- The priority set (K6): games added by hand whose link a page waits for, since its hero art follows the link.
+    // They are searched one at a time, before the pass's next chunk and before its next cover.
 
     /// <summary>
-    /// A page waits for the RAWG link of a game added by hand: the pass searches it before its next chunk, once it is
-    /// asked for a pass. False, and nothing changes, for a game RAWG skips for the rest of the run (3b): its page does
+    /// A page waits for the RAWG link of a game added by hand: the pass searches it before whatever it does next, once it
+    /// is asked for a pass. False, and nothing changes, for a game RAWG skips for the rest of the run (3b): its page does
     /// not wait for it again.
     /// </summary>
     public bool Prioritise(long game)
@@ -833,14 +837,14 @@ sealed class Online : IDisposable
         }
     }
 
-    /// <summary>The game a page has waited for longest, taken out of the priority set; null when none waits.</summary>
+    /// <summary>
+    /// The game a page has waited for longest, taken out of the priority set; null when none waits, and once closed.
+    /// </summary>
     public long? NextPriority()
     {
         lock (_lock)
         {
-            // One skipped since a page asked for it waits no more.
-            _priority.RemoveAll(_skipped[(int)OnlineSource.Rawg].Contains);
-            if (_priority.Count == 0) return null;
+            if (_closed || _priority.Count == 0) return null;
             var game = _priority[0];
             _priority.RemoveAt(0);
             return game;
