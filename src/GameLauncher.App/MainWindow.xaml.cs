@@ -61,11 +61,12 @@ public sealed partial class MainWindow : Window
         // What a search finds is shown from its start, wherever the grid was scrolled to before: at once, in the
         // same frame as the tiles. And it is shown: a search typed over the settings or a game's page leads back to
         // the view that was shown before them. The count is said aloud while the keyboard stays in the box, as is the
-        // count after the not-installed switch.
+        // count after the not-installed switch and after a genre is chosen.
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ViewModel.Games)) Motion.ListLoaded();
             if (e.PropertyName == nameof(ViewModel.ShowNotInstalled)) AnnounceView();
+            if (e.PropertyName == nameof(ViewModel.Genre)) ShowGenre();
             if (e.PropertyName == nameof(ViewModel.Opened)) ShowGame(ViewModel.Opened);
             if (e.PropertyName != nameof(ViewModel.Search)) return;
             ViewModel.Close();
@@ -464,6 +465,44 @@ public sealed partial class MainWindow : Window
     void Sort_Click(object sender, RoutedEventArgs e) =>
         ViewModel.Sort = Enum.Parse<SortOrder>((string)((FrameworkElement)sender).Tag);
 
+    // Every genre there is now, after the item that takes the filter away, whose tag is null.
+    void GenreMenu_Opening(object? sender, object e)
+    {
+        var menu = (MenuFlyout)sender!;
+        menu.Items.Clear();
+        Add(null, _strings.GetString("GenreAll"));
+        foreach (var genre in ViewModel.Genres) Add(genre.Id, genre.Name);
+
+        void Add(long? id, string name)
+        {
+            // In its group before it is checked: that unchecks the item of the group that was.
+            var item = new RadioMenuFlyoutItem { Text = name, Tag = id, GroupName = "Genre", IsChecked = id == ViewModel.Genre };
+            item.Click += Genre_Click;
+            menu.Items.Add(item);
+        }
+    }
+
+    // A genre that has gone since the menu opened filters nothing.
+    void Genre_Click(object sender, RoutedEventArgs e) =>
+        ViewModel.Genre = ViewModel.Genres.FirstOrDefault(genre => genre.Id == (long?)((FrameworkElement)sender).Tag)?.Id;
+
+    // The button says which genre the grid is filtered by; a screen reader is told what that word is, too. A genre can go
+    // by itself: while its menu is open, whose check mark then moves to the first item, or while another page is shown,
+    // and nothing is said of a grid that is not there.
+    void ShowGenre()
+    {
+        var chosen = ViewModel.ChosenGenre;
+        GenreButton.Label = chosen ?? _strings.GetString("GenreButton/Label");
+        // A long name drives buttons into the bar's overflow, and the bar takes them back when it is given more room, but
+        // not for a shorter name: so it is given all the room there is, and then its own again.
+        Commands.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+        Commands.InvalidateMeasure();
+        AutomationProperties.SetName(GenreButton,
+            chosen is null ? "" : string.Format(_strings.GetString("GenreButton_Chosen"), chosen));
+        if (chosen is null && GenreButton.Flyout is MenuFlyout { Items: [RadioMenuFlyoutItem all, ..] }) all.IsChecked = true;
+        if (LibraryView.Visibility == Visibility.Visible) AnnounceView();
+    }
+
     // Steam was not found where the launcher looked: the way to the setting, with the keyboard on its button.
     void OpenSettings_Click(object sender, RoutedEventArgs e)
     {
@@ -628,10 +667,12 @@ public sealed partial class MainWindow : Window
         FlyoutBase.GetAttachedFlyout(GamesGrid).ShowAt(tile, options);
     }
 
-    // An open menu is named for a screen reader by what it acts on: the game, or the order of the grid.
+    // An open menu is named for a screen reader by what it acts on: the game, or the order or the genre of the grid.
     void Menu_Opened(object? sender, object e)
     {
-        var name = ReferenceEquals(sender, SortButton.Flyout) ? SortButton.Label : ViewModel.Selected?.Name ?? "";
+        var name = ReferenceEquals(sender, SortButton.Flyout) ? SortButton.Label
+            : ReferenceEquals(sender, GenreButton.Flyout) ? _strings.GetString("GenreButton/Label")
+            : ViewModel.Selected?.Name ?? "";
         foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Content.XamlRoot))
             if (popup.Child is MenuFlyoutPresenter menu) AutomationProperties.SetName(menu, name);
     }

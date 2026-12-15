@@ -178,6 +178,9 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="SortByName.Text" xml:space="preserve"><value>По названию</value></data>
   <data name="SortByLastPlayed.Text" xml:space="preserve"><value>По последнему запуску</value></data>
   <data name="SortByTimePlayed.Text" xml:space="preserve"><value>По времени в игре</value></data>
+  <data name="GenreButton.Label" xml:space="preserve"><value>Жанр</value></data>
+  <data name="GenreButton_Chosen" xml:space="preserve"><value>Жанр: {0}</value></data>
+  <data name="GenreAll" xml:space="preserve"><value>Все жанры</value></data>
   <data name="EmptyLibraryTitle.Text" xml:space="preserve"><value>Библиотека пуста</value></data>
   <data name="EmptyLibraryHint.Text" xml:space="preserve"><value>Добавьте игру, выбрав её исполняемый файл. Установленные игры Steam появляются здесь сами.</value></data>
   <data name="EmptyAddGameButton.Content" xml:space="preserve"><value>Добавить игру</value></data>
@@ -187,6 +190,7 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="Steam_NotInChosenFolder" xml:space="preserve"><value>Steam не найден в выбранной вами папке {0}.</value></data>
   <data name="OpenSettingsLink.Content" xml:space="preserve"><value>Выбрать папку Steam в параметрах</value></data>
   <data name="Empty_NoMatch" xml:space="preserve"><value>По запросу «{0}» игр не найдено.</value></data>
+  <data name="Empty_NoGenre" xml:space="preserve"><value>Ни у одной игры здесь нет жанра «{0}». Чтобы увидеть их, выберите «Все жанры».</value></data>
   <data name="Empty_NotInstalled" xml:space="preserve"><value>Ни одна игра здесь не установлена. Чтобы увидеть их, включите «Показывать неустановленные».</value></data>
   <data name="Empty_All" xml:space="preserve"><value>Все игры библиотеки скрыты.</value></data>
   <data name="Empty_Favorites" xml:space="preserve"><value>Избранных игр пока нет. Чтобы добавить игру, выберите «Добавить в избранное» в её меню.</value></data>
