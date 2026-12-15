@@ -235,10 +235,10 @@ static partial class Secrets
 static class Html
 {
     /// <summary>
-    /// An HTML text as plain text, or null when nothing is left of it. A break, and the end of a paragraph, a heading
-    /// or a list item, end a line, as does the start of one of these three in the middle of a line; every other tag
-    /// goes. The lines are trimmed, with no more than one empty line together and none at the ends. RAWG has some texts
-    /// in Spanish too, under a line that says only "Español": the text ends before it.
+    /// An HTML text as plain text, or null when nothing is left of it. A paragraph is set apart by an empty line. A break,
+    /// and the end of a heading or a list item, end a line, as does the start of one of these two in the middle of a
+    /// line; every other tag goes. The lines are trimmed, with no more than one empty line together and none at the ends.
+    /// RAWG has some texts in Spanish too, under a line that says only "Español": the text ends before it.
     /// </summary>
     public static string? PlainText(string html)
     {
@@ -256,8 +256,11 @@ static class Html
                 while (name < at && char.IsAsciiLetterOrDigit(html[name])) name++;
                 switch (html[tag..name].ToLowerInvariant())
                 {
+                    case "p":
+                        text.Append("\n\n");
+                        break;
                     case "br":
-                    case "p" or "li" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" when ends || InLine():
+                    case "li" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" when ends || InLine():
                         text.Append('\n');
                         break;
                 }

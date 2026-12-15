@@ -567,12 +567,13 @@ Clients").
 developers' names, ", "-joined. Details about another id than the one asked for, or with a text that is no text (half of
 a surrogate pair), cannot be read (class 2). `summary` is the description as plain text, or null when nothing is left of
 it:
-- `<br>`, and the end of a paragraph, a heading or a list item, become line breaks, as does the start of one of these in
-  the middle of a line ("Features:`<ul><li>`Coop"); every other tag goes, and one that is never closed takes the rest of
-  the text with it, as in a browser; the source's own white space is one space, also where it is a line break;
-  `WebUtility.HtmlDecode`; each line trimmed; never more than one empty line together, and none at the ends. One walk
-  over the text, never back, and no regular expression: 16 MB of it may be made to be slow. The helper, `Html.PlainText`
-  in `Online.cs`, is shared with the Steam store's text (ticket 10), where it comes to the one line that text is.
+- A paragraph is set apart by an empty line, as a browser shows it; `<br>`, and the end of a heading or a list item,
+  become line breaks, as does the start of one of these in the middle of a line ("Features:`<ul><li>`Coop"); every other
+  tag goes, and one that is never closed takes the rest of the text with it, as in a browser; the source's own white
+  space is one space, also where it is a line break; `WebUtility.HtmlDecode`; each line trimmed; never more than one
+  empty line together, and none at the ends. One walk over the text, never back, and no regular expression: 16 MB of it
+  may be made to be slow. The helper, `Html.PlainText` in `Online.cs`, is shared with the Steam store's text (ticket
+  10), where it comes to the one line that text is.
 - Some descriptions are followed by the same text in Spanish, under a line that says only `Español`: the text ends
   before such a line. English is what the page marks it as (AC 12).
 
@@ -1578,3 +1579,5 @@ rule and one link stamp; everything is tested in Core with fake handlers.
 - 2026-12-15, ticket 13: "App Changes", the link dialog: what is under the box before, during and after a search, and
   what is only said aloud; its one size; what Enter does, also held down; which game it links. "Test Plan": each dialog
   is asked for its language.
+- 2026-12-15, the check of ticket 12 in the app (the main session): "RAWG request shapes": an empty line between the
+  paragraphs of a description, which ran into one another on the page.
