@@ -77,10 +77,13 @@ The game page shows what is known about the game, offers the link commands, and 
 - [ ] Refresh data that could not be had says so on the page, naming a refused or unreadable key, SteamGridDB's too,
       and what the page showed stays. (C21)
 - [ ] While a command is on its way no other can be given, and the keyboard keeps its place.
-- [ ] `ResourceTests.cs` (N8): both `Resources.resw` files parse and hold a non-empty `Genre_{id}` for all 19 ids;
+- [x] `ResourceTests.cs` (N8): both `Resources.resw` files parse and hold a non-empty `Genre_{id}` for all 19 ids;
       every key in one exists in the other.
-- [ ] Every new string exists in en-US and ru-RU.
-- [ ] `dotnet test` passes.
+      Its 21 cases pass. The 19 names were compared with the design's table by a script, too: no difference.
+- [x] Every new string exists in en-US and ru-RU.
+      31 in each; `Every_text_is_there_in_both_languages` would name one that is missing.
+- [x] `dotnet test` passes.
+      843 of 843 on the code of `7f1c4cc`. An earlier run had one failure, in a test of another ticket: see Comments.
 
 ## Verification
 
@@ -103,3 +106,94 @@ The game page shows what is known about the game, offers the link commands, and 
 
 - The store is asked for app 620 only, a public id; the seeded folder holds no other Steam game but public ones.
 - Line numbers date from `89950c2`; find the code by name if they moved.
+
+## Comments
+
+2026-12-15. **Not done yet.** The code, the strings, the tests and the docs are there. The check in the app was cut
+short, since the author was playing on the machine: what is left of it is under "Still to be looked at in the app". The
+boxes above that need the app stay open, though much of it has been seen, for what was seen was not the final code.
+
+### What was done
+
+- **`LibraryViewModel.cs`**: `OnlineDataChanged` on the interface thread, one word for a burst, with the union of its
+  games; `InfoOf`, `DescriptionOf`, `Unlink` and `RefreshData`, away from that thread; `GenreName`; the store's language
+  from the strings. `RefreshData` returns what the page is to say, or null when all was answered.
+- **`GamePage.xaml(.cs)`**: the section, in a row of its own; the command row; the page's own bar and the library's
+  notice; hero art for a game added by hand. `AskAgain` asks for everything again, and what shows stays until an answer
+  differs from it.
+- **`MainWindow.xaml.cs`**, `Page()`: wires them, and asks again when the game shown is among those the event names.
+- Commits on `external-sources/12-game-page`: `11b4080` the view model, the strings and their tests; `7f1c4cc` the page;
+  then this docs commit.
+
+### Decisions
+
+- **`Info` returns which keys are saved, too**: the command row goes by the link and by the keys, and two questions
+  would be two answers to keep together.
+- **The page is handed the view model**, for the notice it shares with the library: `x:Bind` needs it there.
+- **The hero is asked for again on every page**, a Steam game's too: Refresh data may bring other art of SteamGridDB's.
+- **One command at a time for each game**, as in Core. Another game's page is not held up by it, and who comes back to
+  the game while it runs finds its buttons disabled.
+- **Unlink that could not be done says nothing on the page.** C21 gives the bar to Link and to Refresh data. The log
+  says why, and the page goes on showing the link.
+- **Both bars can be open at once**: the notice is the run's, and the page's own is about the command just given. The
+  latter is brought into view, since the command is below it.
+- **Each fact is one `TextBlock`**, the label and the value: one thing to a screen reader, not two.
+- **The store's text is asked for before the rest**, so that one that is kept comes with it and pushes nothing down.
+- **Play's colour and the blurred cover stay while those of a new cover are on their way.** Before, they went back to
+  the accent's and to nothing for a moment whenever a cover changed, which Refresh data makes a common thing.
+- **The page opens at its top.** Folded away it keeps its place, and the new texts make it long enough to matter.
+- **The link to RAWG goes on in a second line** when its title is long: in the narrowest window, or with larger text,
+  its end would be cut off, which is where one edition differs from another.
+- **The second press of a double-click that lands on the description** counts as one on a field: it starts the game, and
+  marks no word. Untried, since agents never double-click.
+
+### Found, and not changed
+
+- **A wrong SteamGridDB key can show as "Working" in Settings.** The check asks for one address, and Cloudflare may
+  answer that from its cache whatever the key: it did for the fake key `x`, twice. The pass's first search is refused
+  then, which says so a moment later. `design.md` had it that this cannot be ("Keys", "Service Facts"; corrected). A
+  check that is not cached has to be proved with a valid key, so it is not changed here.
+- **When the launcher's language is not the first of Windows' list, a screen reader is told the wrong one** for all its
+  texts, the old ones too: here, with the launcher in Russian, that they are English. An element that says nothing of
+  its language has the first of that list (WinUI's `GetDefaultLanguageString`), not the one chosen in the launcher.
+  RAWG's text is marked English and right in any case; the store's Russian one is as wrong as everything around it. What
+  would mend it all is a `Language` for the window's root, from the strings. Not tried.
+- **`Requests_to_a_service_go_one_at_a_time_and_start_at_least_its_spacing_apart` (`WebTests`) can fail by chance**:
+  once in the eight times it ran here, with 200 ms where 250 are asked for. The test's clock moves on between the moment
+  that Core takes for the start and the one that the made-up web writes down. Core had kept its distance.
+
+### Still to be looked at in the app
+
+Seen so far, on builds before the last changes: the section of Portal 2, without keys and in both languages; DOOM
+without a section, with the fake keys, and with a made-up link (three paragraphs, a genre the strings do not have, the
+date, the hero art); the bar with both keys' lines; the notice closed here and gone there, both ways; the keyboard that
+stays.
+
+With the published build, on a new folder of `seed.ps1`:
+1. All of that once more, and the other pages: Character Map (linked, with nothing but a date), Portal (unlinked: "Find
+   this game" alone), Broken Game (no match). The blurred cover where there is no hero art.
+2. A long page left scrolled down, Back, another game: it opens at its top.
+3. A window of 500 by 500: the bar is brought into view; a long title of RAWG's wraps, and the link has its name.
+4. Unlink: the hero art gives way to the cover, the keyboard goes to "Find this game", Refresh data goes.
+5. Pictures, light and dark.
+
+With a check build outside the repository, whose web is made up and which writes down what each frame shows:
+6. Refresh data that brings another cover, hero and text: nothing goes blank, and Play's colour goes straight from the
+   old to the new. One that brings nothing new changes nothing, and the hero art is not painted again by itself.
+7. Answers that fail, 401 and 500: what the bar says, and that all stays. A command that ends after Back or on another
+   game's page says nothing there.
+8. A Steam game's page: a kept text comes with the rest, at once; one that the store has no text for shows none; after a
+   page with RAWG's text, the store's is not marked English.
+
+### For later tickets
+
+- **13**: `Link_Click` in `GamePage.xaml.cs` is the one place that "Not this game" and "Find this game" lead to, and
+  does nothing yet. `Command` runs a command on the game shown, one at a time, asks again after it, and shows what it
+  returns in the bar: Link goes through it as Refresh data does. What `LibraryViewModel.RefreshData` says after a false
+  is what Link has to say as well, and `KeyFailure` has the two key texts for the dialog.
+- **14**: `LibraryViewModel.GenreName` is the lookup. `LibraryViewModel.OnlineDataChanged` comes on the interface
+  thread, once for a burst.
+- **15**:
+  - The step with the fake keys expects "Refused" beside each. SteamGridDB's may say "Working" first (above).
+  - For the author: high contrast; Narrator on the section, for which see the language above; the real art; a
+    double-click on a tile, whose second press lands on the description.

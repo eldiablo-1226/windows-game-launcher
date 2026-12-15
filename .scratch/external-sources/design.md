@@ -401,9 +401,11 @@ rule, and whether `SearchRawgAsync` asks anything. "SteamGridDB usable" is the s
 - `SetKey` encrypts or removes the row and, **in the same `_gate` hold**, sets the state to `Unchecked`/`Missing` and
   bumps the source's key generation in `Online`; it clears that source's stop for the run. `SetKey` sends nothing.
 - `CheckKeyAsync` sends one request. SteamGridDB: one GET `/api/v2/heroes/steam/220` plus the filter params (a hero
-  request's, "SteamGridDB request shapes"), `Bearer` only (not edge-cached; see "Service facts"): 200 → `Working`,
-  401 → `Refused`, a timeout → `CouldNotCheck`. RAWG: one GET `/api/genres`: 200 → `Working`; a refused key (below) →
-  `Refused`; anything else → `CouldNotCheck`.
+  request's, "SteamGridDB request shapes"), `Bearer` only: 200 → `Working`, 401 → `Refused`, a timeout →
+  `CouldNotCheck`. RAWG: one GET `/api/genres`: 200 → `Working`; a refused key (below) → `Refused`; anything else →
+  `CouldNotCheck`.
+  - **The 200 may come from Cloudflare's cache, whatever the key** ("Service Facts"; found in ticket 12, not changed).
+    A wrong SteamGridDB key then shows as `Working` until the pass's first search is answered 401.
 - `CheckKeyAsync` captures the key generation; its result is recorded only if the generation is still the same. A pass
   request that fails under an older generation sets nothing and fires no `OnlineFailed`.
 - A refused key at run time (SteamGridDB: 401/403; RAWG: below) also sets `KeyState = Refused` if the key generation
@@ -893,14 +895,17 @@ beside the benchmark switches. Texts `UndoSchema9_{Done|NothingToUndo|TooNew|Fai
   asks for, and how the player sees which game this one was taken for.
 - The section is collapsed when nothing is known and no command shows. `Details` moves to row 2 (`:133`).
 - The description is a Steam game's store text, or RAWG's with `Language="en-US"` (AC 12, C2).
-- `GamePage.xaml.cs`: `Func<Game, Task<GameInfo?>> Info` and `Func<Game, Task<string?>> Description` beside `Hero`
-  (`:99`), applied only if the page still shows the game (the `ShowHero` pattern). Every `await` in an `async void`
-  path sits in a `try` that drops `COMException` and `ObjectDisposedException`, as `Motion.Glow` does since store-ux
-  (R7).
+- `GamePage.xaml.cs`: `Info` and `Description` beside `Hero` (`:99`), applied only if the page still shows the game (the
+  `ShowHero` pattern). `Info` returns the `GameInfo` together with which keys are saved, for the command row goes by
+  both. Every `await` in an `async void` path sits in a `try` that drops `COMException` and `ObjectDisposedException`,
+  as `Motion.Glow` does since store-ux (R7).
 - `ShowHero` (`:204-231`) drops `game.Manual is not null` at `:210`, so games added by hand show hero art; the
   blurred-cover fallback stays.
-- The page re-asks Info, Description, and the hero of a hand-added game when the shown game is in an
-  `OnlineDataChanged` set (K5), and explicitly after Refresh data returns.
+- The page re-asks all three when the shown game is in an `OnlineDataChanged` set (K5), and explicitly after a command
+  returns: the hero of a Steam game too, since Refresh data may bring other art of SteamGridDB's for it. What the page
+  shows stays until an answer differs from it: a hero that takes the place of another does not fade in, and one that
+  went fades out over the fallback.
+- The page opens at its top. Folded away, it keeps the place it was scrolled to, and the texts make it long.
 - `StoreLanguage` comes from a resource string `StoreLanguage` (`english`/`russian`), so it follows the resolved
   language (`App.xaml.cs:53-65`).
 
@@ -1084,8 +1089,8 @@ design.md`, "Service Facts").
 | Image objects carry `id, score, style, url, thumb, width, height, mime, nsfw, humor, epilepsy, lock, …` (live, a cached answer for Half-Life 2) | VERIFIED (live) | live probe | — |
 | Results are sorted by score. Live: the first 50 grids of Half-Life 2 all score 0. The launcher takes the max client-side; ties keep the API order | Still UNVERIFIED: at gate 09 all 34, 50 and 50 covers of three games score 0 too, so the first in the API's order was taken | the gate's log | — |
 | Image URLs are on `cdn2.steamgriddb.com` (live: all 50); `200 image/*`, no redirect, no User-Agent needed | VERIFIED (live), heroes too (gate 09: 50 heroes of Half-Life 2, 31 of 1920x620 and 19 of 3840x1240) | live probe; the key check's line (N18) | — |
-| Some keyless GETs (`/games/steam/220`, `/grids/steam/220?dimensions=600x900`) answer **200 from Cloudflare's edge cache**. The same grid URL with filter params, and `/heroes/…`, answer 401 | VERIFIED (live) | live probe | — |
-| The key check uses `/heroes/steam/220` plus the filter params: not edge-cached; 401 for a fake key; 200 for a valid key | VERIFIED (the 200 at gate 09) | live probe; the gate's log | — |
+| Some keyless GETs (`/games/steam/220`, `/grids/steam/220?dimensions=600x900`) answer **200 from Cloudflare's edge cache**. The same grid URL with filter params, and `/heroes/…`, answer 401, though not always: see the key check | VERIFIED (live) | live probe | — |
+| The key check uses `/heroes/steam/220` plus the filter params: 200 for a valid key, 401 for a fake one, when SteamGridDB itself answers. **Cloudflare may answer it from its cache, 200 whatever the key**: on 2026-12-15 it did for the launcher's request, which has no User-Agent (`cf-cache-status: HIT`, `Age: 8982`), and the launcher called the fake key `x` working, twice; the same address asked with curl's User-Agent got 401 (`DYNAMIC`) | VERIFIED (live, ticket 12; the valid key at gate 09) | live probe; the app; the gate's log | another check needs a valid key to prove it: the author |
 | Rate limits: none documented. The launcher paces itself at 4/s | UNVERIFIED | — | default only |
 | Terms: "personal, non-commercial use", no "unreasonable … load". Launchers are listed among the API's users | VERIFIED | steamgriddb.com/terms; openapi.yml | — |
 | The key is obtained at `https://www.steamgriddb.com/profile/preferences/api` | VERIFIED | that page | — |
@@ -1542,3 +1547,8 @@ rule and one link stamp; everything is tested in Core with fake handlers.
 - 2026-12-15, after ticket 11 (the main session), for tickets 12, 13 and 15:
   - "App Changes": whose keys the page's bar names; one command at a time; what the dialog says when RAWG finds nothing.
   - Ticket 15's steps 6 and 11 go by C20 and C21: Refresh data before Unlink, and a game added offline for the notices.
+- 2026-12-15, ticket 12:
+  - "App Changes": `Info` says which keys are saved, too; the page asks again for the hero of every game, not only of
+    one added by hand; what stays while it asks; it opens at its top.
+  - "Keys" and "Service Facts": the check of a SteamGridDB key can be answered from Cloudflare's cache, whatever the key,
+    where the text said that it cannot.
