@@ -249,7 +249,7 @@ public sealed partial class MainWindow : Window
     GamePage Page()
     {
         if (GameView is not null) return GameView;
-        var page = GameView = new GamePage
+        var page = GameView = new GamePage(ViewModel)
         {
             Visibility = Visibility.Collapsed,
             // Alt+Left leads back, from anywhere in the window, as the title bar's Back button does; no tooltip of
@@ -263,6 +263,14 @@ public sealed partial class MainWindow : Window
         page.Play += Launch;
         page.SaveDetails = SaveDetails;
         page.Hero = ViewModel.HeroOf;
+        page.Info = ViewModel.InfoOf;
+        page.Description = ViewModel.DescriptionOf;
+        page.Unlink = ViewModel.Unlink;
+        page.RefreshData = ViewModel.RefreshData;
+        ViewModel.OnlineDataChanged += games =>
+        {
+            if (ViewModel.Opened is { } opened && games.Contains(opened.Id)) page.AskAgain();
+        };
         // Alt+Left in a field of the page leads back too: a field with text in it would take it as Left, and the
         // accelerator would never hear it.
         page.PreviewKeyDown += (_, e) =>
@@ -276,6 +284,8 @@ public sealed partial class MainWindow : Window
         page.RemoveButton.Click += PageRemove_Click;
         page.LaunchFailedBar.Closed += Bar_Closed;
         page.RemoveFailedBar.Closed += Bar_Closed;
+        page.DataFailedBar.Closed += Bar_Closed;
+        page.OnlineFailedBar.Closed += Bar_Closed;
         return page;
     }
 
