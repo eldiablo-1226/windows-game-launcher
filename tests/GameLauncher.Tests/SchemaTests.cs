@@ -60,11 +60,12 @@ public sealed class SchemaTests : IDisposable
         Assert.Equal(["library.db"], Directory.GetFiles(_dataFolder).Select(Path.GetFileName));
     }
 
-    // What each column of "online" is. ClearLinkData is to be written from this: bookkeeping stays, link data goes with
-    // the link, art data goes with it for games added by hand only. A column added to "online" has to be put in one.
+    // What each column of "online" is. ClearLinkData goes by this, and LinkTests checks it: bookkeeping stays, link data
+    // goes with the link, art data goes with it for games added by hand only. A column added to "online" has to be put
+    // in one.
     static readonly string[] Bookkeeping = ["game_id", "generation", "failed_runs"];
-    static readonly string[] LinkData = ["link_rule", "rawg_id", "rawg_name", "summary", "developer", "released"];
-    static readonly string[] ArtData = ["sgdb_id", "sgdb_cover_asked", "sgdb_hero"];
+    internal static readonly string[] LinkData = ["link_rule", "rawg_id", "rawg_name", "summary", "developer", "released"];
+    internal static readonly string[] ArtData = ["sgdb_id", "sgdb_cover_asked", "sgdb_hero"];
 
     [Fact]
     public void Every_column_of_the_online_table_is_bookkeeping_link_data_or_art_data()

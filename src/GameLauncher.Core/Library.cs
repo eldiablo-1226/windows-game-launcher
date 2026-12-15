@@ -365,8 +365,9 @@ public sealed partial class Library : IDisposable
     readonly string _heroes; // the folder of the hero art downloaded
     // The downloads of hero art and descriptions under way, and those that failed in this run: Steam's hero art by the
     // game's key, SteamGridDB's by "game-" and the game's id, a description by its language and the game's id. A failure
-    // is true when it was Steam's CDN saying that it has no such picture.
-    readonly Dictionary<string, Task<string?>> _downloads = [];
+    // is true when it was Steam's CDN saying that it has no such picture. And the searches of RAWG under way for the link
+    // dialog, by "search-" and the name: none of those is remembered.
+    readonly Dictionary<string, Task> _downloads = [];
     readonly Dictionary<string, bool> _failedDownloads = [];
     bool _disposed;
 
@@ -841,9 +842,7 @@ public sealed partial class Library : IDisposable
             if (_running.Contains(game.Id)) return false;
             // One statement, so one transaction: the sessions go with the game (ON DELETE CASCADE).
             Execute("DELETE FROM games WHERE id = $id", ("$id", game.Id));
-            // The next game added may get its id.
-            Online.Forget(game.Id);
-            _failedDownloads.Remove($"game-{game.Id}");
+            ForgetFailures(row); // the next game added may get its id
         }
         if (row.Cover is { } cover) DeleteCover(cover);
         if (row.Hero is { Length: > 0 } hero) DeletePicture(Path.Combine(_heroes, hero));
@@ -898,7 +897,7 @@ public sealed partial class Library : IDisposable
             }
             catch (Exception e)
             {
-                Note($"The picture chosen as the cover of \"{name}\" was not used ({image}): {e.Message}");
+                NoteIfOpen($"The picture chosen as the cover of \"{name}\" was not used ({image}): {e.Message}");
             }
         }
 
@@ -909,11 +908,11 @@ public sealed partial class Library : IDisposable
                 Pictures.Check(icon);
                 return (StoreCover(game, ".ico", icon), true);
             }
-            Note($"\"{name}\" has no cover: its executable has no icon ({executable}).");
+            NoteIfOpen($"\"{name}\" has no cover: its executable has no icon ({executable}).");
         }
         catch (Exception e)
         {
-            Note($"\"{name}\" has no cover: the icon of its executable could not be read ({executable}): {e.Message}");
+            NoteIfOpen($"\"{name}\" has no cover: the icon of its executable could not be read ({executable}): {e.Message}");
         }
         return (null, false);
     }
@@ -1237,11 +1236,11 @@ public sealed partial class Library : IDisposable
         }
     }
 
-    // Fetches hero art or a description, for everyone who asks for it meanwhile at once; none that failed in this run
-    // already.
-    async Task<string?> Fetched(string name, Func<Task<string?>> fetch)
+    // Fetches hero art, a description or what a search finds, for everyone who asks for it meanwhile at once; nothing
+    // that failed in this run already. What is fetched under a name is always of the same type.
+    async Task<T?> Fetched<T>(string name, Func<Task<T?>> fetch) where T : class
     {
-        Task<string?>? download;
+        Task? download;
         lock (_gate)
         {
             if (_disposed || _failedDownloads.ContainsKey(name)) return null;
@@ -1263,7 +1262,7 @@ public sealed partial class Library : IDisposable
                 _downloads[name] = download;
             }
         }
-        return await download.ConfigureAwait(false);
+        return await ((Task<T?>)download).ConfigureAwait(false);
     }
 
     // Where Steam's cache of library pictures has the hero art of this game, if it does: under the game's key, by
