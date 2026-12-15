@@ -29,12 +29,12 @@ have in flight.
     icon comes back and its SteamGridDB cover and hero are settled to none (C9), so no later pass asks SteamGridDB or
     RAWG for it; "Find this game" links again. Never throws.
   - **A Steam game has no link** (C14): `LinkAsync` and `Unlink` return false for one, send nothing and change nothing.
-  - **`RefreshDataAsync(game, language)`**: `generation + 1` (which also puts `failed_runs` back to 0), then that game alone,
-    from every source it has (C8): SteamGridDB art that came from SteamGridDB, and an empty or icon slot
+  - **`RefreshDataAsync(game, language)`**: `generation + 1` (which also puts `failed_runs` back to 0), then that game
+    alone, from every source it has (C8): SteamGridDB art that came from SteamGridDB, and an empty or icon slot
     (`sgdb_cover_asked = 0` for a `cover_from_sgdb = 1` cover), never player or Steam art; for a game added by hand,
     RAWG with a player's link kept (C5) and an automatic link matched again; for a Steam game, the Steam store text in
-    the language its page hands over (`StoreLanguage`), replaced only when a new answer arrives. A Steam game's own facts are left alone. Never
-    throws.
+    the language its page hands over (`StoreLanguage`), replaced only when a new answer arrives. A Steam game's own
+    facts are left alone. Never throws.
   - **`ClearLinkData`**, written once from the S7 classification of `online`'s columns, for games added by hand: leaves
     bookkeeping; clears link data and the game's genres; clears art data. Its cover write is the one in design "Who
     writes `games.cover`": `SaveCover(id, name, exe, null)` outside the lock, then `SET cover = $icon,

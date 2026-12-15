@@ -73,7 +73,10 @@ What was never seen:
 
 ## Acceptance criteria
 
-- [ ] Prepared: one publish of `main` with 01–06, 16, 17, 08 and 10; `C:\Temp\gl-g09` seeded by `seed.ps1`.
+- [x] Prepared: one publish of `main` with 01–06, 16, 17, 08 and 10; `C:\Temp\gl-g09` seeded by `seed.ps1`.
+      2026-12-15: published from 5abc222 without warnings, 718 tests pass on it; `C:\Temp\gl-g07` deleted, where nothing
+      had changed since it was seeded; `C:\Temp\gl-g09` seeded. The same build was started once on a seeded folder in
+      `%TEMP%`, without keys: nine tiles, no connection, no error in the log.
 - [ ] With the author's keys, both state lines said "Working".
 - [ ] `DOOM` and `Portal` are linked by exact name, and their lines name a description, a developer, a release date and
       genres.

@@ -683,10 +683,11 @@ kinds of software. A Steam id is never used as it is: Steam's 59 is Web Publishi
 - **`Unlink(game)`**: in one transaction, `generation + 1`, `link_rule = 'unlinked'`, `ClearLinkData`. The game's icon
   comes back and its SteamGridDB cover and hero are settled to none (C9): no later pass undoes it, and "Find this game"
   links again.
-- **`RefreshDataAsync(game, language)`**: `generation + 1`; every source of that game alone (C8): SteamGridDB art that came from
-  SteamGridDB (and an empty or icon slot), never player or Steam art; for a game added by hand, RAWG with a player's
-  link kept (C5) and an automatic link matched again; for a Steam game, the Steam store text in the language its page
-  hands over, which Core does not know by itself, replaced only when a new answer arrives. Steam's own files are read at every refresh of the library, not here.
+- **`RefreshDataAsync(game, language)`**: `generation + 1`; every source of that game alone (C8): SteamGridDB art that
+  came from SteamGridDB (and an empty or icon slot), never player or Steam art; for a game added by hand, RAWG with a
+  player's link kept (C5) and an automatic link matched again; for a Steam game, the Steam store text in the language
+  its page hands over, which Core does not know by itself, replaced only when a new answer arrives. Steam's own files
+  are read at every refresh of the library, not here.
 - **`ClearLinkData`** is written once, from the S7 classification, for games added by hand: it leaves bookkeeping,
   clears link data and the game's genres, and clears art data.
 - **`SearchRawgAsync(name)`** asks nothing and returns null unless RAWG is usable (item 3); results carry release
