@@ -24,9 +24,10 @@ public sealed partial class Library
     /// <summary>
     /// Raised after what the online sources found about games was written (a description, genres, a developer, a
     /// release date, a link, hero art or a cover), or what a store's own files say of its games (genres, a developer, a
-    /// release date), with the ids of those games; and when a game whose hero art waits for its link
-    /// (<see cref="GetHeroAsync"/>) is not to get one in this run. A <see cref="Game"/> carries none of it but the
-    /// cover, so a page that shows one of these games asks again. May come from any thread.
+    /// release date), with the ids of those games; after the player linked or unlinked a game or had its data refreshed;
+    /// and when a game whose hero art waits for its link (<see cref="GetHeroAsync"/>) is not to get one in this run. A
+    /// <see cref="Game"/> carries none of it but the cover, so a page that shows one of these games asks again. May come
+    /// from any thread.
     /// </summary>
     public event Action<IReadOnlyCollection<long>>? OnlineDataChanged;
 
@@ -255,12 +256,17 @@ public sealed partial class Library
     /// stopped for the run: <see cref="WebResult.NotSent"/>. A failure that stops the source (class 3 of "Fetched-once
     /// failure classes") stops it here, under the key the request was sent with; anything else is the caller's to judge.
     /// </summary>
-    /// <param name="interactive">The player waits for the answer: a page's request, or the link dialog's.</param>
+    /// <param name="interactive">The player waits for the answer: a page's request, or a command of theirs.</param>
     /// <param name="picture">A picture: given longer, and judged by its bytes, so that no status of it refuses the key.</param>
+    /// <param name="command">
+    /// A command of the player's (C21): the link dialog's search, Link or Refresh data. It is sent to a source that stopped
+    /// for the run, too.
+    /// </param>
     internal async Task<WebAnswer> AskAsync(
-        OnlineSource source, Func<string, HttpRequestMessage> build, bool interactive, bool picture = false)
+        OnlineSource source, Func<string, HttpRequestMessage> build, bool interactive, bool picture = false,
+        bool command = false)
     {
-        if (UsableKey(source) is not { } usable || Online.IsStopped(source)) return WebAnswer.NotSent;
+        if (UsableKey(source) is not { } usable || (Online.IsStopped(source) && !command)) return WebAnswer.NotSent;
         var answer = await Online.Web(source).SendAsync(() => build(usable.Key), interactive, picture)
             .ConfigureAwait(false);
         Judge(source, answer, usable.Generation, interactive, picture);
@@ -275,7 +281,8 @@ public sealed partial class Library
     }
 
     // A refused key and a rate limit stop the source whoever asked. A timeout, no connection or an answer that cannot
-    // be used stop it only when the pass asked: a page's request that fails is the page's alone (class 2).
+    // be used stop it only when the pass asked: a page's request that fails is the page's alone (class 2), and a command
+    // of the player's the command's.
     static bool Stops(OnlineFailure failure, bool interactive) =>
         !interactive || failure is OnlineFailure.KeyRefused or OnlineFailure.RateLimited;
 
@@ -304,9 +311,11 @@ public sealed partial class Library
     static bool EndsStep(OnlineSource source, WebAnswer answer, bool picture = false) =>
         answer.Result is WebResult.NotSent or WebResult.Closed || StopFor(source, answer, picture) is not null;
 
-    // An answer, for the log. A 401 or a 403 of RAWG that is not taken for a refused key says why not.
-    static string Told(OnlineSource source, WebAnswer answer) =>
-        source == OnlineSource.Rawg && answer.Status is 401 or 403 && !Rawg.RefusesKey(answer)
+    // An answer, for the log. A 401 or a 403 of RAWG that is not taken for a refused key says why not. What a command of
+    // the player's could not send had no key to go with.
+    string Told(OnlineSource source, WebAnswer answer) =>
+        answer == WebAnswer.NotSent ? $"nothing was sent: the {NameOf(source)} is {GetKeyState(source)}"
+        : source == OnlineSource.Rawg && answer.Status is 401 or 403 && !Rawg.RefusesKey(answer)
             ? $"{answer}, which does not say that the key is wrong"
             : answer.ToString();
 
@@ -322,16 +331,18 @@ public sealed partial class Library
     /// <summary>
     /// Stops <paramref name="source"/> for the rest of the run (class 3), unless a key of it was saved since
     /// <paramref name="generation"/>: the old key's failure then sets nothing and tells no one (R10). A refused key is
-    /// kept as refused, so that nothing more is sent until a key is saved again (C10). <paramref name="why"/> goes into
-    /// the log line. <see cref="OnlineFailed"/> is raised once per stop, outside the lock, except for the Steam store.
+    /// kept as refused, so that nothing more is sent until a key is saved again (C10), also when the source had stopped
+    /// before a command of the player's found that out. <paramref name="why"/> goes into the log line.
+    /// <see cref="OnlineFailed"/> is raised once per stop, outside the lock, except for the Steam store.
     /// </summary>
     internal void Stop(OnlineSource source, OnlineFailure failure, long generation, string why)
     {
         lock (_gate)
         {
-            if (_disposed || Online.Stop(source, failure, generation) is not { } tell) return;
-            if (failure == OnlineFailure.KeyRefused && source != OnlineSource.SteamStore)
+            if (_disposed) return;
+            if (failure == OnlineFailure.KeyRefused && source != OnlineSource.SteamStore && Online.Generation(source) == generation)
                 Set(StateRowOf(source), nameof(KeyState.Refused));
+            if (Online.Stop(source, failure, generation) is not { } tell) return;
             Note($"Online: {Online.Web(source).Name} stopped for this run: {why}.");
             if (!tell) return;
         }
@@ -416,15 +427,9 @@ public sealed partial class Library
         return pending.Count(game => !skipped.Contains(game));
     }
 
-    // The games added by hand RAWG was not asked about yet, with their link stamps. A game with no row has no link, and
-    // the stamp (0, null, null). A link the player chose or took away ('player', 'unlinked') is never null, so never
-    // pending: the pass does not touch it.
-    const string HandAddedGames =
-        """
-        SELECT g.id, g.name, COALESCE(o.generation, 0), o.link_rule, o.rawg_id
-        FROM games g LEFT JOIN online o ON o.game_id = g.id
-        WHERE g.source = 'Manual' AND o.link_rule IS NULL
-        """;
+    // The games added by hand RAWG was not asked about yet. A link the player chose or took away ('player', 'unlinked')
+    // is never null, so never pending: the pass does not touch it.
+    const string HandAddedGames = ArtRows + "WHERE g.source = 'Manual' AND o.link_rule IS NULL";
 
     // All of them, as the RAWG step asks about them: those that failed at earlier starts last (failed_runs only orders
     // this queue).
@@ -448,14 +453,11 @@ public sealed partial class Library
     // again under the lock with the write of the answer, which is dropped unless all three are as they were.
     readonly record struct LinkStamp(long Generation, string? Rule, long? RawgId);
 
-    // A game the step asks about by its name, with its stamp.
-    sealed record PendingGame(long Id, string Name, LinkStamp Stamp);
-
     // What the step came to for a game: the RAWG game it is linked to and by which rule ("exact", "first"), or none
     // ("none", class 1), with what the log says of it once it is written; or a failure, when an answer about it could
     // not be used (class 2).
     readonly record struct Outcome(
-        PendingGame Game, RawgGame? Entry = null, string Rule = "none", string? Line = null, bool Failed = false);
+        ArtGame Game, RawgGame? Entry = null, string Rule = "none", string? Line = null, bool Failed = false);
 
     // Asks RAWG about every game added by hand it was not asked about yet, 20 at a time, those that failed at earlier
     // starts last, until none is left, RAWG stops or the library closes; before each chunk, the games a page waits for
@@ -506,10 +508,10 @@ public sealed partial class Library
 
     // The next games to ask about, as many as a chunk holds, less those asked about in this pass and those skipped for
     // the run; null once the library is closed.
-    List<PendingGame>? NextHandAddedGames(HashSet<long> asked)
+    List<ArtGame>? NextHandAddedGames(HashSet<long> asked)
     {
         var skipped = Online.Skipped(OnlineSource.Rawg);
-        var games = new List<PendingGame>();
+        var games = new List<ArtGame>();
         lock (_gate)
         {
             if (_disposed) return null;
@@ -517,61 +519,79 @@ public sealed partial class Library
             using var reader = command.ExecuteReader();
             while (games.Count < AskedAtOnce && reader.Read())
             {
-                var id = reader.GetInt64(0);
-                if (!asked.Contains(id) && !skipped.Contains(id)) games.Add(new(id, reader.GetString(1), StampFrom(reader, 2)));
+                var game = ArtFrom(reader);
+                if (!asked.Contains(game.Id) && !skipped.Contains(game.Id)) games.Add(game);
             }
         }
         return games;
     }
 
-    // A game added by hand with its stamp, while RAWG was not asked about it yet; null for any other game, and once the
-    // library is closed.
-    PendingGame? PendingHandAdded(long id)
+    // A game added by hand, while RAWG was not asked about it yet; null for any other game, and once the library is
+    // closed.
+    ArtGame? PendingHandAdded(long id)
     {
         lock (_gate)
         {
             if (_disposed) return null;
             using var command = Command(PendingHandAddedGame, ("$id", id));
             using var reader = command.ExecuteReader();
-            return reader.Read() ? new(id, reader.GetString(1), StampFrom(reader, 2)) : null;
+            return reader.Read() ? ArtFrom(reader) : null;
         }
     }
 
-    // Searches RAWG for the game by its name, picks what it is linked to (Rawg.Pick), and asks what RAWG has on that.
-    // The one stamp the game came with covers both requests. The outcome is null when nothing was settled; GoOn is
+    // Asks RAWG about the game for the pass, and counts how it went. The outcome is null when nothing was settled; GoOn is
     // false when the step is to end.
-    async Task<(Outcome? Outcome, bool GoOn)> MatchAsync(PendingGame game)
+    async Task<(Outcome? Outcome, bool GoOn)> MatchAsync(ArtGame game)
+    {
+        // The key generation the requests are sent under is read just before them, for the breaker's stop: AskAsync
+        // does not give it back.
+        var generation = Online.Generation(OnlineSource.Rawg);
+        var (outcome, answer) = await FindEntryAsync(game, command: false).ConfigureAwait(false);
+        if (outcome is null)
+        {
+            if (EndsStep(OnlineSource.Rawg, answer)) return (null, false);
+            return (new Outcome(game, Failed: true), Unusable(OnlineSource.Rawg, game.Name, answer.ToString(), generation));
+        }
+        // Only now: an answered search alone clears nothing. Nor does a name that nothing was asked about.
+        if (answer.Result == WebResult.Ok) Online.GameAnswered(OnlineSource.Rawg);
+        return (outcome, true);
+    }
+
+    // Searches RAWG for the game by its name, picks what it is linked to (Rawg.Pick), and asks what RAWG has on that.
+    // The one stamp the game came with covers both requests. The outcome is null when the last answer, which comes with
+    // it, was none that could be used.
+    async Task<(Outcome? Outcome, WebAnswer Answer)> FindEntryAsync(ArtGame game, bool command)
     {
         // A name of signs alone is no name to search by or to compare: as if the search had found nothing.
         if (Rawg.Normalise(game.Name).Length == 0)
         {
             return (new Outcome(game,
-                Line: $"Online: \"{game.Name}\" not linked to RAWG: no result (its name has nothing to search by)."), true);
+                Line: $"Online: \"{game.Name}\" not linked to RAWG: no result (its name has nothing to search by)."), WebAnswer.NotSent);
         }
 
-        // The key generation the requests are sent under is read just before them, for the breaker's stop: AskAsync
-        // does not give it back.
-        var generation = Online.Generation(OnlineSource.Rawg);
-        var answer = await AskAsync(OnlineSource.Rawg, key => Rawg.SearchRequest(key, game.Name), interactive: false)
+        var (found, answer) = await AskRawgAsync(key => Rawg.SearchRequest(key, game.Name), Rawg.ReadSearch, command)
             .ConfigureAwait(false);
-        if (EndsStep(OnlineSource.Rawg, answer)) return (null, false);
-        if (answer.Body is not { } list || Rawg.ReadSearch(list) is not { } found) return Failed();
-
+        if (found is null) return (null, answer);
         var (entry, rule, candidates) = Rawg.Pick(game.Name, found);
         RawgGame? details = null;
         if (entry is not null)
         {
-            answer = await AskAsync(OnlineSource.Rawg, key => Rawg.GameRequest(key, entry.Id), interactive: false)
-                .ConfigureAwait(false);
-            if (EndsStep(OnlineSource.Rawg, answer)) return (null, false);
-            if (answer.Body is not { } body || (details = Rawg.ReadGame(body, entry.Id)) is null) return Failed();
+            (details, answer) = await AskEntryAsync(entry.Id, command).ConfigureAwait(false);
+            if (details is null) return (null, answer);
         }
+        return (new Outcome(game, details, rule, LinkLine(game, details, rule, candidates, found)), answer);
+    }
 
-        Online.GameAnswered(OnlineSource.Rawg); // only now: an answered search alone clears nothing
-        return (new Outcome(game, details, rule, LinkLine(game, details, rule, candidates, found)), true);
+    // What RAWG has on its game of this id; null when the answer, which comes with it, was none that could be used.
+    Task<(RawgGame? Entry, WebAnswer Answer)> AskEntryAsync(long id, bool command) =>
+        AskRawgAsync(key => Rawg.GameRequest(key, id), body => Rawg.ReadGame(body, id), command);
 
-        (Outcome?, bool) Failed() =>
-            (new Outcome(game, Failed: true), Unusable(OnlineSource.Rawg, game.Name, answer.ToString(), generation));
+    // Asks RAWG, for the pass or for a command of the player's, and reads what it says.
+    async Task<(T? Said, WebAnswer Answer)> AskRawgAsync<T>(
+        Func<string, HttpRequestMessage> build, Func<byte[], T?> read, bool command) where T : class
+    {
+        var answer = await AskAsync(OnlineSource.Rawg, build, interactive: command, command: command).ConfigureAwait(false);
+        return (EndsStep(OnlineSource.Rawg, answer) || answer.Body is not { } body ? null : read(body), answer);
     }
 
     // An answer that could not be used (class 2) leaves the game it was about as it was: it is skipped for the rest of
@@ -587,9 +607,10 @@ public sealed partial class Library
 
     // What the log says of a link: `"Doom" linked to RAWG 2454 "DOOM (2016)" (2016): exact name, 3 candidate(s); has a
     // description, a developer, a release date, 2 genre(s).`, where the candidates are the games found with its name;
-    // "…: first result; has …"; or, of one not linked, "…: no result.", or "…: its first result, "Broken Age (2014)", has
-    // another name."
-    static string LinkLine(PendingGame game, RawgGame? entry, string rule, int candidates, IReadOnlyList<RawgFound> found)
+    // "…: first result; has …"; "…: chosen by the player; has …"; or, of one not linked, "…: no result.", or "…: its first
+    // result, "Broken Age (2014)", has another name."
+    static string LinkLine(
+        ArtGame game, RawgGame? entry, string rule, int candidates = 0, IReadOnlyList<RawgFound>? found = null)
     {
         if (entry is null) return $"Online: \"{game.Name}\" not linked to RAWG: " +
             (found is [var first, ..] ? $"its first result, \"{first.Entry.Title}\", has another name." : "no result.");
@@ -603,19 +624,18 @@ public sealed partial class Library
         var known = string.Join(", ", has.OfType<string>());
         return $"Online: \"{game.Name}\" linked to RAWG {entry.Id} \"{entry.Name}\"" +
             $"{(entry.Released is { } released ? $" ({released.Year})" : "")}: " +
-            $"{(rule == "exact" ? $"exact name, {candidates} candidate(s)" : "first result")}; " +
+            $"{rule switch { "exact" => $"exact name, {candidates} candidate(s)", "first" => "first result", _ => "chosen by the player" }}; " +
             $"has {(known.Length == 0 ? "nothing more" : known)}.";
     }
 
-    // Writes what the step came to, in one transaction. Each game's answer is written only while its link stamp is
-    // still the one read before it was asked about (R2), and only for a game still in the library (R3); its link and
-    // what RAWG has on it together, under one check (3b). A failure is never written as anything RAWG said: the game is
-    // skipped for the rest of the run, and counts one more failed start, under the same check. OnlineDataChanged names
-    // the games linked or found none for; nothing written raises Changed, since no tile shows any of it (K5, S3). A
-    // link is told in the log once it is written. Returns how many games it named.
+    // Writes what the step came to, in one transaction. Each game's answer is written only while the game is still the
+    // one it was asked about (IsStill); its link and what RAWG has on it together, under one check (3b). A failure is
+    // never written as anything RAWG said: the game is skipped for the rest of the run, and counts one more failed
+    // start, under the same check. OnlineDataChanged names the games linked or found none for; nothing written raises
+    // Changed, since no tile shows any of it (K5, S3). A link is told in the log once it is written. Returns how many
+    // games it named.
     int Write(List<Outcome> outcomes)
     {
-        foreach (var outcome in outcomes.Where(outcome => outcome.Failed)) Online.Skip(OnlineSource.Rawg, outcome.Game.Id);
         var written = new List<long>();
         lock (_gate)
         {
@@ -623,13 +643,14 @@ public sealed partial class Library
             using var transaction = _db.BeginTransaction();
             foreach (var (game, entry, rule, line, failed) in outcomes)
             {
-                if (StampOf(game.Id) != game.Stamp) continue; // its link changed while it was asked about
+                if (!IsStill(game)) continue; // its link changed, or it went, while it was asked about
                 if (failed)
                 {
+                    Online.Skip(OnlineSource.Rawg, game.Id);
                     CountFailedRun(game.Id);
                     continue;
                 }
-                if (WriteLink(game.Id, entry, rule) == 0) continue; // no longer in the library
+                WriteLink(game.Id, entry, rule);
                 written.Add(game.Id);
                 if (line is not null) Note(line);
             }
@@ -647,16 +668,15 @@ public sealed partial class Library
         """,
         ("$id", game));
 
-    // Callers hold _gate, in a transaction. The game's link by the rule that found it and what RAWG has on it, or none:
-    // what it had before goes, its genres too, and the game SteamGridDB found for the name it went by until now; its
-    // failed starts are forgotten. Its name stays its own (AC 22), and its art what it is. 0 when the game is no longer
-    // in the library.
-    int WriteLink(long game, RawgGame? entry, string rule)
+    // Callers hold _gate, in a transaction, and the game is in the library. Its link by the rule that found it and what
+    // RAWG has on it, or none: what it had before goes, its genres too, and the game SteamGridDB found for the name it
+    // went by until now; its failed starts are forgotten. Its name stays its own (AC 22), and its art what it is.
+    void WriteLink(long game, RawgGame? entry, string rule)
     {
-        var rows = Execute(
+        Execute(
             """
-            INSERT INTO online (game_id, link_rule, rawg_id, rawg_name, summary, developer, released, failed_runs)
-            SELECT $id, $rule, $rawg, $name, $summary, $developer, $released, 0 WHERE EXISTS (SELECT 1 FROM games WHERE id = $id)
+            INSERT INTO online (game_id, link_rule, rawg_id, rawg_name, summary, developer, released)
+            VALUES ($id, $rule, $rawg, $name, $summary, $developer, $released)
             ON CONFLICT (game_id) DO UPDATE SET
                 link_rule = excluded.link_rule, rawg_id = excluded.rawg_id, rawg_name = excluded.rawg_name,
                 summary = excluded.summary, developer = excluded.developer, released = excluded.released,
@@ -666,8 +686,7 @@ public sealed partial class Library
             ("$name", (object?)entry?.Name ?? DBNull.Value), ("$summary", (object?)entry?.Summary ?? DBNull.Value),
             ("$developer", (object?)entry?.Developer ?? DBNull.Value),
             ("$released", (object?)SecondsOf(entry?.Released) ?? DBNull.Value));
-        if (rows > 0) WriteGenres(game, entry?.Genres ?? []);
-        return rows;
+        WriteGenres(game, entry?.Genres ?? []);
     }
 
     // Callers hold _gate, in a transaction. The genres the game has from now on, in place of any it had.
@@ -691,24 +710,18 @@ public sealed partial class Library
     static long? SecondsOf(DateOnly? released) =>
         released is { } day ? new DateTimeOffset(day, TimeOnly.MinValue, TimeSpan.Zero).ToUnixTimeSeconds() : null;
 
-    // Callers hold _gate. A game with no row has the stamp (0, null, null).
-    LinkStamp StampOf(long game)
-    {
-        using var command = Command("SELECT generation, link_rule, rawg_id FROM online WHERE game_id = $id", ("$id", game));
-        using var reader = command.ExecuteReader();
-        return reader.Read() ? StampFrom(reader, 0) : default;
-    }
-
+    // A game with no online row has the stamp (0, null, null).
     static LinkStamp StampFrom(SqliteDataReader row, int at) =>
         new(row.GetInt64(at), row[at + 1] as string, row.IsDBNull(at + 2) ? null : row.GetInt64(at + 2));
 
     // --- SteamGridDB: a cover for every game that has none, or its executable's icon for one (step 3 of "The Pass"), and
     // the hero art a page asks for (FindHeroAsync). A Steam game goes by its own app id (C11); a game added by hand by a name.
 
-    // A game as its art is asked for: its row as it was before the first request about it, its link stamp included.
+    // A game as SteamGridDB is asked for its art, and RAWG for its link: its row as it was before the first request about
+    // it, its link stamp included.
     sealed record ArtGame(
         long Id, string Source, string Key, string Name, string? Cover, LinkStamp Stamp, string? RawgName, long? SgdbId,
-        string? Hero, long FailedRuns)
+        string? Hero, long FailedRuns, string? Executable, bool CoverFromSgdb)
     {
         public bool ByHand => Source == "Manual";
     }
@@ -734,22 +747,27 @@ public sealed partial class Library
     const string ArtRows =
         """
         SELECT g.id, g.source, g.source_key, g.name, g.cover, COALESCE(o.generation, 0), o.link_rule, o.rawg_id,
-               o.rawg_name, o.sgdb_id, o.sgdb_hero, COALESCE(o.failed_runs, 0)
+               o.rawg_name, o.sgdb_id, o.sgdb_hero, COALESCE(o.failed_runs, 0), g.executable, g.cover_from_sgdb
         FROM games g LEFT JOIN online o ON o.game_id = g.id
 
         """;
 
-    // The games with a cover slot SteamGridDB may fill and has not settled (no cover, an icon, or a cover of its own that
-    // is to be asked for again), those that failed at earlier starts last.
-    const string UnsettledCovers = ArtRows +
+    // The games with a cover slot SteamGridDB may fill and has not settled: no cover, an icon, or a cover of its own that
+    // is to be asked for again.
+    const string Unsettled = ArtRows +
         """
         WHERE COALESCE(o.sgdb_cover_asked, 0) = 0 AND (g.cover IS NULL OR g.cover_is_icon = 1 OR g.cover_from_sgdb = 1)
-        ORDER BY COALESCE(o.failed_runs, 0), g.id
         """;
+
+    // All of them, as the pass asks about them: those that failed at earlier starts last.
+    const string UnsettledCovers = Unsettled + "\nORDER BY COALESCE(o.failed_runs, 0), g.id";
+
+    // One of them, if it is one: the game a command of the player's is about.
+    const string UnsettledCover = Unsettled + "\nAND g.id = $id";
 
     static ArtGame ArtFrom(SqliteDataReader row) => new(
         row.GetInt64(0), row.GetString(1), row.GetString(2), row.GetString(3), row[4] as string, StampFrom(row, 5),
-        row[8] as string, row[9] as long?, row[10] as string, row.GetInt64(11));
+        row[8] as string, row[9] as long?, row[10] as string, row.GetInt64(11), row[12] as string, row.GetBoolean(13));
 
     // Callers hold _gate. Null for a game no longer in the library.
     ArtGame? ArtOf(long game)
@@ -759,8 +777,8 @@ public sealed partial class Library
         return reader.Read() ? ArtFrom(reader) : null;
     }
 
-    // Callers hold _gate. Whether what was found for a game's art may be written: its link stamp is the one read before
-    // it was asked for (R2), and the game is still the same one, since the next one added may get the id of one that was
+    // Callers hold _gate. Whether what a source said of a game may be written: its link stamp is the one read before the
+    // source was asked (R2), and the game is still the same one, since the next one added may get the id of one that was
     // removed (R3).
     bool IsStill(ArtGame game) => ArtOf(game.Id) is { } now && now.Stamp == game.Stamp && now.Key == game.Key;
 
@@ -769,9 +787,11 @@ public sealed partial class Library
     static bool Waits(ArtGame game, bool linksCome) =>
         linksCome && game is { ByHand: true, Stamp.Rule: null, FailedRuns: 0 };
 
-    // The games SteamGridDB would be asked for a cover of now, in the order it is asked; none once the library is closed. A
-    // store's game comes only after its store's own covers are settled in this run, and never while its own is on its way
-    // (S12).
+    // Callers hold _gate. Whether a store's game may have a cover from SteamGridDB now: only after its store's own covers
+    // are settled in this run, and never while its own is on its way (S12).
+    bool StoreIsDone(ArtGame game) => Online.CoversSettled(game.Source) && !_awaitingCover.Contains(game.Id);
+
+    // The games SteamGridDB would be asked for a cover of now, in the order it is asked; none once the library is closed.
     List<ArtGame> PendingCovers()
     {
         var linksCome = LinksCome(); // before the lock: it decrypts a key
@@ -785,9 +805,7 @@ public sealed partial class Library
             while (reader.Read())
             {
                 var game = ArtFrom(reader);
-                var ready = game.ByHand
-                    ? !Waits(game, linksCome)
-                    : Online.CoversSettled(game.Source) && !_awaitingCover.Contains(game.Id);
+                var ready = game.ByHand ? !Waits(game, linksCome) : StoreIsDone(game);
                 if (ready && !skipped.Contains(game.Id)) games.Add(game);
             }
         }
@@ -852,11 +870,14 @@ public sealed partial class Library
                 }
             }
 
-            Online.Skip(OnlineSource.SteamGridDb, game.Id);
             lock (_gate)
             {
-                // Once in a start: a game RAWG failed at in this run is counted already.
-                if (!_disposed && IsStill(game) && !Online.Skipped(OnlineSource.Rawg).Contains(game.Id)) CountFailedRun(game.Id);
+                if (!_disposed && IsStill(game))
+                {
+                    Online.Skip(OnlineSource.SteamGridDb, game.Id);
+                    // Once in a start: a game RAWG failed at in this run is counted already.
+                    if (!Online.Skipped(OnlineSource.Rawg).Contains(game.Id)) CountFailedRun(game.Id);
+                }
             }
             if (!Unusable(OnlineSource.SteamGridDb, game.Name, fault, generation)) break;
         }
@@ -867,7 +888,7 @@ public sealed partial class Library
 
     // Looks for a cover or hero art of the game at SteamGridDB: finds the game there, unless it is known already, and
     // takes the best picture it has that can be shown. Nothing is written but which game it is there.
-    async Task<Art> FindArtAsync(ArtGame game, bool hero, bool interactive)
+    async Task<Art> FindArtAsync(ArtGame game, bool hero, bool interactive, bool command = false)
     {
         var what = hero ? "hero art" : "a cover";
         var none = None();
@@ -914,8 +935,10 @@ public sealed partial class Library
         foreach (var picture in own.Take(SteamGridDb.TriedAtMost))
         {
             var answer = await AskAsync(
-                OnlineSource.SteamGridDb, _ => new(HttpMethod.Get, picture.Address), interactive, picture: true).ConfigureAwait(false);
-            if (EndsStep(OnlineSource.SteamGridDb, answer, picture: true)) return new(Sought.Stopped, answer.ToString());
+                OnlineSource.SteamGridDb, _ => new(HttpMethod.Get, picture.Address), interactive, picture: true, command)
+                .ConfigureAwait(false);
+            if (EndsStep(OnlineSource.SteamGridDb, answer, picture: true))
+                return new(Sought.Stopped, Told(OnlineSource.SteamGridDb, answer));
             // Only a picture that came whole, or was too large to, is judged; a status says nothing of the picture (3b).
             if (answer.Body is null && answer.Result != WebResult.TooLarge) return new(Sought.Unusable, answer.ToString());
             var fault = ".";
@@ -949,8 +972,10 @@ public sealed partial class Library
         async Task<(T? Said, Art? Failed)> Ask<T>(string pathAndQuery, Func<byte[], T?> read) where T : class
         {
             var answer = await AskAsync(
-                OnlineSource.SteamGridDb, key => SteamGridDb.Request(key, pathAndQuery), interactive).ConfigureAwait(false);
-            if (EndsStep(OnlineSource.SteamGridDb, answer)) return (null, new(Sought.Stopped, answer.ToString()));
+                OnlineSource.SteamGridDb, key => SteamGridDb.Request(key, pathAndQuery), interactive, command: command)
+                .ConfigureAwait(false);
+            if (EndsStep(OnlineSource.SteamGridDb, answer))
+                return (null, new(Sought.Stopped, Told(OnlineSource.SteamGridDb, answer)));
             if (answer.Status == 404) return (null, none); // it knows no such game
             return answer.Body is { } body && read(body) is { } said
                 ? (said, null)
@@ -1034,36 +1059,18 @@ public sealed partial class Library
             if (Online.IsStopped(OnlineSource.SteamGridDb) || !IsUsable(OnlineSource.SteamGridDb)) return null;
 
             Art art;
-            var file = ""; // as the game's row has it when SteamGridDB has none
-            var kept = false;
+            string? file = null;
             try
             {
                 art = await FindArtAsync(game, hero: true, interactive: true).ConfigureAwait(false);
-                if (art is { Picture: { } picture, Bytes: { } bytes })
-                {
-                    file = $"{id}-{Guid.NewGuid():N}{picture.Extension}";
-                    kept = KeepHero(Path.Combine(_heroes, file), bytes, Row);
-                }
-                else if (art.Came == Sought.None)
-                {
-                    lock (_gate) kept = !_disposed && Row();
-                }
-
-                // Callers hold _gate. While the game is still the one it was looked for, its row says what was found.
-                bool Row()
-                {
-                    if (!IsStill(game)) return false;
-                    SetArt(id, "sgdb_hero", file);
-                    Note(art.Told);
-                    return true;
-                }
+                if (art.Came is Sought.Found or Sought.None) file = KeepHeroArt(game, art);
             }
             catch (Exception e)
             {
                 art = new(Sought.Unusable, e.Message); // the disk's doing, for one
             }
 
-            if (kept)
+            if (file is not null)
             {
                 if (file == "") return null;
                 OnlineDataChanged?.Invoke([id]);
@@ -1080,6 +1087,27 @@ public sealed partial class Library
                 Note($"\"{game.Name}\" has no hero art; it is not asked for again until the launcher is next started ({art.Told}).");
                 return null;
             }
+        }
+    }
+
+    // Keeps the hero art that was found, or that there is none, while the game is still the one it was looked for. The
+    // file's name as the game's row has it from now on, "" for none; null when nothing was written.
+    string? KeepHeroArt(ArtGame game, Art art)
+    {
+        if (art is { Picture: { } picture, Bytes: { } bytes })
+        {
+            var file = $"{game.Id}-{Guid.NewGuid():N}{picture.Extension}";
+            return KeepHero(Path.Combine(_heroes, file), bytes, () => Row(file)) ? file : null;
+        }
+        lock (_gate) return !_disposed && Row("") ? "" : null;
+
+        // Callers hold _gate.
+        bool Row(string file)
+        {
+            if (!IsStill(game)) return false;
+            SetArt(game.Id, "sgdb_hero", file);
+            Note(art.Told);
+            return true;
         }
     }
 
@@ -1122,8 +1150,9 @@ public sealed partial class Library
 
     // The description kept of a Steam game, for its page (GetSteamDescriptionAsync), or else the store's, which is then
     // kept, as is that the store has none. A failure is the page's alone: remembered, logged once, and no reason to stop
-    // the store, unless it asked for fewer requests.
-    async Task<string?> FindDescriptionAsync(Game game, string language)
+    // the store, unless it asked for fewer requests. Refresh data asks again whatever is kept, and that stays until a new
+    // text takes its place; its failure is not remembered, or the page would be given nothing of what is kept.
+    async Task<string?> FindDescriptionAsync(Game game, string language, bool again = false)
     {
         string app;
         lock (_gate)
@@ -1138,7 +1167,7 @@ public sealed partial class Library
                 ("$id", game.Id), ("$language", language));
             using var reader = command.ExecuteReader();
             if (!reader.Read()) return null; // added by hand, or no longer in the library
-            if (reader[1] is string kept) return kept;
+            if (reader[1] is string kept && !again) return kept;
             app = reader.GetString(0);
         }
 
@@ -1148,7 +1177,8 @@ public sealed partial class Library
         try
         {
             var answer = await AskAsync(
-                OnlineSource.SteamStore, _ => SteamStore.Request(app, language), interactive: true).ConfigureAwait(false);
+                OnlineSource.SteamStore, _ => SteamStore.Request(app, language), interactive: true, command: again)
+                .ConfigureAwait(false);
             told = answer.ToString();
             text = answer.Body is { } body ? SteamStore.ReadDescription(body, app) : null;
             if (text is not null)
@@ -1160,9 +1190,12 @@ public sealed partial class Library
                         """
                         INSERT INTO steam_descriptions (game_id, language, text)
                         SELECT $id, $language, $text WHERE EXISTS (SELECT 1 FROM games WHERE id = $id AND source_key = $app)
+                        ON CONFLICT (game_id, language) DO UPDATE SET text = CASE WHEN excluded.text = '' THEN text ELSE excluded.text END
                         """,
                         ("$id", game.Id), ("$language", language), ("$text", text), ("$app", app));
                     if (rows == 0) return null; // the game went while the store was asked about it
+                    // A page's own request may have failed while Refresh data's was on its way.
+                    _failedDownloads.Remove($"{language}-{game.Id}");
                     Note(text == "" ? $"{line}: the store has none." : $"{line}: kept.");
                 }
             }
@@ -1179,12 +1212,345 @@ public sealed partial class Library
 
         lock (_gate)
         {
+            if (_disposed) return null;
+            if (again)
+            {
+                Note($"{line}: could not be had anew ({told}).");
+                return null;
+            }
             // The store being asked nothing more says nothing of the game, and the line of its stop says why.
-            if (_disposed || Online.IsStopped(OnlineSource.SteamStore)) return null;
+            if (Online.IsStopped(OnlineSource.SteamStore)) return null;
             _failedDownloads[$"{language}-{game.Id}"] = false;
             Note($"{line}: could not be had; it is not asked for again until the launcher is next started ({told}).");
         }
         return null;
+    }
+
+    // --- Correcting the link: the player's commands on one game (AC 17, 21; C21). The dialog's search, Link and Refresh
+    // data are sent to a source that stopped for the run, too. What fails of them is the command's alone: the log says why,
+    // the player is told by what the command returns, and neither the breaker nor failed_runs counts it.
+
+    /// <summary>
+    /// The games a search of RAWG finds for a name the player typed, in RAWG's order, each with the year it came out, for
+    /// the player to choose what a game added by hand is linked to (<see cref="LinkAsync"/>). Empty when RAWG finds none;
+    /// so for a name with nothing to search by, which is not sent. Null when nothing is asked, for want of a RAWG key that
+    /// may be used (<see cref="GetKeyState"/>), and when no answer could be had. Never throws: the log says what went wrong.
+    /// </summary>
+    public async Task<IReadOnlyList<RawgEntry>?> SearchRawgAsync(string name)
+    {
+        try
+        {
+            if (!IsUsable(OnlineSource.Rawg)) return null;
+            if (Rawg.Normalise(name).Length == 0) return [];
+            return await Fetched<IReadOnlyList<RawgEntry>>($"search-{name}", async () =>
+            {
+                var (found, answer) = await AskRawgAsync(key => Rawg.SearchRequest(key, name), Rawg.ReadSearch, command: true)
+                    .ConfigureAwait(false);
+                if (found is not null) return [.. found.Select(game => game.Entry)];
+                NoteIfOpen($"Online: RAWG could not be searched for \"{name}\" ({Told(OnlineSource.Rawg, answer)}).");
+                return null;
+            }).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            NoteIfOpen($"Online: RAWG could not be searched for \"{name}\": {e}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Links a game added by hand to the RAWG game of this id, which the player chose, and takes over what RAWG has on it.
+    /// The link stays until the player changes it. What came with another link goes: its data, and the art SteamGridDB
+    /// gave it; then SteamGridDB is asked for a cover by the name of the game chosen. The game's own name stays, and so
+    /// does a cover the player gave it. False, and nothing is changed, when RAWG does not say what it has on the game
+    /// chosen, and for a Steam game, which has no link; a cover that could not be had does not make it false. Never throws:
+    /// the log says what went wrong.
+    /// </summary>
+    public async Task<bool> LinkAsync(Game game, long rawgId)
+    {
+        try
+        {
+            ArtGame? row;
+            lock (_gate) row = _disposed ? null : ArtOf(game.Id);
+            if (row is not { ByHand: true }) return false;
+            // First what RAWG has on it: a link with nothing behind it would leave an empty page that no pass fills.
+            var (entry, answer) = await AskEntryAsync(rawgId, command: true).ConfigureAwait(false);
+            // A link the pass wrote meanwhile gives way to the player's, so the whole link stamp is not asked for.
+            var linked = entry is null
+                ? null
+                : Relink(new(row, entry, "player", LinkLine(row, entry, "player")), now => NoCommandSince(row, now), bump: true);
+            if (linked is null)
+            {
+                NoteIfOpen($"Online: \"{row.Name}\" could not be linked to RAWG {rawgId}, and stays as it is " +
+                    $"({(entry is null ? Told(OnlineSource.Rawg, answer) : "another command came first, or the game was removed")}).");
+                return false;
+            }
+            await RenewArtAsync(linked, heroToo: false).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception e)
+        {
+            NoteIfOpen($"Online: \"{game.Name}\" could not be linked to RAWG {rawgId}: {e}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Takes the link of a game added by hand away, with what came with it: RAWG's data, and the art SteamGridDB gave the
+    /// game, whose cover is then the icon of its executable again. No source is asked about the game any more until the
+    /// player links it (<see cref="LinkAsync"/>); nor is any asked now. False, and nothing is changed, for a Steam game,
+    /// which has no link. Never throws: the log says what went wrong.
+    /// </summary>
+    public bool Unlink(Game game)
+    {
+        try
+        {
+            ArtGame? row;
+            lock (_gate) row = _disposed ? null : ArtOf(game.Id);
+            if (row is not { ByHand: true }) return false;
+            return Relink(new(row, Rule: "unlinked", Line: $"Online: \"{row.Name}\" unlinked by the player."),
+                now => now.Key == row.Key, bump: true) is not null;
+        }
+        catch (Exception e)
+        {
+            NoteIfOpen($"Online: \"{game.Name}\" could not be unlinked: {e}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Asks every source of this game again for what it has on it, and on no other game. For a game added by hand: RAWG,
+    /// about the game the player linked it to, or else by a new search for its name; then SteamGridDB, by that link. For a
+    /// Steam game: the Steam store, for its description in <paramref name="language"/>, and SteamGridDB; what Steam's own
+    /// files say is read at every <see cref="Refresh"/>. SteamGridDB is asked for a cover where it gave the one there is,
+    /// or there is an icon or none, and for hero art where it was asked for that before. Each answer is written as it
+    /// comes, and what is there stays until something takes its place: neither a failure nor an answer that there is none
+    /// takes it away, only a link that changes does. Nothing is asked about a game the player unlinked. True when every
+    /// source that was to be asked answered, with something or with none; a source that needs a key and has none is not to
+    /// be asked. Never throws: the log says what went wrong.
+    /// </summary>
+    public async Task<bool> RefreshDataAsync(Game game, StoreLanguage language)
+    {
+        try
+        {
+            ArtGame? row;
+            lock (_gate)
+            {
+                row = _disposed ? null : ArtOf(game.Id);
+                if (row is null) return false;
+                if (row.Stamp.Rule == "unlinked") return true; // the same name would find the same wrong game (C20)
+                using var transaction = _db.BeginTransaction();
+                BeginCommand(row);
+                // SteamGridDB looks for the game by its name as it is now, and for a cover unless it has one that is not
+                // SteamGridDB's.
+                Execute(
+                    """
+                    UPDATE online SET sgdb_id = NULL, sgdb_cover_asked =
+                        (SELECT cover IS NOT NULL AND cover_is_icon = 0 AND cover_from_sgdb = 0 FROM games WHERE id = $id)
+                    WHERE game_id = $id
+                    """,
+                    ("$id", row.Id));
+                transaction.Commit();
+                row = ArtOf(row.Id)!; // whose stamp what is asked from now on is written under
+            }
+
+            var all = row.ByHand
+                ? !HasKey(OnlineKey.Rawg) || await RenewLinkAsync(row).ConfigureAwait(false)
+                : await FindDescriptionAsync(game, SteamStore.Name(language), again: true).ConfigureAwait(false) is not null;
+            all &= await RenewArtAsync(row, heroToo: true).ConfigureAwait(false);
+            lock (_gate)
+            {
+                if (_disposed) return false;
+            }
+            OnlineDataChanged?.Invoke([row.Id]);
+            return all;
+        }
+        catch (Exception e)
+        {
+            NoteIfOpen($"Online: the data of \"{game.Name}\" could not be asked for again: {e}");
+            return false;
+        }
+    }
+
+    // RAWG's part of Refresh data: with a link the player chose, what RAWG has on that (C5); otherwise what a new search
+    // comes to. False when RAWG did not say.
+    async Task<bool> RenewLinkAsync(ArtGame game)
+    {
+        Outcome? outcome;
+        WebAnswer answer;
+        if (game.Stamp is { Rule: "player", RawgId: { } id })
+        {
+            (var entry, answer) = await AskEntryAsync(id, command: true).ConfigureAwait(false);
+            outcome = entry is null ? null : new(game, entry, "player", LinkLine(game, entry, "player"));
+        }
+        else
+        {
+            (outcome, answer) = await FindEntryAsync(game, command: true).ConfigureAwait(false);
+        }
+        if (outcome is not { } came)
+        {
+            NoteIfOpen($"Online: RAWG's data of \"{game.Name}\" could not be had anew ({Told(OnlineSource.Rawg, answer)}).");
+            return false;
+        }
+        Relink(came, _ => IsStill(game), bump: false); // not written: the pass or another command came first
+        return true;
+    }
+
+    // SteamGridDB's part of Link and Refresh data, for the game as it is by now, unless another command of the player's
+    // has been given about it: its cover, while its slot may be filled and is not settled, and in Refresh data the hero
+    // art too, if it was asked for before; what nobody asked for yet is its page's. What there is stays through a failure,
+    // and through an answer that there is none. False when SteamGridDB did not answer; true when it has nothing to say, for
+    // want of a key or of anything to ask.
+    async Task<bool> RenewArtAsync(ArtGame asked, bool heroToo)
+    {
+        if (!HasKey(OnlineKey.SteamGridDb)) return true;
+        var all = true;
+        foreach (var hero in heroToo ? new[] { false, true } : [false])
+        {
+            ArtGame? game;
+            lock (_gate)
+            {
+                if (_disposed) return false;
+                game = hero ? ArtOf(asked.Id) : CoverToAskFor(asked.Id);
+            }
+            if (game is null || !NoCommandSince(asked, game) || (hero && game.Hero is null)) continue;
+
+            Art art;
+            try
+            {
+                art = await FindArtAsync(game, hero, interactive: true, command: true).ConfigureAwait(false);
+                if (!hero && art.Came is Sought.Found or Sought.None)
+                {
+                    KeepCover(game, art);
+                }
+                else if (art.Came == Sought.None)
+                {
+                    NoteIfOpen(art.Told);
+                }
+                else if (art.Came == Sought.Found && KeepHeroArt(game, art) is not null)
+                {
+                    if (game.Hero is { Length: > 0 } replaced) DeletePicture(Path.Combine(_heroes, replaced));
+                    OnlineDataChanged?.Invoke([game.Id]);
+                }
+            }
+            catch (Exception e)
+            {
+                art = new(Sought.Unusable, e.Message); // the disk's doing, for one
+            }
+            if (art.Came is Sought.Found or Sought.None or Sought.Dropped) continue;
+            all = false;
+            NoteIfOpen($"Online: {(hero ? "hero art" : "a cover")} for \"{game.Name}\" could not be had from SteamGridDB ({art.Told}).");
+            if (art.Came == Sought.Stopped) break; // it would not answer about the hero art either
+        }
+        return all;
+    }
+
+    // Callers hold _gate. The game, if a command of the player's is to ask SteamGridDB for its cover now. One added by
+    // hand does not wait for its link: the command has asked for that already.
+    ArtGame? CoverToAskFor(long id)
+    {
+        using var command = Command(UnsettledCover, ("$id", id));
+        using var reader = command.ExecuteReader();
+        return reader.Read() && ArtFrom(reader) is var game && (game.ByHand || StoreIsDone(game)) ? game : null;
+    }
+
+    // Whether a game's row was read, now, with no command of the player's given about the game since it was read before,
+    // and is still of the same game. What the pass wrote meanwhile does not matter.
+    static bool NoCommandSince(ArtGame before, ArtGame now) =>
+        now.Stamp.Generation == before.Stamp.Generation && now.Key == before.Key;
+
+    // Callers hold _gate, in a transaction, and the game is in the library. Begins a command of the player's: whatever is
+    // still on its way for the game is dropped when it comes (R2), and its failures so far are forgotten.
+    void BeginCommand(ArtGame game)
+    {
+        Execute(
+            """
+            INSERT INTO online (game_id, generation) VALUES ($id, 1)
+            ON CONFLICT (game_id) DO UPDATE SET generation = generation + 1, failed_runs = 0
+            """,
+            ("$id", game.Id));
+        ForgetFailures(game);
+    }
+
+    // Callers hold _gate. What the run remembers of failures about the game, and that a page waits for its link, goes: the
+    // player asks again, or the game was removed and the next one added may get its id.
+    void ForgetFailures(ArtGame game)
+    {
+        Online.Forget(game.Id);
+        _failedDownloads.Remove(game.Key); // Steam's own hero art
+        _failedDownloads.Remove($"game-{game.Id}");
+        foreach (var language in Enum.GetValues<StoreLanguage>()) _failedDownloads.Remove($"{SteamStore.Name(language)}-{game.Id}");
+    }
+
+    // Writes the link a command of the player's came to, or that there is none, for a game added by hand, in one
+    // transaction, while `still` holds for its row. Where the link is to another entry than before, none before or none
+    // now included, the old link's art goes with it (AC 21); the files no game has from then on are deleted after the
+    // commit and the lock. The game's row as it is then; null when nothing was written.
+    ArtGame? Relink(Outcome to, Func<ArtGame, bool> still, bool bump)
+    {
+        var id = to.Game.Id;
+        while (true) // again only when the row changed while the icon was read
+        {
+            ArtGame? was;
+            lock (_gate) was = !_disposed && ArtOf(id) is { } now && still(now) ? now : null;
+            if (was is null) return null;
+
+            var cleared = to.Rule == "unlinked" || to.Entry?.Id != was.Stamp.RawgId;
+            var uncovered = cleared && was.CoverFromSgdb;
+            // Outside the lock, as when adding.
+            var icon = uncovered ? SaveCover(id, was.Name, was.Executable!, null).File : null;
+            List<string> unused = icon is null ? [] : [Path.Combine(_covers, icon)];
+            ArtGame written;
+            try
+            {
+                lock (_gate)
+                {
+                    if (_disposed) return null;
+                    if (ArtOf(id) != was) continue;
+                    using var transaction = _db.BeginTransaction();
+                    if (bump) BeginCommand(was);
+                    var old = cleared ? ClearLinkData(was, icon) : [];
+                    WriteLink(id, to.Entry, to.Rule);
+                    // Settled as having none, so that the name that led to the wrong game is not searched for again (C9).
+                    if (to.Rule == "unlinked")
+                        Execute("UPDATE online SET sgdb_cover_asked = 1, sgdb_hero = '' WHERE game_id = $id", ("$id", id));
+                    transaction.Commit();
+                    unused = old;
+                    Note(to.Line!);
+                    written = ArtOf(id)!;
+                }
+            }
+            finally
+            {
+                foreach (var file in unused) DeletePicture(file);
+            }
+            if (uncovered) Changed?.Invoke();
+            OnlineDataChanged?.Invoke([id]);
+            return written;
+        }
+    }
+
+    // Callers hold _gate, in a transaction, and the game was added by hand. Takes away everything that came with its link,
+    // by what each column of "online" is (S7): link data, with the genres, and art data, with SteamGridDB's cover, whose
+    // place the icon takes, or nothing where there is none (N14). Bookkeeping stays, and so does a cover of the player's.
+    // The pictures no game has from now on, for the caller to delete after the commit and the lock.
+    List<string> ClearLinkData(ArtGame game, string? icon)
+    {
+        Execute(
+            """
+            UPDATE online SET
+                link_rule = NULL, rawg_id = NULL, rawg_name = NULL, summary = NULL, developer = NULL, released = NULL,
+                sgdb_id = NULL, sgdb_cover_asked = 0, sgdb_hero = NULL
+            WHERE game_id = $id
+            """,
+            ("$id", game.Id));
+        WriteGenres(game.Id, []);
+        var unused = new List<string>();
+        if (game.CoverFromSgdb &&
+            PutCover(game.Id, icon, isIcon: icon is not null, fromSgdb: false, when: "cover IS $seen", game.Cover).Unused is { } cover)
+            unused.Add(Path.Combine(_covers, cover));
+        if (game.Hero is { Length: > 0 } hero) unused.Add(Path.Combine(_heroes, hero));
+        return unused;
     }
 
     // --- What is known of the games: what the online sources found, and what a store's own files say.

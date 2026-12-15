@@ -399,6 +399,61 @@ public sealed class RawgTests : IDisposable
         Assert.Single(Searched(), "Game 2");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_next_game_to_get_the_id_of_one_removed_while_RAWG_was_asked_about_it_gets_neither_its_answer_nor_its_failure(bool readable)
+    {
+        var doom = AddByHand("Doom");
+        _searches["Doom"] = [new(7, "Doom", Description: "About Doom")];
+        _searches["Quake"] = [new(9, "Quake", Description: "About Quake")];
+        var held = _web.Hold("api.rawg.io", "/api/games/7");
+        _library.StartOnlineSources();
+        await _time.RunWithClock(held.Arrived);
+
+        _library.RemoveManualGame(_library.GetGames().Single());
+        var quake = AddByHand("Quake"); // which asks for one more pass
+        Assert.Equal(doom, quake);
+        held.Release(readable ? FakeWeb.Rawg.Game(_searches["Doom"][0]) : new(HttpStatusCode.NotFound));
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+
+        Assert.Equal(["Doom", "Quake"], Searched()); // not skipped for the failure of the one before
+        Assert.Equal((LinkState.Linked, "About Quake"), (Info(quake).Link, Info(quake).Summary));
+        Assert.Equal([quake], Assert.Single(_dataChanged));
+        Assert.DoesNotContain("\"Doom\" linked", Log());
+    }
+
+    [Theory]
+    [InlineData(true)] // Refresh data, which finds the same game as the pass: what RAWG said last stays
+    [InlineData(false)] // Link, to another game
+    public async Task What_a_command_wrote_of_a_game_while_its_chunk_was_asked_about_stays_when_the_chunk_is_written(bool refresh)
+    {
+        var games = Known(2);
+        _searches["Chosen"] = [new(4242, "Chosen", Description: "About Chosen")];
+        var first = _web.Hold("api.rawg.io", "/api/games/10");
+        var second = _web.Hold("api.rawg.io", "/api/games/20");
+        _library.StartOnlineSources();
+        await _time.RunWithClock(first.Arrived);
+        Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online")); // no row yet: the stamp of both is (0, null, null)
+
+        // The command's requests go before the pass's next one. What the pass found is written once it has both games.
+        var old = _searches["Game 1"][0];
+        _searches["Game 1"] = [old with { Description = "Said anew" }];
+        var game = _library.GetGames().Single(game => game.Id == games[0]);
+        var command = refresh ? _library.RefreshDataAsync(game, StoreLanguage.English) : _library.LinkAsync(game, 4242);
+        first.Release(FakeWeb.Rawg.Game(old));
+        Assert.True(await _time.RunWithClock(command));
+        await _time.RunWithClock(second.Arrived);
+        second.Release(FakeWeb.Rawg.Game(_searches["Game 2"][0]));
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+
+        Assert.Equal(refresh ? "1|exact|10|Said anew" : "1|player|4242|About Chosen", Sql(
+            $"SELECT generation || '|' || link_rule || '|' || rawg_id || '|' || summary FROM online WHERE game_id = {games[0]}"));
+        Assert.Equal("About Game 2", Info(games[1]).Summary);
+        Assert.Equal(refresh ? ["Game 1", "Game 1", "Game 2"] : ["Game 1", "Game 2"], Searched()); // once by the pass
+        Assert.Single(Log().Split(Environment.NewLine), line => line.Contains("\"Game 1\" linked to RAWG ")); // by the command
+    }
+
     // --- K5, S3: what the pass wrote is told, and costs no library look.
 
     [Fact]
@@ -644,6 +699,26 @@ public sealed class RawgTests : IDisposable
         Assert.Equal(30L, Sql("SELECT COUNT(*) FROM online WHERE failed_runs = 1"));
         Assert.Equal(10, _failures.Count);
         Assert.All(_failures, failure => Assert.Equal((OnlineSource.Rawg, OnlineFailure.Error), failure));
+    }
+
+    [Fact]
+    public async Task Refresh_data_counts_a_games_failed_starts_from_none_again_and_a_later_pass_of_the_run_asks_about_it_too()
+    {
+        var doom = AddByHand("Doom");
+        Sql($"INSERT INTO online (game_id, failed_runs) VALUES ({doom}, 4)");
+        Broken("Doom", 7, "search", () => FakeWeb.Text("<html>not today</html>"));
+        await Pass();
+        Assert.Equal("0|5", Counts());
+
+        // It cannot read the answer either, and that counts for nothing (C21): what is left is what it began with.
+        Assert.False(await _time.RunWithClock(_library.RefreshDataAsync(_library.GetGames().Single(), StoreLanguage.English)));
+        Assert.Equal("1|0", Counts());
+
+        await Pass();
+        Assert.Equal("1|1", Counts());
+        Assert.Equal(["Doom", "Doom", "Doom"], Searched());
+
+        object? Counts() => Sql("SELECT generation || '|' || failed_runs FROM online");
     }
 
     // --- Helpers.

@@ -380,6 +380,28 @@ public sealed class HeroTests : IDisposable
         Assert.Equal(Path.GetFileName(hero), Sql("SELECT sgdb_hero FROM online"));
     }
 
+    [Fact]
+    public async Task A_game_the_player_unlinked_has_no_hero_art_any_more_and_its_page_asks_for_none_in_any_run()
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        SaveKey(OnlineKey.Rawg);
+        _searches["Hollow"] = [new(19, "Hollow Knight (2017)")];
+        Knows("Hollow Knight", 7, Hero("a.png"));
+        Knows("Hollow", 8, Hero("b.png")); // what its own name would find
+        var game = AddByHand("Hollow");
+        await Pass();
+        Assert.Equal([(await Ask(game))!], SavedHeroes());
+        var sent = _web.Sent.Count;
+
+        Assert.True(_library.Unlink(game));
+
+        Assert.Null(await Ask(game));
+        Assert.Empty(SavedHeroes());
+        Reopen();
+        Assert.Null(await Ask(game));
+        Assert.Equal(sent, _web.Sent.Count);
+    }
+
     // --- SteamGridDB's, for a Steam game: only where Steam has none (R6).
 
     [Fact]
@@ -455,6 +477,23 @@ public sealed class HeroTests : IDisposable
         _heroArt = _ => Task.FromResult(picture);
         Assert.Equal(picture, File.ReadAllBytes((await Ask(game))!));
         Assert.Empty(_web.Sent);
+    }
+
+    [Fact]
+    public async Task A_Steam_game_whose_hero_art_did_not_come_asks_Steam_again_in_the_same_run_once_its_data_is_refreshed()
+    {
+        var game = await Found(990000010, "Lantern Tides");
+        _heroArt = _ => Task.FromException<byte[]>(new HttpRequestException("It failed.", null, HttpStatusCode.ServiceUnavailable));
+        Assert.Null(await Ask(game));
+        var picture = CoverTests.Png(96, 31, red: 200);
+        _heroArt = _ => Task.FromResult(picture);
+        Assert.Null(await Ask(game));
+        Assert.Single(Asked());
+
+        await _time.RunWithClock(_library.RefreshDataAsync(game, StoreLanguage.English), step: 250);
+
+        Assert.Equal(picture, File.ReadAllBytes((await Ask(game))!));
+        Assert.Equal(2, Asked().Count);
     }
 
     // --- Its file.

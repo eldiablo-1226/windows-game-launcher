@@ -543,6 +543,127 @@ public sealed class PassTests : IDisposable
         });
     }
 
+    [Theory]
+    [InlineData("search", "api.rawg.io", "/api/games", true)]
+    [InlineData("search", "api.rawg.io", "/api/games", false)]
+    [InlineData("link", "api.rawg.io", "/api/games/1", true)]
+    [InlineData("link", "api.rawg.io", "/api/games/1", false)]
+    [InlineData("link", "cdn2.steamgriddb.com", "/grid/1.png", true)] // the link is written by then, and stands
+    [InlineData("link", "cdn2.steamgriddb.com", "/grid/1.png", false)]
+    [InlineData("refresh", "api.rawg.io", "/api/games", true)]
+    [InlineData("refresh", "api.rawg.io", "/api/games", false)]
+    [InlineData("refresh", "cdn2.steamgriddb.com", "/grid/1.png", true)]
+    [InlineData("refresh", "cdn2.steamgriddb.com", "/grid/1.png", false)]
+    [InlineData("refresh", "store.steampowered.com", "/api/appdetails", true)] // of a Steam game
+    [InlineData("refresh", "store.steampowered.com", "/api/appdetails", false)]
+    public async Task Closing_the_library_while_a_command_of_the_players_waits_ends_it_and_writes_and_logs_nothing_after(
+        string what, string host, string path, bool seesCancel)
+    {
+        await NothingUnobserved(async () =>
+        {
+            SaveBothKeys();
+            AnswerRawg(1);
+            AnswerSteamGridDb(1);
+            AddGames(1);
+            RawgTests.AddSteamGames(_dataFolder, ("620", "Portal 2"));
+            var game = _library.GetGames().Single(game => game.Name == (host.StartsWith("store") ? "Portal 2" : "Game 1"));
+            var held = _web.Hold(host, path, seesCancel);
+            var told = 0; // events once it was closed
+            var command = Command(what, game);
+            await _time.RunWithClock(held.Arrived);
+
+            _library.Dispose();
+            var (logAtClose, writtenAtClose) = (Log(), Sql(Written));
+            _library.OnlineDataChanged += _ => told++;
+            _library.Changed += () => told++;
+            held.Release(path switch
+            {
+                "/api/games" => FakeWeb.Rawg.Search(_web.Sent[^1].Uri, new FakeWeb.Rawg.Record(1, "Game 1")),
+                "/api/games/1" => FakeWeb.Rawg.Game(new(1, "Game 1")),
+                "/grid/1.png" => FakeWeb.Bytes(FakeWeb.Art),
+                _ => FakeWeb.Store.AppDetails("620", "Two robots and a door."),
+            });
+            var linked = what == "link" && path == "/grid/1.png";
+            Assert.Equal(what == "search" ? null : linked, await command.WaitAsync(TimeSpan.FromSeconds(10)));
+
+            await NothingAfterTheClose(logAtClose);
+            // Nor was anything said as the close ended its wait.
+            Assert.DoesNotContain(logAtClose.Split(Environment.NewLine), line => line.Contains("Online: ") && line.Contains("could not"));
+            Assert.Equal((host, path), (_web.Sent[^1].Uri.Host, _web.Sent[^1].Uri.AbsolutePath)); // nothing was asked after it
+            Assert.Equal(writtenAtClose, Sql(Written));
+            Assert.False(Directory.Exists(Path.Combine(_dataFolder, "covers")));
+            Assert.Equal(0, told);
+        });
+    }
+
+    // The moment those do not reach: RAWG's answer is here, and what comes of it is not written yet.
+    [Theory]
+    [InlineData("search")]
+    [InlineData("link")]
+    [InlineData("refresh")]
+    public async Task Closing_the_library_as_RAWGs_answer_to_a_command_has_come_writes_and_logs_nothing_of_it(string what)
+    {
+        await NothingUnobserved(async () =>
+        {
+            SaveBothKeys();
+            AddGames(1);
+            Sql("INSERT INTO online (game_id, link_rule, rawg_id, rawg_name) SELECT id, 'player', 2, 'Chosen' FROM games");
+            var (logAtClose, writtenAtClose) = ("", (object?)null);
+            _web.On("api.rawg.io", "/api/games", () => new(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new Body(
+                    what == "search" ? """{"results":[{"id":2,"name":"Chosen"}]}""" : """{"id":2,"name":"Chosen"}""",
+                    atItsEnd: () =>
+                    {
+                        _library.Dispose();
+                        (logAtClose, writtenAtClose) = (Log(), Sql(Written));
+                    })),
+            });
+
+            var said = await Command(what, _library.GetGames().Single(), entry: 2).WaitAsync(TimeSpan.FromSeconds(10));
+
+            if (what != "search") Assert.Equal(false, said); // the search has nothing to write, and was answered
+            Assert.NotNull(writtenAtClose);
+            await NothingAfterTheClose(logAtClose);
+            Assert.Single(_web.Sent);
+            Assert.Equal(writtenAtClose, Sql(Written));
+        });
+    }
+
+    [Fact]
+    public async Task A_closed_library_takes_no_command_of_the_players_and_says_nothing_of_it()
+    {
+        SaveBothKeys();
+        AddGames(1);
+        var game = _library.GetGames().Single();
+        _library.Dispose();
+        var logAtClose = Log();
+
+        Assert.False(_library.Unlink(game));
+        Assert.Null(await Command("search", game));
+        Assert.Equal(false, await Command("link", game));
+        Assert.Equal(false, await Command("refresh", game));
+
+        await NothingAfterTheClose(logAtClose);
+        Assert.Empty(_web.Sent);
+        Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online"));
+    }
+
+    // A command of the player's, and what it returns.
+    async Task<object?> Command(string what, Game game, long entry = 1) => what switch
+    {
+        "search" => await _library.SearchRawgAsync(game.Name),
+        "link" => await _library.LinkAsync(game, entry),
+        _ => await _library.RefreshDataAsync(game, StoreLanguage.English),
+    };
+
+    // All that a command may write, as one value.
+    const string Written =
+        """
+        SELECT (SELECT COALESCE(group_concat(concat_ws('|', game_id, generation, link_rule, rawg_name, sgdb_cover_asked, sgdb_hero, failed_runs)), '')
+            FROM online) || ';' || (SELECT COUNT(cover) FROM games) || ';' || (SELECT COUNT(*) FROM steam_descriptions)
+        """;
+
     // The body of an answer, and what happens once it was read to its end.
     sealed class Body(string text, Action atItsEnd) : MemoryStream(Encoding.UTF8.GetBytes(text))
     {

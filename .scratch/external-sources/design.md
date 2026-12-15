@@ -145,9 +145,10 @@ find the code by name. A tag in parentheses (R1, K6, N14, item 2, 3b …) names 
   invariants of stops, pacing and single-flight would hold only by convention.
 - **B. An `internal sealed class Online` owned by `Library` (chosen).** It owns everything that is not in the
   database: the three `WebSource`s, per-run stops and the once-per-run notice, key generations, the pass's
-  running/again flags, the priority set (K6), the per-run skip set (R5), a single-flight map for searches, and the
-  `CancellationTokenSource`. `Library.Online.cs` is SQL and orchestration only. What pages download, hero art and
-  descriptions, is shared by `Library.Fetched`, which also remembers what failed in the run (tickets 08 and 10).
+  running/again flags, the priority set (K6), the per-run skip set (R5), and the `CancellationTokenSource`.
+  `Library.Online.cs` is SQL and orchestration only. What several may ask for at once is shared by `Library.Fetched`:
+  hero art and descriptions, whose failures it also remembers for the run (tickets 08 and 10), and the searches of the
+  link dialog, of which nothing is remembered (ticket 11).
 - **C. A separate `OnlineSources` class with its own database access.** Rejected: it would need `_gate`/`_db`
   (`Library.cs:298-310`) or a second connection, against one transactional store.
 
@@ -234,10 +235,12 @@ CREATE INDEX game_genres_game ON game_genres (game_id)
   or art data (S7); `ClearLinkData` is written once, from that classification (ticket 11).
 - **Indexes**: the genre filter probes `game_genres` by its primary key; `GetGenres` uses the same key; per-game reads
   and cascades use `game_genres_game`; pending scans join `games` to `online` on its primary key (~2 ms at 5,000).
-- **Rows are created lazily and only for games that exist** (R3): `INSERT INTO online (…) SELECT … WHERE EXISTS
-  (SELECT 1 FROM games WHERE id = $id) ON CONFLICT (game_id) DO UPDATE …`, and the same for `game_genres` and
-  `steam_descriptions`. A game removed mid-chunk is skipped, not a foreign-key failure (`ForeignKeys = true` at
-  `Library.cs:332`) that would roll back the chunk. Only games added by hand can be removed (`Library.cs:726-744`).
+- **Rows are created lazily and only for games that exist** (R3). Under the lock of the write, either the game was found
+  to be the same one still ("The whole link stamp"), or the statement looks by itself: `INSERT INTO online (…) SELECT …
+  WHERE EXISTS (SELECT 1 FROM games WHERE id = $id) ON CONFLICT (game_id) DO UPDATE …`, as for Steam's own facts, for
+  `game_genres` and for `steam_descriptions`. A game removed mid-chunk is skipped, not a foreign-key failure
+  (`ForeignKeys = true` at `Library.cs:332`) that would roll back the chunk. Only games added by hand can be removed
+  (`Library.cs:726-744`).
 - **Settings rows** (`settings`, `Library.cs:246-251`; `Setting`/`Set` at `:1460-1471`); no migration is needed:
 
   | Key | Value | Encrypted |
@@ -437,9 +440,9 @@ as it was.
    (3b).
 2. **RAWG step** (RAWG usable; not stopped): the pending games added by hand, ordered by `failed_runs, game_id`, 20 per
    chunk; for each one search and, when it found a game, that game's details ("RAWG request shapes"). A chunk is written
-   in one transaction, each game only if its **whole link stamp** is unchanged since it was read (R2), via
-   `INSERT … SELECT … WHERE EXISTS` (R3). A game's link and its data are written in the same transaction under one
-   stamp check, so the data write never sees the pass's own link write as a changed stamp (3b).
+   in one transaction, each game only while it is still in the library, the same one by its `source_key` (R3), and its
+   **whole link stamp** is unchanged since it was read (R2). A game's link and its data are written in the same
+   transaction under one such check, so the data write never sees the pass's own link write as a changed stamp (3b).
 3. **SteamGridDB cover step** (key stored, SteamGridDB usable, not stopped), only after step 2 found nothing pending:
    - a fillable slot: `cover IS NULL OR cover_is_icon = 1`, or `cover_from_sgdb = 1 AND sgdb_cover_asked = 0` (after
      Refresh data, C8);
@@ -479,7 +482,9 @@ as it was.
 - **A command of the player's** (the dialog's search, Link, Refresh data; C21) is sent to a source that stopped for the
   run, too, unless its key is not usable: "asked again at the next start", as the notice has it, is about what the
   launcher asks by itself. A failure of it is the command's alone: the breaker and `failed_runs` do not count it, and it
-  stops a source only with a refused key or a rate limit. An answer to it does not start a stopped source again.
+  stops a source only with a refused key or a rate limit. An answer to it does not start a stopped source again. A
+  refused key that it finds at a source that had stopped for another reason is kept as refused all the same, with no
+  second notice.
 - **A picture candidate counts as failed** (3b) only when its whole body arrived with a 200 and either
   `Pictures.Check` rejected those bytes or the body went over the picture cap. Anything else is not the picture's
   fault and never counts toward the certain "none": a transport error, a timeout or a 5xx is class 3; any other
@@ -515,9 +520,9 @@ them, and no link. So:
 
 There is no rule "RAWG writes require `link_rule IS NULL`": it would refuse those one-game steps.
 
-A SteamGridDB write also needs the game's `source_key` to be the one read with the stamp (ticket 08): SQLite gives the
-id of the last game, once that is removed, to the next one added, and both may read `(0, null, null)`. RAWG's writes do
-not check it yet: ticket 11 adds it.
+Every such write, RAWG's and SteamGridDB's, also needs the game's `source_key` to be the one read with the stamp
+(tickets 08 and 11): SQLite gives the id of the last game, once that is removed, to the next one added, and both may
+read `(0, null, null)`. So does counting a failure against the game.
 `RemoveManualGame` takes the id out of the skip sets, the priority set and `_failedDownloads` for the same reason.
 
 The pass's link write also clears `sgdb_id`, which was found by the game's own name. A cover, a hero or a "none" that
@@ -681,6 +686,8 @@ kinds of software. A Steam id is never used as it is: Steam's 59 is Web Publishi
   `data`, no `short_description`, or one that is no text.
 - One request per key and language at a time, through `Fetched`, as a hero ("Hero order"); failures remembered for the
   run, logged only (C12); a game added by hand never asks the store.
+- Refresh data sends a request of its own, whatever is kept or on its way for a page. Its failure is not remembered: the
+  page still gets what is kept. A text it got takes away a failure of the page's that was remembered meanwhile.
 - The row is written only while the game is the one that was asked about, by its id and its `source_key`: no row for a
   game that went, nor for the next one with its id. Then `OnlineDataChanged([id])`, also after a `''`.
 - The page gets the text; `''` when the store has none; null when it could not be had, for a game added by hand, and
@@ -693,15 +700,21 @@ kinds of software. A Steam id is never used as it is: Steam's 59 is Web Publishi
 for both. The search, Link and Refresh data are the player's commands: see "A command of the player's" under
 "Fetched-once failure classes".
 - **`SearchRawgAsync(name)`** asks nothing and returns null unless RAWG is usable (item 3); results carry release
-  years. A name with nothing to search by has no results, and sends nothing.
+  years. A name with nothing to search by has no results, and sends nothing. Calls for the same name at the same time
+  share one request; nothing is kept, so that a search that failed can be tried again at once.
 - **`LinkAsync(game, rawgId)`**: the details of the entry first, with no search; then one transaction: `generation + 1`,
   the link with `link_rule = 'player'`, the entry's name and its data, and the old link's art cleared, if the entry is
   another one than before. Files are deleted after the commit. Then SteamGridDB's cover by the entry's name, under the
   new stamp; the hero is for the page to ask. The name never changes (AC 22).
   - **All or nothing** (C21): when the details cannot be had, nothing changes, and it returns false. A link with nothing
     behind it would leave an empty page that no pass fills, since a player's link is not pending.
-  - The write needs the `generation` and the `source_key` read before the request, not the whole stamp: the player's word
-    goes over a link the pass wrote meanwhile, and a later command of the player's over this one.
+  - The write needs the `generation` and the `source_key` read before the request, not the whole stamp: the player's
+    word goes over a link the pass wrote meanwhile. What another command of theirs wrote meanwhile, an Unlink for one,
+    stands, and this one returns false: of two Links at once, the first to be written wins.
+  - A cover that could not be had does not make it false. The slot is not settled then, and the next pass asks again.
+  - The icon that takes the old cover's place is read before the transaction, outside the lock. When the game's row
+    changed meanwhile (a cover of the pass's landed), it is read again, and the link is written over what is there by
+    then.
 - **`Unlink(game)`**: in one transaction, `generation + 1`, `link_rule = 'unlinked'`, `ClearLinkData`. The game's icon
   comes back and its SteamGridDB cover and hero are settled to none (C9): no later pass undoes it, and "Find this game"
   links again. It asks nobody anything.
@@ -719,8 +732,14 @@ for both. The search, Link and Refresh data are the player's commands: see "A co
 - **Refresh data leaves no less than there was.** A failure takes nothing away, and neither does an answer that there is
   no such picture or store text: what is there stays until something takes its place. Only a link that changed takes its
   art with it, as with Link, also when the new search comes to no game.
-- What `RefreshDataAsync` returns: true when every source it is for answered, with something or with none; false when one
-  did not, or has a key that is not usable. A source without a key is not one it is for.
+- What `RefreshDataAsync` returns: true when every source it is for answered, with something or with none; false when
+  one did not, or has a key that is not usable. A source without a key is not one it is for, and neither is SteamGridDB
+  for a game it has nothing to be asked about, as one whose cover is the player's and whose hero art nobody asked for
+  yet.
+- When SteamGridDB does not answer about the cover, it is not asked about the hero art either. After an answer that
+  cannot be used it is: that says nothing of the next one.
+- A command given about the game while Refresh data waits for an answer stands: what comes is dropped, and nothing more
+  is asked of SteamGridDB.
 - **`ClearLinkData`** is written once, from the S7 classification, for games added by hand: it leaves bookkeeping,
   clears link data and the game's genres, and clears art data.
 
@@ -728,8 +747,10 @@ for both. The search, Link and Refresh data are the player's commands: see "A co
 
 - **`OnlineDataChanged(ids)`** (K5, S3/N13): after each written RAWG chunk, and after each transaction of Steam's own
   facts, with the ids written; after each SteamGridDB cover, `Changed` (a tile changes) and `OnlineDataChanged([id])`;
-  after each hero or description write and each Link/Unlink/Refresh data, `OnlineDataChanged([id])`. Events are raised
-  outside `_gate`.
+  after each hero or description write and each Link/Unlink/Refresh data, `OnlineDataChanged([id])`. Refresh data says
+  it once more at its end, also when no source answered: what the run remembered of the game's failures is gone, so its
+  page may ask again. Link, Unlink and Refresh data raise `Changed` too when they take a SteamGridDB cover away. Events
+  are raised outside `_gate`.
 - **Metadata-only writes never raise `Changed`**, so they cost no library look (~12 ms each on the interface thread,
   `look-median-ms=12.4` in the baseline). `Changed`'s doc comment (`Library.cs:519-523`) says what it no longer
   carries (ticket 03).
@@ -798,6 +819,21 @@ paths, and single values read from an answer. Every line below is asserted by su
   last once for each game and language in a run; a `200` in it is an answer that could not be read.
 - `Online: the Steam store stopped for this run: it asked for fewer requests (403 from store.steampowered.com
   /api/appdetails).` — once, and no line for the games whose pages are opened after it.
+- The player's commands (ticket 11), each beside the lines above of what it found:
+  - `Online: "Doom" linked to RAWG 2454 "DOOM (2016)" (2016): chosen by the player; has …` — also when Refresh data
+    wrote such a link's data anew. `Online: "Doom" unlinked by the player.`
+  - `Online: "Doom" could not be linked to RAWG 2454, and stays as it is (no answer in time from api.rawg.io
+    /api/games/2454).` / `… (another command came first, or the game was removed).`
+  - `Online: RAWG could not be searched for "Doom" (503 from api.rawg.io /api/games).`
+  - `Online: RAWG's data of "Doom" could not be had anew (…).` / `Online: a cover for "Doom" could not be had from
+    SteamGridDB (…).` / `Online: hero art for "Doom" could not be had from SteamGridDB (…).` / `Online: Steam store
+    description of "Portal 2" (english): could not be had anew (…).`
+  - In the brackets, when there was no key that may be used: `nothing was sent: the RAWG key is Refused`, or the
+    SteamGridDB key. A search has no line then, and a missing key has one with Link alone, since Refresh data does not
+    ask a source without a key.
+  - What nobody foresaw, with the whole exception: `Online: "Doom" could not be linked to RAWG 2454: …`, `Online: "Doom"
+    could not be unlinked: …`, `Online: the data of "Doom" could not be asked for again: …`, `Online: RAWG could not be
+    searched for "Doom": …`.
 - `Setting: the SteamGridDB key was saved; check: Working (heroes of 220 on cdn2.steamgriddb.com: 1920x620 ×12,
   3840x1240 ×3).` — the hosts and sizes in the check's own answer, counted, never its body (N18).
 - `Setting: the RAWG key was saved; check: Working (19 genres: 1 Racing, 2 Shooter, …).` — every genre id and name in
@@ -1096,7 +1132,7 @@ design.md`, "Service Facts").
 | `CoverOriginTests.cs` (08, 11) | **R1:** a cover landing between a page snapshot and a rename (`EditManualGame` with the snapshot's icon) survives; a picture given at add wins over a SteamGridDB cover that landed first, whose file goes; an icon given at add gives way to it; a changed cover written by the player clears `cover_from_sgdb`. **R2 (ticket 11):** relink during a SteamGridDB fetch with an unchanged (icon) cover: the old download is not written and its file is deleted, the new link's cover is fetched. **R3:** a removed game's cover file is not left behind. **Source rule:** every `UPDATE games SET … cover` in `Library*.cs` names `cover_from_sgdb` |
 | `HeroTests.cs` (08, 11) | **AC 8:** a hand-added game gets SteamGridDB's hero, 1920×620 preferred. **R6:** a Steam game asks SteamGridDB after a CDN 404, and not after a CDN timeout (null, asked again next start). **K6:** an undecided link returns null without a request; after the pass writes, `OnlineDataChanged` names the game and the next call fetches by the link. **C9 (ticket 11):** after Unlink, null with no request. **Remembered:** "none" survives reopen. **Clean-up:** removing a hand-added game deletes its hero file; a file still open is left for later without an exception. **Shared fetch:** concurrent calls share one fetch (extends `:40-51`) |
 | `SteamStoreTests.cs` (10) | **AC 12/16:** asked once per language with only `appids` and `l`; kept. **Decoding:** entities, tags. **Unknown app:** `success:false` → `''`, and so an empty text. **Never none:** an answer that cannot be read stores nothing. **N6:** 403 → `RateLimited`, never `KeyRefused`. **C12:** failures logged, no `OnlineFailed`, remembered for the run only. **Shared request:** concurrent opens share one. **Scope:** a hand-added game never asks; no row for a game that went meanwhile. **C1:** without keys the store and Steam's picture CDN are all that is asked |
-| `LinkTests.cs` (11) | **Search:** results with release years, and a `Title` that names a year once. **AC 21/22, relink:** RAWG data, genres and SteamGridDB art replaced; player art and the name kept. **Unlink:** link data cleared, the game's icon back, cover and hero settled to none (C9), no later pass undoes it. **C14:** Link and Unlink on a Steam game return false, send nothing and change nothing. **AC 17/C8:** Refresh data sends only that game's requests: RAWG and SteamGridDB for a game added by hand, SteamGridDB and the store for a Steam game, whose own facts stay; a player link is kept (C5); an automatic one matched again. **Whole stamp (item 1):** Refresh data on a player's link writes the new summary, genres and date (the one-game step reads the bumped stamp); a stale automatic write that lands after a relink is dropped. **S7:** `ClearLinkData` leaves bookkeeping, clears link data and art data. **K5:** Link, Unlink and Refresh data raise `OnlineDataChanged([id])` |
+| `LinkTests.cs` (11) | **Search:** results with release years, and a `Title` that names a year once. **AC 21/22, relink:** RAWG data, genres and SteamGridDB art replaced; player art and the name kept; the same entry again keeps the art. **All or nothing (C21):** RAWG's details not had, or a write that fails halfway: link, data, art and files as they were; a link the pass wrote meanwhile gives way. **A stopped source (C21):** the commands are sent, a page's own request is not; failed commands stop nothing and count nowhere. **Unlink:** link data cleared, the game's icon back, cover and hero settled to none (C9), no later pass undoes it. **C14:** Link and Unlink on a Steam game return false, send nothing and change nothing. **AC 17/C8:** Refresh data sends only that game's requests: RAWG and SteamGridDB for a game added by hand, SteamGridDB and the store for a Steam game, whose own facts stay; a player link is kept (C5); an automatic one matched again; nothing for a game the player unlinked (C20). **No less than there was:** every source failing, and every source answering "none". **Whole stamp (item 1):** Refresh data on a player's link writes the new summary, genres and date (the one-game step reads the bumped stamp); a stale automatic write that lands after a relink is dropped. **S7:** `ClearLinkData` leaves bookkeeping, clears link data and art data. **K5:** Link, Unlink and Refresh data raise `OnlineDataChanged([id])` |
 | `ResourceTests.cs` (12) | **AC 13 (N8):** both `Resources.resw` files parse and hold a non-empty `Genre_{id}` for all 19 ids; every key in one exists in the other |
 
 Cases marked "(ticket 11)" need `LinkAsync`, `Unlink` or `RefreshDataAsync`, which land in ticket 11: tickets 16 and 08
@@ -1128,7 +1164,8 @@ games, a fake world:
 2. Keys set → `StartOnlineSources` → genres filter the grid.
 3. A hand-added game gets a SteamGridDB cover and hero after its link.
 4. Relink, unlink, Refresh data.
-5. `Dispose`, reopen, refresh, every page lookup → zero requests (AC 16).
+5. `Dispose`, reopen, refresh, every page lookup → zero requests to RAWG, SteamGridDB and the store (AC 16). Valve's
+   CDN is asked for a cover again only where Steam had none, as at every refresh ("Risks and Mitigations").
 6. A `RecordCrash` (`Library.cs:439-450`) after 401s and timeouts, then every file under the data folder is scanned for
    both keys in UTF-8 and UTF-16LE (AC 3). Process memory and full-memory dumps are out of scope.
 
@@ -1138,7 +1175,9 @@ games, a fake world:
   shows its store description (C1; from ticket 12).
 - **Fake keys:** Save → "Refused" beside each; the library still works. A key stored as refused is sent nothing at
   the next start, so no notice follows (C10); a live notice is seen in the author's offline run.
-- **Offline with keys** (the author only, ticket 15; N2): one notice per keyed source; no crash; start time unchanged.
+- **Offline with keys** (the author only, ticket 15; N2): one notice per keyed source, once a game is added by hand: the
+  pass asks nothing about games whose data was fetched, and Refresh data says on its page alone that it failed (C21). No
+  crash; start time unchanged.
 - **The author's real keys:** gate 09, and ticket 15.
 
 ## Tickets
@@ -1173,7 +1212,7 @@ games, a fake world:
 | 10 | Core: Steam store descriptions | done | 03, 16 |
 | 09 | Gate: live check of both keys | done | 08, 16, 17 |
 | 18 | Core: only a result whose name is alike | done | 09 |
-| 11 | Core: correcting the link | ready-for-agent | 08, 09, 10, 18 |
+| 11 | Core: correcting the link | done | 08, 09, 10, 18 |
 | 12 | App: the game page | ready-for-agent | 04, 11, 17 |
 | 13 | App: the link dialog | ready-for-agent | 12 |
 | 14 | App: Genre button, benchmark online world | ready-for-agent | 08, 12, 13, 17 |
@@ -1482,3 +1521,16 @@ rule and one link stamp; everything is tested in Core with fake handlers.
   - "Fetched-once failure classes": a command of the player's goes to a stopped source too, and its failure is its own.
   - "App Changes": no Refresh data on the page of a game the player unlinked; the page's own bar for a command that did
     not work; the dialog closes at Link.
+- 2026-12-15, ticket 11:
+  - "The whole link stamp", "The Pass" and "Data Model": RAWG's writes check `source_key` too, and so does counting a
+    failure; a link's row is written after that check, with no `WHERE EXISTS` of its own.
+  - "Correcting the link": of two Links at once the first to be written wins, where the text had the later one go over
+    the earlier: both need the `generation` from before, and the first to write moves it on. What happens when the row
+    changes while an icon is read; a link stands without a cover; when SteamGridDB is not one Refresh data is for; what
+    is asked after a cover that was not had.
+  - "Fetched-once failure classes": a refused key found at a source that had stopped already is kept.
+  - "Steam store": Refresh data's request beside a page's own, and whose failure is remembered.
+  - D6: the dialog's searches share their requests through `Library.Fetched`, and not in a map of their own in `Online`.
+  - "Events and Notices": Refresh data's last word, and `Changed` when a cover goes.
+  - "Logging": the lines of the player's commands. "Test Plan": what `LinkTests` checks besides, whom step 5 of the
+    integration test is about, and what makes the notices show in the author's offline run.

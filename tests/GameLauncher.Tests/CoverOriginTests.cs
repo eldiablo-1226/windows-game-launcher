@@ -204,6 +204,28 @@ public sealed class CoverOriginTests : IDisposable
     }
 
     [Fact]
+    public async Task A_picture_on_its_way_when_the_player_links_its_game_is_dropped_and_the_link_gets_a_cover_of_its_own()
+    {
+        var game = Add("Hollow", icon: true);
+        var held = await PassUntil("cdn2.steamgriddb.com", "/grid/1.png");
+        _library.SetKey(OnlineKey.Rawg, $"rawg{Guid.NewGuid():N}"); // made up
+        _web.AnswerRawg(new Dictionary<string, FakeWeb.Rawg.Record[]> { ["Hollow"] = [new(7, "Hollow Knight")] });
+
+        var linking = _library.LinkAsync(game, 7);
+        await SteamTests.Eventually(() => _library.GetInfo(game).Link == LinkState.LinkedByPlayer);
+        Assert.Equal(game.Cover, Now(game).Cover); // the icon still, as when the picture was asked for
+        held.Release(FakeWeb.Bytes(CoverTests.Png(60, 90, red: 200)));
+        Assert.True(await _time.RunWithClock(linking, step: 250));
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+
+        Assert.Equal(Landed, File.ReadAllBytes(Now(game).Cover!));
+        Assert.Equal("0|1", Origin(game));
+        Assert.Equal([Now(game).Cover!], Files());
+        Assert.Equal(["/grid/1.png", "/grid/2.png"], _web.Sent.Where(request => request.Uri.Host.StartsWith("cdn2"))
+            .Select(request => request.Uri.AbsolutePath));
+    }
+
+    [Fact]
     public async Task A_cover_the_player_chooses_while_a_picture_is_on_its_way_is_kept_and_the_picture_leaves_no_file()
     {
         var game = Add("Hollow", icon: true);
