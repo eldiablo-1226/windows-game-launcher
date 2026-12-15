@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Windows.ApplicationModel.Resources;
 using Microsoft.Windows.Storage.Pickers;
 using Windows.Foundation;
@@ -164,6 +165,8 @@ public sealed partial class GamePage : UserControl
     /// <summary>Shows the game as it is now: the page follows every change to it.</summary>
     public void Show(Game game)
     {
+        // The cover of another game is not to be seen here, not for a frame (PutCover).
+        if (Game?.Id != game.Id) CoverImage.Source = CoverPreview.Source = null;
         Game = game;
         NameBlock.Text = NameOnCard.Text = game.Name;
         AutomationProperties.SetName(Scroller, game.Name);
@@ -191,7 +194,7 @@ public sealed partial class GamePage : UserControl
         if (_coloured != game.Cover) ShowCoverColour(game, again: true);
         if (_cover == (game.Cover, game.CoverIsIcon)) return;
         _cover = (game.Cover, game.CoverIsIcon);
-        Put(CoverImage, game.Cover is null || game.CoverIsIcon ? null : LibraryViewModel.Picture(game.Cover, 300));
+        PutCover(CoverImage, game.CoverIsIcon ? null : game.Cover, 300);
         Put(IconImage, LibraryViewModel.IconPicture(game.Cover, game.CoverIsIcon));
         NameOnCard.Visibility = LibraryViewModel.NameInPlaceOfCover(game.Cover);
         if (game.Manual is not null) ShowCoverChoice(game);
@@ -561,6 +564,14 @@ public sealed partial class GamePage : UserControl
         image.Visibility = picture is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    // A cover from its file, or none. One that takes the place of another does so in the bitmap that shows, which keeps
+    // its picture until the new one is decoded: a bitmap made anew is empty until then, and the card with it.
+    static void PutCover(Image image, string? file, int height)
+    {
+        if (file is not null && image.Source is BitmapImage shown) shown.UriSource = new Uri(file);
+        else Put(image, file is null ? null : LibraryViewModel.Picture(file, height));
+    }
+
     // A button's icon and words, those of a tile's menu item: the words are its tooltip and its name for a screen
     // reader. Given again only when they change.
     static void Say(Button button, FontIcon icon, (string Item, string Glyph) what)
@@ -694,7 +705,7 @@ public sealed partial class GamePage : UserControl
 
     void Preview(string? picture)
     {
-        Put(CoverPreview, picture is null ? null : LibraryViewModel.Picture(picture, 72));
+        PutCover(CoverPreview, picture, 72);
         NoCoverIcon.Visibility = picture is null ? Visibility.Visible : Visibility.Collapsed;
     }
 
