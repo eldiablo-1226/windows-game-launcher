@@ -568,11 +568,14 @@ public sealed class PassTests : IDisposable
             RawgTests.AddSteamGames(_dataFolder, ("620", "Portal 2"));
             var game = _library.GetGames().Single(game => game.Name == (host.StartsWith("store") ? "Portal 2" : "Game 1"));
             var held = _web.Hold(host, path, seesCancel);
+            var told = 0; // events once it was closed
             var command = Command(what, game);
             await _time.RunWithClock(held.Arrived);
 
             _library.Dispose();
             var (logAtClose, writtenAtClose) = (Log(), Sql(Written));
+            _library.OnlineDataChanged += _ => told++;
+            _library.Changed += () => told++;
             held.Release(path switch
             {
                 "/api/games" => FakeWeb.Rawg.Search(_web.Sent[^1].Uri, new FakeWeb.Rawg.Record(1, "Game 1")),
@@ -589,6 +592,7 @@ public sealed class PassTests : IDisposable
             Assert.Equal((host, path), (_web.Sent[^1].Uri.Host, _web.Sent[^1].Uri.AbsolutePath)); // nothing was asked after it
             Assert.Equal(writtenAtClose, Sql(Written));
             Assert.False(Directory.Exists(Path.Combine(_dataFolder, "covers")));
+            Assert.Equal(0, told);
         });
     }
 

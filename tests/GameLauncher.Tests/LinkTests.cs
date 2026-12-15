@@ -276,6 +276,23 @@ public sealed class LinkTests : IDisposable
         Assert.Contains($"Online: \"Hollow\" could not be linked to RAWG 20, and stays as it is ({told}).", Log());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // Unlink
+    public async Task A_link_that_cannot_be_written_whole_is_not_written_at_all_and_no_file_comes_or_goes(bool unlink)
+    {
+        var game = await Linked();
+        var before = Everything();
+        // After the first of the writes: the generation and the old link's data are changed by then.
+        Sql("CREATE TRIGGER full BEFORE DELETE ON game_genres BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
+
+        Assert.False(unlink ? _library.Unlink(game) : await Link(game, 20));
+
+        Assert.Equal(before, Everything());
+        Assert.Equal((0, 0), (_dataChanged.Count, _changed));
+        Assert.Contains("the disk is full", Log());
+    }
+
     [Fact]
     public async Task A_link_the_pass_wrote_while_the_chosen_games_data_was_on_its_way_gives_way_to_the_players()
     {
