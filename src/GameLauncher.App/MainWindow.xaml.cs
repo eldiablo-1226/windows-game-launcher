@@ -265,6 +265,8 @@ public sealed partial class MainWindow : Window
         page.Hero = ViewModel.HeroOf;
         page.Info = ViewModel.InfoOf;
         page.Description = ViewModel.DescriptionOf;
+        page.SearchRawg = ViewModel.SearchRawg;
+        page.Link = ViewModel.Link;
         page.Unlink = ViewModel.Unlink;
         page.RefreshData = ViewModel.RefreshData;
         ViewModel.OnlineDataChanged += games =>

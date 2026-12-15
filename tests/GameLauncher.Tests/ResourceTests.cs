@@ -58,6 +58,8 @@ public sealed class ResourceTests
         Assert.All(English.Where(Says), text => Assert.Equal("en-US", text.Value));
         Assert.All(Russian.Where(Says), text => Assert.Equal("ru-RU", text.Value));
         Assert.Contains("Root.Language", English.Keys);
+        Assert.All(English.Keys.Where(key => key.EndsWith("Dialog.Title")),
+            title => Assert.Contains(title.Replace(".Title", ".Language"), English.Keys));
 
         static bool Says(KeyValuePair<string, string> text) => text.Key.EndsWith(".Language");
     }

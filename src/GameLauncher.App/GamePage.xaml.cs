@@ -112,6 +112,15 @@ public sealed partial class GamePage : UserControl
     /// <summary>Returns the Steam store's description of a Steam game; null or empty when there is none to show.</summary>
     public Func<Game, Task<string?>>? Description { get; set; }
 
+    /// <summary>Searches RAWG for games by name: returns what it found, or null and why it could not be asked.</summary>
+    public Func<string, Task<(IReadOnlyList<RawgEntry>? Found, string? Failure)>>? SearchRawg { get; set; }
+
+    /// <summary>
+    /// Links a game added by hand to the one of RAWG's that the player chose for it. Returns null when that is done,
+    /// otherwise what the page is to say.
+    /// </summary>
+    public Func<Game, RawgEntry, Task<string?>>? Link { get; set; }
+
     /// <summary>Takes the link to RAWG of a game added by hand away, with what came with it.</summary>
     public Func<Game, Task>? Unlink { get; set; }
 
@@ -238,7 +247,7 @@ public sealed partial class GamePage : UserControl
 
     // What an answer that comes once the window has closed throws when it touches the page: there is nothing left to
     // show it on.
-    static bool Gone(Exception e) => e is COMException or ObjectDisposedException;
+    internal static bool Gone(Exception e) => e is COMException or ObjectDisposedException;
 
     // The cover at 32 by 48 pixels (CoverTint.Small), blurred, as a PNG in memory; none when it cannot be read.
     static Task<IRandomAccessStream?> Blurred(string cover) => Task.Run(async () =>
@@ -380,34 +389,42 @@ public sealed partial class GamePage : UserControl
     void EnableCommands(Game game) =>
         LinkButton.IsEnabled = UnlinkButton.IsEnabled = RefreshDataButton.IsEnabled = !_commanded.Contains(game.Id);
 
-    // "Not this game" and "Find this game": the dialog that searches RAWG for the game to link this one to opens here
-    // (ticket 13).
-    void Link_Click(object sender, RoutedEventArgs e)
+    // "Not this game" and "Find this game": the player chooses a game of RAWG's in the dialog, and once that has closed,
+    // the game it was opened for is linked to it. A second press while a dialog opens throws, and comes to nothing.
+    async void Link_Click(object sender, RoutedEventArgs e)
     {
+        if (Game is not { } opened) return;
+        try
+        {
+            var dialog = new LinkDialog(opened.Name, SearchRawg!) { XamlRoot = XamlRoot };
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary && dialog.Chosen is { } entry)
+                Command(opened, game => Link!(game, entry));
+        }
+        catch (Exception gone) when (Gone(gone)) { }
     }
 
-    void Unlink_Click(object sender, RoutedEventArgs e) => Command(async game =>
+    void Unlink_Click(object sender, RoutedEventArgs e) => Command(Game, async game =>
     {
         await Unlink!(game);
         return null;
     });
 
-    void RefreshData_Click(object sender, RoutedEventArgs e) => Command(RefreshData!);
+    void RefreshData_Click(object sender, RoutedEventArgs e) => Command(Game, RefreshData!);
 
-    // A command on the game's link or data, one at a time for each game: of two that overlap, one comes to nothing. It
+    // A command on a game's link or data, one at a time for each game: of two that overlap, one comes to nothing. It
     // may take some seconds, and its buttons are disabled meanwhile. Then the page asks again, also after a command that
     // did not get all it was to, for it may have got some; and says what the command returned, if anything. A page that
     // shows another game by then, or none, says nothing.
-    async void Command(Func<Game, Task<string?>> command)
+    async void Command(Game? of, Func<Game, Task<string?>> command)
     {
-        if (Game is not { } game || !_commanded.Add(game.Id)) return;
-        EnableCommands(game);
+        if (of is not { } game || !_commanded.Add(game.Id)) return;
+        EnableCommands(Game!); // the buttons are those of the game shown, whichever the command is on
         DataFailedBar.IsOpen = false;
         try
         {
             var failure = await command(game);
             _commanded.Remove(game.Id);
-            if (Visibility != Visibility.Visible || Game.Id != game.Id) return;
+            if (Visibility != Visibility.Visible || Game!.Id != game.Id) return;
             AskAgain();
             if (failure is null) return;
             DataFailedBar.Message = failure;

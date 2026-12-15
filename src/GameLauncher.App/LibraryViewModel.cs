@@ -375,6 +375,29 @@ public sealed partial class LibraryViewModel : ObservableObject
     public Task<string?> DescriptionOf(Game game) => Task.Run(() => _library.GetSteamDescriptionAsync(game, StoreLanguage));
 
     /// <summary>
+    /// Searches RAWG for games by name (Library.SearchRawgAsync): what it found, which may be nothing; or null, and what
+    /// is to be said: that RAWG's key is refused or cannot be read, or, with neither, that RAWG could not be reached.
+    /// </summary>
+    public async Task<(IReadOnlyList<RawgEntry>? Found, string? Failure)> SearchRawg(string name)
+    {
+        var (found, key) = await Task.Run(async () =>
+            (await _library.SearchRawgAsync(name), _library.GetKeyState(OnlineSource.Rawg)));
+        return (found, found is null ? KeyFailure(OnlineSource.Rawg, key) ?? Strings.GetString("LinkSearch_Unreachable") : null);
+    }
+
+    /// <summary>
+    /// Links a game to the one of RAWG's that the player chose for it (Library.LinkAsync). Null when that is done;
+    /// otherwise what its page is to say, as after <see cref="RefreshData"/>, but of RAWG's key alone: a cover that
+    /// SteamGridDB did not give does not undo a link.
+    /// </summary>
+    public async Task<string?> Link(Game game, RawgEntry entry)
+    {
+        var (linked, key) = await Task.Run(async () =>
+            (await _library.LinkAsync(game, entry.Id), _library.GetKeyState(OnlineSource.Rawg)));
+        return linked ? null : KeyFailure(OnlineSource.Rawg, key) ?? Strings.GetString("GameDataFailed");
+    }
+
+    /// <summary>
     /// Takes a game's link to RAWG away (Library.Unlink): away from the interface thread, for that reads the icon of the
     /// game's executable. A link that could not be taken away stays, and the log says why.
     /// </summary>

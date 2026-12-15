@@ -76,6 +76,15 @@
   <data name="GameDataFailed" xml:space="preserve"><value>Удалось получить не все данные. Подробности — в папке журналов.</value></data>
   <data name="KeyFailed_Refused" xml:space="preserve"><value>Ключ {0} отклонён. Проверьте его в параметрах.</value></data>
   <data name="KeyFailed_Unreadable" xml:space="preserve"><value>Сохранённый ключ {0} нельзя прочитать. Введите его снова в параметрах.</value></data>
+  <data name="LinkDialog.Title" xml:space="preserve"><value>Найти эту игру в RAWG</value></data>
+  <data name="LinkDialog.PrimaryButtonText" xml:space="preserve"><value>Привязать</value></data>
+  <data name="LinkDialog.CloseButtonText" xml:space="preserve"><value>Отмена</value></data>
+  <data name="LinkNameBox.Header" xml:space="preserve"><value>Название</value></data>
+  <data name="LinkSearchButton.Content" xml:space="preserve"><value>Найти</value></data>
+  <data name="LinkEntries.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Найденные игры</value></data>
+  <data name="LinkSearch_Searching" xml:space="preserve"><value>Поиск…</value></data>
+  <data name="LinkSearch_Nothing" xml:space="preserve"><value>RAWG ничего не нашёл. Игры в нём названы по-английски: попробуйте английское название.</value></data>
+  <data name="LinkSearch_Unreachable" xml:space="preserve"><value>Не удалось связаться с RAWG.</value></data>
   <data name="Genre_1" xml:space="preserve"><value>Гонки</value></data>
   <data name="Genre_2" xml:space="preserve"><value>Шутер</value></data>
   <data name="Genre_3" xml:space="preserve"><value>Приключения</value></data>
@@ -226,6 +235,7 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="SteamStoreHint.Text" xml:space="preserve"><value>Магазин Steam: описания игр Steam, ключ не нужен</value></data>
   <data name="Root.Language" xml:space="preserve"><value>ru-RU</value><comment>Not shown: the language of these texts, for a screen reader.</comment></data>
   <data name="AddGameDialog.Language" xml:space="preserve"><value>ru-RU</value><comment>Not shown: as Root.Language, for a dialog is not inside the window's content.</comment></data>
+  <data name="LinkDialog.Language" xml:space="preserve"><value>ru-RU</value><comment>Not shown: as AddGameDialog.Language.</comment></data>
   <data name="StoreLanguage" xml:space="preserve"><value>russian</value><comment>Not shown: the language the Steam store is asked for its descriptions in, one of Core's StoreLanguage.</comment></data>
   <data name="AttributionData.Text" xml:space="preserve"><value>Данные об играх: </value></data>
   <data name="AttributionArt.Text" xml:space="preserve"><value>. Изображения: </value></data>
