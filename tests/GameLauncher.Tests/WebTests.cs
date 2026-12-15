@@ -45,7 +45,7 @@ public sealed class WebTests : IDisposable
     [InlineData("https://www.steamgriddb.com.example.org/api/v2/grids/steam/570")]
     [InlineData("https://www.steamgriddb.com:8443/api/v2/grids/steam/570")]
     [InlineData("https://someone@www.steamgriddb.com/api/v2/grids/steam/570")]
-    [InlineData("https://api.igdb.com/v4/games")] // another service's
+    [InlineData("https://api.rawg.io/api/games")] // another service's
     public async Task A_request_that_is_not_HTTPS_on_the_default_port_to_a_host_of_its_service_is_refused_before_it_is_sent(
         string address)
     {
@@ -112,25 +112,80 @@ public sealed class WebTests : IDisposable
         Assert.Equal(WebResult.TimedOut, (await answer.WaitAsync(TimeSpan.FromSeconds(10))).Result);
     }
 
+    // --- What an answer keeps.
+
+    [Fact]
+    public async Task An_answer_keeps_the_address_it_came_from_without_its_query_where_RAWGs_key_is()
+    {
+        _web.On("api.rawg.io", "/api/games", FakeWeb.Status(HttpStatusCode.BadRequest));
+
+        var answer = await _online.Rawg.SendAsync(() => Rawg.SearchRequest("made-up-key", "Doom"), interactive: false);
+        var notSent = await _online.Rawg.SendAsync(
+            () => new(HttpMethod.Get, "https://rawg.io/api/games?key=made-up-key"), interactive: false);
+
+        Assert.Equal("?key=made-up-key&search=Doom&page_size=40", Assert.Single(_web.Sent).Uri.Query);
+        Assert.Equal("https://api.rawg.io/api/games", answer.Address!.AbsoluteUri);
+        Assert.Equal("400 from api.rawg.io /api/games", answer.ToString());
+        Assert.Equal("https://rawg.io/api/games", notSent.Address!.AbsoluteUri);
+        Assert.Equal("not sent to https://rawg.io", notSent.ToString());
+    }
+
+    [Theory]
+    [InlineData(OnlineSource.Rawg, 401, true)]
+    [InlineData(OnlineSource.Rawg, 403, false)]
+    [InlineData(OnlineSource.Rawg, 400, false)]
+    [InlineData(OnlineSource.SteamGridDb, 401, false)]
+    [InlineData(OnlineSource.SteamStore, 401, false)]
+    public async Task Of_the_answers_that_are_no_200_only_RAWGs_401_is_read(OnlineSource source, int status, bool read)
+    {
+        var host = FakeWeb.HostsOf(source)[0];
+        _web.On(host, "/", () => FakeWeb.Text("why", (HttpStatusCode)status));
+
+        var answer = await _online.Web(source).SendAsync(() => new(HttpMethod.Get, $"https://{host}/"), interactive: false);
+
+        Assert.Equal((WebResult.Status, status), (answer.Result, answer.Status));
+        Assert.Equal(read ? "why"u8.ToArray() : null, answer.Body);
+    }
+
+    [Fact]
+    public async Task RAWGs_401_is_read_up_to_the_cap_and_for_20_s_as_a_200_is()
+    {
+        _web.On("api.rawg.io", "/over", () => Refusal(new ZeroStream(WebSource.Cap + 1)));
+        var stuck = new StuckStream();
+        _web.On("api.rawg.io", "/stuck", () => Refusal(stuck));
+
+        var over = await _online.Rawg.SendAsync(() => new(HttpMethod.Get, "https://api.rawg.io/over"), interactive: false);
+        var late = _online.Rawg.SendAsync(() => new(HttpMethod.Get, "https://api.rawg.io/stuck"), interactive: false);
+        await _time.RunWithClock(stuck.Read);
+
+        // Too long to be one of RAWG's refusals: a 401 that says nothing.
+        Assert.Equal((WebResult.Status, 401), (over.Result, over.Status));
+        Assert.Null(over.Body);
+        Assert.False(late.IsCompleted);
+        _time.Advance(TimeSpan.FromSeconds(20));
+        Assert.Equal(WebResult.TimedOut, (await late.WaitAsync(TimeSpan.FromSeconds(10))).Result);
+
+        static HttpResponseMessage Refusal(Stream body) =>
+            new(HttpStatusCode.Unauthorized) { Content = new StreamContent(body) };
+    }
+
     // --- What a request carries.
 
     [Fact]
     public async Task Requests_carry_no_User_Agent_and_no_cookie_and_no_header_but_their_services_credentials()
     {
         _library.SetKey(OnlineKey.SteamGridDb, "made-up-key");
-        _library.SetKey(OnlineKey.TwitchClientId, "made-up-id");
-        _library.SetKey(OnlineKey.TwitchClientSecret, "made-up-secret");
+        _library.SetKey(OnlineKey.Rawg, "made-up-key");
         // Every answer sets a cookie, as the Steam store's do: none is sent back.
-        foreach (var host in new[] { "www.steamgriddb.com", "cdn2.steamgriddb.com", "api.igdb.com", "store.steampowered.com" })
+        foreach (var host in Enum.GetValues<OnlineSource>().SelectMany(FakeWeb.HostsOf))
             _web.On(host, "/", () => WithCookie(FakeWeb.Json(new { success = true, data = Array.Empty<object>() })));
-        _web.On("id.twitch.tv", "/oauth2/token", () => WithCookie(FakeWeb.Twitch.Token("made-up-token")));
 
         await _library.CheckKeyAsync(OnlineSource.SteamGridDb);
-        await _library.CheckKeyAsync(OnlineSource.Igdb);
+        await _library.CheckKeyAsync(OnlineSource.Rawg);
         await _time.RunWithClock(Task.WhenAll(
-            _library.AskIgdbAsync("games", "fields name; where id = 7351;", interactive: false),
-            _library.AskIgdbAsync("games", "fields name; where id = 7352;", interactive: true),
-            _library.AskAsync(OnlineSource.SteamGridDb, keys => Library.SteamGridDbRequest(keys[0], "/grids/steam/570"),
+            _library.AskAsync(OnlineSource.Rawg, key => Rawg.SearchRequest(key, "Doom"), interactive: false),
+            _library.AskAsync(OnlineSource.Rawg, key => Rawg.GameRequest(key, 2454), interactive: true),
+            _library.AskAsync(OnlineSource.SteamGridDb, key => Library.SteamGridDbRequest(key, "/grids/steam/570"),
                 interactive: false),
             _library.AskAsync(OnlineSource.SteamGridDb, _ => new(HttpMethod.Get, "https://cdn2.steamgriddb.com/grid/a.png"),
                 interactive: false, picture: true),
@@ -139,16 +194,9 @@ public sealed class WebTests : IDisposable
                 interactive: true)));
 
         Assert.Equal(7, _web.Sent.Count);
+        // RAWG's key is in its address; a picture and the Steam store need none.
         Assert.All(_web.Sent, sent =>
-        {
-            string[] credentials = sent.Uri.Host switch
-            {
-                "www.steamgriddb.com" => ["Authorization"],
-                "api.igdb.com" => ["Authorization", "Client-ID"],
-                _ => [], // a picture, Twitch's token service, the Steam store
-            };
-            Assert.Equal(credentials, sent.Headers.Keys.Order());
-        });
+            Assert.Equal(sent.Uri.Host == "www.steamgriddb.com" ? ["Authorization"] : [], sent.Headers.Keys));
     }
 
     [Fact]
@@ -226,7 +274,7 @@ public sealed class WebTests : IDisposable
     }
 
     [Theory]
-    [InlineData(OnlineSource.Igdb, 275)]
+    [InlineData(OnlineSource.Rawg, 250)]
     [InlineData(OnlineSource.SteamGridDb, 250)]
     [InlineData(OnlineSource.SteamStore, 1500)]
     public async Task Requests_to_a_service_go_one_at_a_time_and_start_at_least_its_spacing_apart(
@@ -261,9 +309,10 @@ public sealed class WebTests : IDisposable
         _library.StartOnlineSources();
         await _library.Online.Pass;
         await _library.CheckKeyAsync(OnlineSource.SteamGridDb);
-        await _library.CheckKeyAsync(OnlineSource.Igdb);
+        await _library.CheckKeyAsync(OnlineSource.Rawg);
         Assert.Equal(WebResult.NotSent, (await AskSteamGridDb()).Result);
-        Assert.Equal(WebResult.NotSent, (await _library.AskIgdbAsync("games", "fields name;", interactive: false)).Result);
+        Assert.Equal(WebResult.NotSent, (await _library.AskAsync(
+            OnlineSource.Rawg, key => Rawg.SearchRequest(key, "Hollow"), interactive: false)).Result);
 
         Assert.All(Enum.GetValues<OnlineSource>(), source =>
         {
@@ -282,12 +331,12 @@ public sealed class WebTests : IDisposable
         await _library.CheckKeyAsync(OnlineSource.SteamGridDb);
 
         Assert.True(_library.Online.SteamGridDb.HasClient);
-        Assert.False(_library.Online.Igdb.HasClient);
+        Assert.False(_library.Online.Rawg.HasClient);
         Assert.False(_library.Online.SteamStore.HasClient);
     }
 
     Task<WebAnswer> AskSteamGridDb() => _library.AskAsync(
-        OnlineSource.SteamGridDb, keys => Library.SteamGridDbRequest(keys[0], "/grids/steam/570"), interactive: false);
+        OnlineSource.SteamGridDb, key => Library.SteamGridDbRequest(key, "/grids/steam/570"), interactive: false);
 
     static HttpResponseMessage TooManyRequests(TimeSpan? retryAfter) => new(HttpStatusCode.TooManyRequests)
     {
@@ -308,8 +357,23 @@ public sealed class WebTests : IDisposable
         return new(HttpStatusCode.OK) { Content = content };
     }
 
+    // A body that does not go on: the first read of it waits until the request is given up.
+    sealed class StuckStream() : ZeroStream(1)
+    {
+        readonly TaskCompletionSource _read = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public new Task Read => _read.Task;
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
+        {
+            _read.TrySetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            return 0;
+        }
+    }
+
     // Zeros, as many as asked for, made as they are read; its length is not known beforehand.
-    sealed class ZeroStream(long length) : Stream
+    class ZeroStream(long length) : Stream
     {
         long _left = length;
 

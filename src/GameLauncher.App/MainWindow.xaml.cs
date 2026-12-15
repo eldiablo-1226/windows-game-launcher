@@ -124,7 +124,7 @@ public sealed partial class MainWindow : Window
         };
         // What is known of a key is said aloud as it changes, the keyboard staying where it is. XAML leaves raising a
         // live region's event to the app.
-        foreach (var line in new[] { SteamGridDbKeyState, IgdbKeyState })
+        foreach (var line in new[] { SteamGridDbKeyState, RawgKeyState })
         {
             line.RegisterPropertyChangedCallback(TextBlock.TextProperty, (element, _) =>
                 (FrameworkElementAutomationPeer.FromElement((UIElement)element)
@@ -314,26 +314,26 @@ public sealed partial class MainWindow : Window
     {
         var key = SteamGridDbKeyBox.Password;
         SteamGridDbKeyBox.Password = "";
-        await ViewModel.SaveKeysAsync(OnlineSource.SteamGridDb, key);
+        await ViewModel.SaveKeyAsync(OnlineSource.SteamGridDb, key);
     }
 
     async void RemoveSteamGridDbKey_Click(object sender, RoutedEventArgs e)
     {
         SteamGridDbKeyBox.Password = "";
-        await ViewModel.RemoveKeys(OnlineSource.SteamGridDb);
+        await ViewModel.RemoveKeyAsync(OnlineSource.SteamGridDb);
     }
 
-    async void SaveTwitchKeys_Click(object sender, RoutedEventArgs e)
+    async void SaveRawgKey_Click(object sender, RoutedEventArgs e)
     {
-        var (clientId, secret) = (TwitchClientIdBox.Text, TwitchClientSecretBox.Password);
-        TwitchClientIdBox.Text = TwitchClientSecretBox.Password = "";
-        await ViewModel.SaveKeysAsync(OnlineSource.Igdb, clientId, secret);
+        var key = RawgKeyBox.Password;
+        RawgKeyBox.Password = "";
+        await ViewModel.SaveKeyAsync(OnlineSource.Rawg, key);
     }
 
-    async void RemoveTwitchKeys_Click(object sender, RoutedEventArgs e)
+    async void RemoveRawgKey_Click(object sender, RoutedEventArgs e)
     {
-        TwitchClientIdBox.Text = TwitchClientSecretBox.Password = "";
-        await ViewModel.RemoveKeys(OnlineSource.Igdb);
+        RawgKeyBox.Password = "";
+        await ViewModel.RemoveKeyAsync(OnlineSource.Rawg);
     }
 
     async void AddGame_Click(object sender, RoutedEventArgs e)

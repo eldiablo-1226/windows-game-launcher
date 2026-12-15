@@ -18,8 +18,7 @@ public sealed class KeyTests : IDisposable
 
     // Made up, and different in every run, so that a match in a file can only be the key itself.
     readonly string _sgdbKey = $"sgdb{Guid.NewGuid():N}";
-    readonly string _clientId = $"client{Guid.NewGuid():N}";
-    readonly string _secret = $"secret{Guid.NewGuid():N}";
+    readonly string _rawgKey = $"rawg{Guid.NewGuid():N}";
 
     public KeyTests()
     {
@@ -51,11 +50,10 @@ public sealed class KeyTests : IDisposable
         _library = Open();
     }
 
-    void SaveAllKeys()
+    void SaveBothKeys()
     {
         _library.SetKey(OnlineKey.SteamGridDb, _sgdbKey);
-        _library.SetKey(OnlineKey.TwitchClientId, _clientId);
-        _library.SetKey(OnlineKey.TwitchClientSecret, _secret);
+        _library.SetKey(OnlineKey.Rawg, _rawgKey);
     }
 
     // --- At rest.
@@ -67,7 +65,7 @@ public sealed class KeyTests : IDisposable
         var marker = $"Marker {Guid.NewGuid():N}";
         _library.AddManualGame(@"C:\Games\Hollow\hollow.exe", marker);
 
-        SaveAllKeys();
+        SaveBothKeys();
 
         Assert.Contains(FilesContaining(_dataFolder, marker), file => file.StartsWith("library.db", StringComparison.Ordinal));
         AssertNowhere();
@@ -78,14 +76,12 @@ public sealed class KeyTests : IDisposable
         // What the log says instead.
         var log = string.Concat(Directory.GetFiles(Path.Combine(_dataFolder, "logs")).Select(File.ReadAllText));
         Assert.Contains("Setting: the SteamGridDB key was saved.", log);
-        Assert.Contains("Setting: the Twitch Client ID was saved.", log);
-        Assert.Contains("Setting: the Twitch Client Secret was saved.", log);
+        Assert.Contains("Setting: the RAWG key was saved.", log);
 
         void AssertNowhere()
         {
             Assert.Empty(FilesContaining(_dataFolder, _sgdbKey));
-            Assert.Empty(FilesContaining(_dataFolder, _clientId));
-            Assert.Empty(FilesContaining(_dataFolder, _secret));
+            Assert.Empty(FilesContaining(_dataFolder, _rawgKey));
         }
     }
 
@@ -119,8 +115,8 @@ public sealed class KeyTests : IDisposable
     [InlineData("cut short")]
     public void A_damaged_key_reads_as_unreadable_and_nothing_throws_until_a_key_is_saved_again(string damage)
     {
-        SaveAllKeys();
-        var stored = (string)Sql("SELECT value FROM settings WHERE key = 'twitch_secret'")!;
+        SaveBothKeys();
+        var stored = (string)Sql("SELECT value FROM settings WHERE key = 'rawg_key'")!;
         var blob = Convert.FromBase64String(stored);
         blob[^5] ^= 0x5A;
         var damaged = damage switch
@@ -130,19 +126,18 @@ public sealed class KeyTests : IDisposable
             "empty" => "",
             _ => stored[..(stored.Length / 2)],
         };
-        Sql($"UPDATE settings SET value = '{damaged}' WHERE key = 'twitch_secret'");
+        Sql($"UPDATE settings SET value = '{damaged}' WHERE key = 'rawg_key'");
 
-        Assert.Equal(KeyState.Unreadable, _library.GetKeyState(OnlineSource.Igdb));
-        Assert.True(_library.HasKey(OnlineKey.TwitchClientSecret)); // saved still, only not readable
-        Assert.Null(_library.ReadKey(OnlineKey.TwitchClientSecret));
-        // The other source, and the other half of IGDB's keys, are not touched by it.
+        Assert.Equal(KeyState.Unreadable, _library.GetKeyState(OnlineSource.Rawg));
+        Assert.True(_library.HasKey(OnlineKey.Rawg)); // saved still, only not readable
+        Assert.Null(_library.ReadKey(OnlineKey.Rawg));
+        // The other source is not touched by it.
         Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.SteamGridDb));
-        Assert.Equal(_clientId, _library.ReadKey(OnlineKey.TwitchClientId));
 
-        _library.SetKey(OnlineKey.TwitchClientSecret, _secret);
+        _library.SetKey(OnlineKey.Rawg, _rawgKey);
 
-        Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Igdb));
-        Assert.Equal(_secret, _library.ReadKey(OnlineKey.TwitchClientSecret));
+        Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Rawg));
+        Assert.Equal(_rawgKey, _library.ReadKey(OnlineKey.Rawg));
     }
 
     [Theory]
@@ -151,7 +146,7 @@ public sealed class KeyTests : IDisposable
     [InlineData("   ")]
     public void An_empty_value_removes_the_key(string? value)
     {
-        SaveAllKeys();
+        SaveBothKeys();
 
         _library.SetKey(OnlineKey.SteamGridDb, value);
 
@@ -160,23 +155,7 @@ public sealed class KeyTests : IDisposable
         Assert.Equal(KeyState.Missing, _library.GetKeyState(OnlineSource.SteamGridDb));
         Assert.Equal(0L, Sql("SELECT COUNT(*) FROM settings WHERE key = 'sgdb_key'"));
         Assert.Equal("Missing", Sql("SELECT value FROM settings WHERE key = 'sgdb_key_state'"));
-        Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Igdb));
-    }
-
-    [Fact]
-    public void IGDB_is_missing_its_key_until_both_Twitch_keys_are_saved_and_again_once_either_is_removed()
-    {
-        Assert.Equal(KeyState.Missing, _library.GetKeyState(OnlineSource.Igdb));
-
-        _library.SetKey(OnlineKey.TwitchClientId, _clientId);
-        Assert.Equal(KeyState.Missing, _library.GetKeyState(OnlineSource.Igdb));
-        _library.SetKey(OnlineKey.TwitchClientSecret, _secret);
-        Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Igdb));
-        Assert.Equal(KeyState.Missing, _library.GetKeyState(OnlineSource.SteamGridDb)); // each source on its own key
-
-        _library.SetKey(OnlineKey.TwitchClientId, null);
-        Assert.Equal(KeyState.Missing, _library.GetKeyState(OnlineSource.Igdb));
-        Assert.True(_library.HasKey(OnlineKey.TwitchClientSecret));
+        Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Rawg)); // each source on its own key
     }
 
     [Fact]
@@ -189,39 +168,6 @@ public sealed class KeyTests : IDisposable
         _library.SetKey(OnlineKey.SteamGridDb, _sgdbKey);
 
         Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.SteamGridDb));
-    }
-
-    // --- The IGDB token (R10).
-
-    [Theory]
-    [InlineData(OnlineKey.TwitchClientId, true)]
-    [InlineData(OnlineKey.TwitchClientId, false)]
-    [InlineData(OnlineKey.TwitchClientSecret, true)]
-    [InlineData(OnlineKey.TwitchClientSecret, false)]
-    public void Setting_or_removing_either_Twitch_key_drops_the_IGDB_token_and_its_expiry(OnlineKey key, bool set)
-    {
-        SaveAllKeys();
-        var token = $"token{Guid.NewGuid():N}";
-        StoreToken(token);
-
-        _library.SetKey(key, set ? $"other{Guid.NewGuid():N}" : null);
-
-        Assert.Equal(0L, Sql("SELECT COUNT(*) FROM settings WHERE key IN ('igdb_token', 'igdb_token_expires')"));
-        var log = string.Concat(Directory.GetFiles(Path.Combine(_dataFolder, "logs")).Select(File.ReadAllText));
-        Assert.Contains("; the IGDB token was dropped.", log);
-        Assert.Empty(FilesContaining(_dataFolder, token));
-    }
-
-    [Fact]
-    public void The_SteamGridDB_key_leaves_the_IGDB_token_alone()
-    {
-        SaveAllKeys();
-        StoreToken($"token{Guid.NewGuid():N}");
-
-        _library.SetKey(OnlineKey.SteamGridDb, $"other{Guid.NewGuid():N}");
-        _library.SetKey(OnlineKey.SteamGridDb, null);
-
-        Assert.Equal(2L, Sql("SELECT COUNT(*) FROM settings WHERE key IN ('igdb_token', 'igdb_token_expires')"));
     }
 
     // --- Checks (AC 2): one request each, and the state it found kept beside the key.
@@ -298,73 +244,74 @@ public sealed class KeyTests : IDisposable
     }
 
     [Fact]
-    public async Task The_Twitch_keys_are_checked_with_one_form_POST_for_a_token_which_is_kept_encrypted()
+    public async Task A_RAWG_key_is_checked_with_one_request_for_its_genres_with_the_key_in_the_address_and_the_log_names_each()
     {
-        SaveTwitchKeys();
-        var token = $"token{Guid.NewGuid():N}";
-        _web.On("id.twitch.tv", "/oauth2/token", () => FakeWeb.Twitch.Token(token, expiresIn: 5_184_000));
+        _library.SetKey(OnlineKey.Rawg, $"{_rawgKey}&#+ж");
+        _web.On("api.rawg.io", "/api/genres", FakeWeb.Rawg.Genres);
 
-        Assert.Equal(KeyState.Working, await _library.CheckKeyAsync(OnlineSource.Igdb));
+        Assert.Equal(KeyState.Working, await _library.CheckKeyAsync(OnlineSource.Rawg));
 
         var sent = Assert.Single(_web.Sent);
-        Assert.Equal(HttpMethod.Post, sent.Method);
-        Assert.Equal("https://id.twitch.tv/oauth2/token", sent.Uri.AbsoluteUri); // the secret is not in the address
+        Assert.Equal(HttpMethod.Get, sent.Method);
+        Assert.Equal($"https://api.rawg.io/api/genres?key={_rawgKey}%26%23%2B%D0%B6", sent.Uri.AbsoluteUri);
         Assert.Empty(sent.Headers);
-        Assert.Equal("application/x-www-form-urlencoded", sent.ContentType);
-        Assert.Equal(
-            new Dictionary<string, string>
-            {
-                ["client_id"] = _clientId,
-                ["client_secret"] = _secret,
-                ["grant_type"] = "client_credentials",
-            },
-            Form(sent.Body));
-        Assert.Equal(KeyState.Working, _library.GetKeyState(OnlineSource.Igdb));
-        // Kept as the keys are, with when it lapses.
-        Assert.Equal(token, Secrets.Unprotect((string)Sql("SELECT value FROM settings WHERE key = 'igdb_token'")!));
-        Assert.Equal(
-            $"{(_time.GetUtcNow() + TimeSpan.FromDays(60)).ToUnixTimeSeconds()}",
-            Sql("SELECT value FROM settings WHERE key = 'igdb_token_expires'"));
-        Assert.Empty(FilesContaining(_dataFolder, token));
+        Assert.Null(sent.Body);
+        Assert.Equal(KeyState.Working, _library.GetKeyState(OnlineSource.Rawg));
+        Reopen();
+        Assert.Equal(KeyState.Working, _library.GetKeyState(OnlineSource.Rawg));
+        // Every genre RAWG has, by which the names the interface has for them are checked.
         Assert.Contains(
-            "Setting: the Twitch keys were saved; check: Working (200 from id.twitch.tv /oauth2/token; the token lives 60 day(s)).",
-            Log());
+            "Setting: the RAWG key was saved; check: Working (19 genres: 1 Racing, 2 Shooter, 3 Adventure, 4 Action, " +
+            "5 RPG, 6 Fighting, 7 Puzzle, 10 Strategy, 11 Arcade, 14 Simulation, 15 Sports, 17 Card, 19 Family, " +
+            "28 Board games, 34 Educational, 40 Casual, 51 Indie, 59 Massively multiplayer, 83 Platformer).", Log());
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.BadRequest, KeyState.Refused)] // a Client ID Twitch does not know
-    [InlineData(HttpStatusCode.Forbidden, KeyState.Refused)] // a secret that does not go with it
-    [InlineData(HttpStatusCode.InternalServerError, KeyState.CouldNotCheck)]
-    [InlineData(HttpStatusCode.ServiceUnavailable, KeyState.CouldNotCheck)]
-    public async Task The_Twitch_keys_answered_otherwise_are_refused_or_could_not_be_checked_and_the_log_says_by_what(
-        HttpStatusCode status, KeyState state)
+    [InlineData("""{"results":[]}""")]
+    [InlineData("<html>not today</html>")]
+    public async Task A_RAWG_key_is_working_whatever_its_200_says_and_the_log_says_that_it_has_no_genres(string body)
     {
-        SaveTwitchKeys();
-        _web.On("id.twitch.tv", "/oauth2/token", FakeWeb.Status(status));
+        _library.SetKey(OnlineKey.Rawg, _rawgKey);
+        _web.On("api.rawg.io", "/api/genres", () => FakeWeb.Text(body));
 
-        Assert.Equal(state, await _library.CheckKeyAsync(OnlineSource.Igdb));
+        Assert.Equal(KeyState.Working, await _library.CheckKeyAsync(OnlineSource.Rawg));
+
+        Assert.Contains("Setting: the RAWG key was saved; check: Working (its answer has no genres that could be read).", Log());
+    }
+
+    [Theory]
+    [InlineData(401, "The API key is not found", KeyState.Refused)]
+    [InlineData(401, "The key parameter is not provided", KeyState.Refused)]
+    [InlineData(401, "The monthly limit is reached", KeyState.CouldNotCheck)] // made up: RAWG documents no such answer
+    [InlineData(403, "The API key is not found", KeyState.CouldNotCheck)]
+    [InlineData(404, "Not found", KeyState.CouldNotCheck)]
+    [InlineData(503, "Not today", KeyState.CouldNotCheck)]
+    public async Task A_RAWG_key_is_refused_by_a_401_that_names_it_and_could_not_be_checked_by_anything_else(
+        int status, string error, KeyState state)
+    {
+        _library.SetKey(OnlineKey.Rawg, _rawgKey);
+        _web.On("api.rawg.io", "/api/genres", () => FakeWeb.Rawg.Error((HttpStatusCode)status, error));
+
+        Assert.Equal(state, await _library.CheckKeyAsync(OnlineSource.Rawg));
 
         Assert.Single(_web.Sent);
-        Assert.Equal(state, _library.GetKeyState(OnlineSource.Igdb));
-        Assert.Equal(0L, Sql("SELECT COUNT(*) FROM settings WHERE key = 'igdb_token'"));
-        Assert.Contains($"Setting: the Twitch keys were saved; check: {state} ({(int)status} from id.twitch.tv /oauth2/token).", Log());
-        Assert.Empty(_failures);
+        Assert.Equal(state, _library.GetKeyState(OnlineSource.Rawg));
+        var why = status is 401 or 403 && state != KeyState.Refused ? ", which does not say that the key is wrong" : "";
+        Assert.Contains($"Setting: the RAWG key was saved; check: {state} ({status} from api.rawg.io /api/genres{why}).", Log());
+        Assert.Empty(_failures); // Settings shows a check's outcome; it is no notice
     }
 
     [Fact]
     public async Task A_key_that_is_missing_is_not_checked_and_nothing_is_sent()
     {
-        _web.Forbid(OnlineSource.SteamGridDb);
-        _web.Forbid(OnlineSource.Igdb);
-        _web.Forbid(OnlineSource.SteamStore);
-        _library.SetKey(OnlineKey.TwitchClientId, _clientId); // half of what IGDB needs
+        foreach (var source in Enum.GetValues<OnlineSource>()) _web.Forbid(source);
 
         Assert.Equal(KeyState.Missing, await _library.CheckKeyAsync(OnlineSource.SteamGridDb));
-        Assert.Equal(KeyState.Missing, await _library.CheckKeyAsync(OnlineSource.Igdb));
+        Assert.Equal(KeyState.Missing, await _library.CheckKeyAsync(OnlineSource.Rawg));
         Assert.Equal(KeyState.Missing, await _library.CheckKeyAsync(OnlineSource.SteamStore)); // it has no key
 
         Assert.Empty(_web.Sent);
-        Assert.Contains("Setting: the Twitch keys were not checked: Missing; nothing was sent.", Log());
+        Assert.Contains("Setting: the RAWG key was not checked: Missing; nothing was sent.", Log());
     }
 
     // --- Key generations (R10): what was sent under a key that has since been saved again sets nothing.
@@ -417,21 +364,20 @@ public sealed class KeyTests : IDisposable
     }
 
     [Fact]
-    public async Task A_refusal_of_a_token_asked_for_under_the_old_Twitch_secret_leaves_the_new_one_unchecked_and_tells_no_one()
+    public async Task A_401_to_a_request_sent_under_the_old_RAWG_key_leaves_the_new_key_unchecked_and_tells_no_one()
     {
-        SaveTwitchKeys();
-        var held = _web.Hold("id.twitch.tv", "/oauth2/token");
-        var asked = AskIgdb();
+        _library.SetKey(OnlineKey.Rawg, _rawgKey);
+        var held = _web.Hold("api.rawg.io", "/api/games");
+        var asked = AskRawg();
         await held.Arrived;
 
-        _library.SetKey(OnlineKey.TwitchClientSecret, $"new{Guid.NewGuid():N}");
-        held.Release(new(HttpStatusCode.Forbidden));
+        _library.SetKey(OnlineKey.Rawg, $"new{Guid.NewGuid():N}");
+        held.Release(FakeWeb.Rawg.Error(HttpStatusCode.Unauthorized, "The API key is not found"));
 
-        Assert.Equal(403, (await asked).Status);
-        Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Igdb));
-        Assert.False(_library.Online.IsStopped(OnlineSource.Igdb));
+        Assert.Equal(401, (await asked).Status);
+        Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Rawg));
+        Assert.False(_library.Online.IsStopped(OnlineSource.Rawg));
         Assert.Empty(_failures);
-        Assert.DoesNotContain("api.igdb.com", _web.Sent.Select(sent => sent.Uri.Host));
     }
 
     // --- C10: a refused or unreadable key is sent nothing until a key is saved again.
@@ -439,147 +385,111 @@ public sealed class KeyTests : IDisposable
     [Theory]
     [InlineData(OnlineSource.SteamGridDb, KeyState.Refused)]
     [InlineData(OnlineSource.SteamGridDb, KeyState.Unreadable)]
-    [InlineData(OnlineSource.Igdb, KeyState.Refused)]
-    [InlineData(OnlineSource.Igdb, KeyState.Unreadable)]
+    [InlineData(OnlineSource.Rawg, KeyState.Refused)]
+    [InlineData(OnlineSource.Rawg, KeyState.Unreadable)]
     public async Task A_refused_or_unreadable_source_is_sent_nothing_at_the_next_start(OnlineSource source, KeyState state)
     {
-        SaveAllKeys();
+        SaveBothKeys();
         _library.AddManualGame(@"C:\Games\Hollow\hollow.exe", "Hollow");
-        if (state == KeyState.Refused) Sql($"UPDATE settings SET value = 'Refused' WHERE key = '{StateRow(source)}'");
-        else Sql($"UPDATE settings SET value = 'AAAA' WHERE key = '{(source == OnlineSource.Igdb ? "twitch_secret" : "sgdb_key")}'");
+        var row = source == OnlineSource.Rawg ? "rawg_key" : "sgdb_key";
+        Sql(state == KeyState.Refused
+            ? $"UPDATE settings SET value = 'Refused' WHERE key = '{row}_state'"
+            : $"UPDATE settings SET value = 'AAAA' WHERE key = '{row}'");
         Reopen();
         _web.Forbid(source);
 
         _library.StartOnlineSources();
-        await _library.Online.Pass;
+        await _time.RunWithClock(_library.Online.Pass); // the other source may be asked
 
         Assert.Equal(state, _library.GetKeyState(source));
         Assert.False(_library.IsUsable(source));
         Assert.Equal(0, _library.CountPending(source));
         Assert.Equal(state, await _library.CheckKeyAsync(source));
-        Assert.Equal(WebResult.NotSent, (await (source == OnlineSource.Igdb ? AskIgdb() : AskSteamGridDb())).Result);
+        Assert.Equal(WebResult.NotSent, (await (source == OnlineSource.Rawg ? AskRawg() : AskSteamGridDb())).Result);
         Assert.Empty(_web.SentTo(source));
         Assert.Empty(_failures);
         // The other source is not held back by it.
-        Assert.True(_library.IsUsable(source == OnlineSource.Igdb ? OnlineSource.SteamGridDb : OnlineSource.Igdb));
+        Assert.True(_library.IsUsable(source == OnlineSource.Rawg ? OnlineSource.SteamGridDb : OnlineSource.Rawg));
     }
 
-    // --- The Twitch token, which IGDB's requests carry.
+    // --- AC 3: neither key in the log, or anywhere else in the data folder.
 
     [Fact]
-    public async Task IGDB_asks_Twitch_for_a_token_once_and_reuses_it_also_after_a_reopen_until_a_day_before_it_lapses()
+    public async Task Neither_key_is_in_any_file_of_the_data_folder_the_logs_included_after_checks_a_pass_and_every_failure()
     {
-        SaveTwitchKeys();
-        var tokens = 0;
-        _web.On("id.twitch.tv", "/oauth2/token", () => FakeWeb.Twitch.Token($"token{++tokens}", expiresIn: 10 * 86_400));
-        _web.On("api.igdb.com", "/v4/", () => FakeWeb.Json(Array.Empty<object>()));
-
-        await _time.RunWithClock(AskIgdb());
-        await _time.RunWithClock(AskIgdb());
-        Reopen();
-        await _time.RunWithClock(AskIgdb());
-        _time.Advance(TimeSpan.FromDays(9) + TimeSpan.FromSeconds(1)); // less than a day left
-        await _time.RunWithClock(AskIgdb());
-
-        Assert.Equal(
-            ["id.twitch.tv", "api.igdb.com", "api.igdb.com", "api.igdb.com", "id.twitch.tv", "api.igdb.com"],
-            _web.Sent.Select(sent => sent.Uri.Host));
-        var games = _web.Sent.Where(sent => sent.Uri.Host == "api.igdb.com").ToList();
-        Assert.All(games, sent =>
-        {
-            Assert.Equal(HttpMethod.Post, sent.Method);
-            Assert.Equal("https://api.igdb.com/v4/games", sent.Uri.AbsoluteUri);
-            Assert.Equal(["Authorization", "Client-ID"], sent.Headers.Keys.Order());
-            Assert.Equal(_clientId, sent.Headers["Client-ID"]);
-            Assert.Equal("fields name; where id = 7351;", sent.Body);
-        });
-        Assert.Equal(["Bearer token1", "Bearer token1", "Bearer token1", "Bearer token2"], games.Select(sent => sent.Headers["Authorization"]));
-    }
-
-    [Fact]
-    public async Task A_401_from_IGDB_gets_one_new_token_and_one_more_try()
-    {
-        SaveTwitchKeys();
-        var tokens = 0;
-        _web.On("id.twitch.tv", "/oauth2/token", () => FakeWeb.Twitch.Token($"token{++tokens}"));
-        var tries = 0;
-        _web.On("api.igdb.com", "/v4/", () => ++tries == 1 ? new(HttpStatusCode.Unauthorized) : FakeWeb.Json(Array.Empty<object>()));
-
-        Assert.Equal(WebResult.Ok, (await _time.RunWithClock(AskIgdb())).Result);
-
-        Assert.Equal(["id.twitch.tv", "api.igdb.com", "id.twitch.tv", "api.igdb.com"], _web.Sent.Select(sent => sent.Uri.Host));
-        Assert.Equal("Bearer token2", _web.Sent[3].Headers["Authorization"]);
-        Assert.Equal("token2", Secrets.Unprotect((string)Sql("SELECT value FROM settings WHERE key = 'igdb_token'")!));
-        Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Igdb));
-        Assert.Empty(_failures);
-    }
-
-    [Fact]
-    public async Task A_second_401_from_IGDB_with_a_new_token_refuses_the_keys()
-    {
-        SaveTwitchKeys();
-        _web.On("id.twitch.tv", "/oauth2/token", () => FakeWeb.Twitch.Token($"token{Guid.NewGuid():N}"));
-        _web.On("api.igdb.com", "/v4/", FakeWeb.Status(HttpStatusCode.Unauthorized));
-
-        Assert.Equal(401, (await _time.RunWithClock(AskIgdb())).Status);
-
-        Assert.Equal(4, _web.Sent.Count);
-        Assert.Equal(KeyState.Refused, _library.GetKeyState(OnlineSource.Igdb));
-        Assert.Equal([(OnlineSource.Igdb, OnlineFailure.KeyRefused)], _failures);
-        Assert.Contains("Online: IGDB stopped for this run: the key was refused (401 from api.igdb.com /v4/games).", Log());
-        Assert.Equal(WebResult.NotSent, (await AskIgdb()).Result);
-        Assert.Equal(4, _web.Sent.Count);
-    }
-
-    // --- AC 3: nothing secret in the log, or anywhere else in the data folder.
-
-    [Fact]
-    public async Task No_key_secret_or_token_is_in_any_file_of_the_data_folder_the_logs_included_after_checks_and_failures()
-    {
-        SaveAllKeys();
-        var token = $"token{Guid.NewGuid():N}";
-        _web.On("id.twitch.tv", "/oauth2/token", () => FakeWeb.Twitch.Token(token));
+        // A key that is one text as it is typed and another in an address; what is between its signs is in both.
+        var middle = Guid.NewGuid().ToString("N");
+        var rawgKey = $"rawg+{middle}&ключ=";
+        _library.SetKey(OnlineKey.SteamGridDb, _sgdbKey);
+        _library.SetKey(OnlineKey.Rawg, rawgKey);
         _web.On("www.steamgriddb.com", HeroCheck, () => FakeWeb.Sgdb.Heroes(
             new FakeWeb.Sgdb.Picture("https://cdn2.steamgriddb.com/hero/a.png", 1920, 620)));
-        await _library.CheckKeyAsync(OnlineSource.SteamGridDb);
-        await _library.CheckKeyAsync(OnlineSource.Igdb);
-        _web.On("api.igdb.com", "/v4/", FakeWeb.Status(HttpStatusCode.Unauthorized)); // a new token, then refused
-        await _time.RunWithClock(AskIgdb());
-        _web.On("www.steamgriddb.com", "/api/v2/grids/", FakeWeb.TimesOut);
+        _web.AnswerRawg(new Dictionary<string, FakeWeb.Rawg.Record[]> { ["Doom"] = [new(2454, "DOOM (2016)", Description: "Hell.")] });
+        Assert.Equal(KeyState.Working, await _library.CheckKeyAsync(OnlineSource.SteamGridDb));
+        Assert.Equal(KeyState.Working, await _library.CheckKeyAsync(OnlineSource.Rawg));
+
+        // A pass: a game linked, one whose answer is cut short behind the link to its next page, and one answered with
+        // a 400 that repeats what was asked.
+        _web.On("api.rawg.io", "/api/games", (request, _) => Task.FromResult(
+            FakeWeb.Rawg.SearchTerm(request.RequestUri!) switch
+            {
+                "Doom" => FakeWeb.Rawg.Search(request.RequestUri!, new FakeWeb.Rawg.Record(2454, "DOOM (2016)")),
+                "Quake" => FakeWeb.Text($$"""{"count":9,"next":"{{request.RequestUri!.AbsoluteUri}}&page=2","results":[{"id":"""),
+                "Portal" => FakeWeb.Rawg.Error(HttpStatusCode.BadRequest, $"Bad request: {rawgKey} {request.RequestUri}"),
+                _ => FakeWeb.Rawg.Game(new(2454, "DOOM (2016)", Description: "Hell.")),
+            }));
+        Add("Doom", "Quake", "Portal");
+        _library.StartOnlineSources();
+        await _time.RunWithClock(_library.Online.Pass);
+        // Then each failure that stops RAWG, a new start each time: the next search is answered with it.
+        await Start(FakeWeb.TimesOut);
+        await Start((request, _) => throw new HttpRequestException($"No connection to {request.RequestUri}"));
+        await Start((request, _) => Task.FromResult(FakeWeb.Rawg.Error(HttpStatusCode.Unauthorized, $"Not now: {request.RequestUri}")));
+        await Start((_, _) => Task.FromResult(FakeWeb.Rawg.Error(HttpStatusCode.Unauthorized, "The API key is not found")));
+        _web.On("www.steamgriddb.com", "/api/v2/grids/", FakeWeb.Status(HttpStatusCode.Unauthorized));
         await _time.RunWithClock(AskSteamGridDb());
         Reopen();
         _library.Dispose();
 
+        // All of it happened, and the log says so.
         var log = Log();
         Assert.Contains("the SteamGridDB key was saved; check: Working", log);
-        Assert.Contains("the Twitch keys were saved; check: Working", log);
-        Assert.Contains("IGDB stopped for this run", log);
-        Assert.Contains("SteamGridDB stopped for this run: it did not answer in time", log);
-        Assert.Empty(FilesContaining(_dataFolder, _sgdbKey));
-        Assert.Empty(FilesContaining(_dataFolder, _clientId));
-        Assert.Empty(FilesContaining(_dataFolder, _secret));
-        Assert.Empty(FilesContaining(_dataFolder, token));
+        Assert.Contains("the RAWG key was saved; check: Working (19 genres", log);
+        Assert.Contains("\"Doom\" linked to RAWG 2454", log);
+        Assert.Contains("a RAWG answer about \"Quake\" could not be read (200 from api.rawg.io /api/games)", log);
+        Assert.Contains("a RAWG answer about \"Portal\" could not be read (400 from api.rawg.io /api/games)", log);
+        Assert.Contains("RAWG stopped for this run: it did not answer in time (no answer in time from api.rawg.io /api/games).", log);
+        Assert.Contains("RAWG stopped for this run: it could not be reached (no connection to api.rawg.io /api/games).", log);
+        Assert.Contains("RAWG stopped for this run: it asked for fewer requests (401 from api.rawg.io /api/games, which", log);
+        Assert.Contains("RAWG stopped for this run: the key was refused (401 from api.rawg.io /api/games).", log);
+        Assert.Contains("SteamGridDB stopped for this run: the key was refused", log);
+        // And neither key is anywhere: as it was typed, as an address has it, or in part.
+        Assert.Equal(KeyState.Refused.ToString(), Sql("SELECT value FROM settings WHERE key = 'rawg_key_state'"));
+        Assert.All(
+            [_sgdbKey, rawgKey, Uri.EscapeDataString(rawgKey), middle, "api.rawg.io/api/games?"],
+            text => Assert.Empty(FilesContaining(_dataFolder, text)));
+
+        void Add(params string[] names)
+        {
+            foreach (var name in names) _library.AddManualGame($@"C:\Games\{name}\game.exe", name);
+        }
+
+        async Task Start(FakeWeb.Answer answer)
+        {
+            Reopen();
+            _web.On("api.rawg.io", "/api/games", answer);
+            _library.StartOnlineSources();
+            await _time.RunWithClock(_library.Online.Pass);
+        }
     }
 
     // A request of SteamGridDB's, as the pass sends one.
     Task<WebAnswer> AskSteamGridDb() => _library.AskAsync(
-        OnlineSource.SteamGridDb, keys => Library.SteamGridDbRequest(keys[0], "/grids/steam/570"), interactive: false);
+        OnlineSource.SteamGridDb, key => Library.SteamGridDbRequest(key, "/grids/steam/570"), interactive: false);
 
-    // A request of IGDB's, as the pass sends one.
-    Task<WebAnswer> AskIgdb() => _library.AskIgdbAsync("games", "fields name; where id = 7351;", interactive: false);
-
-    void SaveTwitchKeys()
-    {
-        _library.SetKey(OnlineKey.TwitchClientId, _clientId);
-        _library.SetKey(OnlineKey.TwitchClientSecret, _secret);
-    }
-
-    static string StateRow(OnlineSource source) => source == OnlineSource.Igdb ? "igdb_key_state" : "sgdb_key_state";
-
-    // A form body, by name.
-    static Dictionary<string, string> Form(string? body) => body!.Split('&')
-        .Select(pair => pair.Split('='))
-        .ToDictionary(pair => WebUtility.UrlDecode(pair[0]), pair => WebUtility.UrlDecode(pair[1]));
+    // A request of RAWG's, as the pass sends one.
+    Task<WebAnswer> AskRawg() =>
+        _library.AskAsync(OnlineSource.Rawg, key => Rawg.SearchRequest(key, "Doom"), interactive: false);
 
     // Every log so far. The library may be writing a line at this very moment.
     string Log() => string.Concat(Directory.GetFiles(Path.Combine(_dataFolder, "logs")).Select(file =>
@@ -587,12 +497,6 @@ public sealed class KeyTests : IDisposable
         using var reader = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
         return reader.ReadToEnd();
     }));
-
-    // As the token is kept once the launcher asks Twitch for one: encrypted as the keys are, its expiry plain.
-    void StoreToken(string token) => Sql(
-        $"""
-        INSERT INTO settings (key, value) VALUES ('igdb_token', '{Secrets.Protect(token)}'), ('igdb_token_expires', '4102444800')
-        """);
 
     object? Sql(string sql)
     {

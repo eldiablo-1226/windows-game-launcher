@@ -24,8 +24,7 @@ public sealed class PassTests : IDisposable
 
     // Made up, and different in every run.
     readonly string _sgdbKey = $"sgdb{Guid.NewGuid():N}";
-    readonly string _clientId = $"client{Guid.NewGuid():N}";
-    readonly string _secret = $"secret{Guid.NewGuid():N}";
+    readonly string _rawgKey = $"rawg{Guid.NewGuid():N}";
 
     public PassTests()
     {
@@ -55,25 +54,29 @@ public sealed class PassTests : IDisposable
         _library = Open();
     }
 
-    void SaveAllKeys()
+    void SaveBothKeys()
     {
         _library.SetKey(OnlineKey.SteamGridDb, _sgdbKey);
-        _library.SetKey(OnlineKey.TwitchClientId, _clientId);
-        _library.SetKey(OnlineKey.TwitchClientSecret, _secret);
+        _library.SetKey(OnlineKey.Rawg, _rawgKey);
     }
 
-    // Games added by hand, with no cover: their executables do not exist.
-    void AddGames(int count)
-    {
-        for (var game = 1; game <= count; game++) _library.AddManualGame($@"C:\Games\Game {game}\game.exe", $"Game {game}");
-    }
+    // Games added by hand, "Game 1" to "Game {count}", with no cover: their executables do not exist. Their ids.
+    List<long> AddGames(int count) =>
+    [
+        .. Enumerable.Range(1, count).Select(game =>
+            _library.AddManualGame($@"C:\Games\Game {game}\game.exe", $"Game {game}").Game!.Id),
+    ];
+
+    // RAWG finds "Game 1" to "Game {count}", each by its name, and has its number as its id there.
+    void AnswerRawg(int count) => _web.AnswerRawg(Enumerable.Range(1, count)
+        .ToDictionary(game => $"Game {game}", game => new[] { new FakeWeb.Rawg.Record(game, $"Game {game}") }));
 
     // --- Start (R8).
 
     [Fact]
     public async Task Nothing_is_sent_before_StartOnlineSources_which_returns_at_once_while_another_thread_holds_the_lock()
     {
-        SaveAllKeys();
+        SaveBothKeys();
         AddGames(3);
         _library.AskOnlineAgain(); // what would start a pass, before the start
         Assert.Equal(0, _library.Online.PassesBegun);
@@ -94,10 +97,11 @@ public sealed class PassTests : IDisposable
         _library.StartOnlineSources();
         call.Stop();
         holder.Join();
-        await _library.Online.Pass.WaitAsync(TimeSpan.FromSeconds(10));
+        await _time.RunWithClock(_library.Online.Pass);
 
         Assert.True(call.Elapsed < TimeSpan.FromMilliseconds(50), $"StartOnlineSources took {call.ElapsedMilliseconds} ms.");
         Assert.Equal(1, _library.Online.PassesBegun);
+        Assert.NotEmpty(_web.Sent);
     }
 
     // --- Again (N1).
@@ -105,7 +109,7 @@ public sealed class PassTests : IDisposable
     [Fact]
     public async Task Something_asking_for_a_pass_while_one_runs_runs_it_once_more_and_then_the_passes_stop()
     {
-        SaveAllKeys();
+        SaveBothKeys();
         // The pass is held at its start, at the lock, while two things ask for another.
         var release = new ManualResetEventSlim();
         var held = new ManualResetEventSlim();
@@ -141,23 +145,23 @@ public sealed class PassTests : IDisposable
     [Fact]
     public async Task Games_are_pending_for_each_usable_source_except_those_it_skips_and_none_for_a_stopped_source()
     {
-        // Steam games, which IGDB's step for Steam games asks about, and which have no cover.
-        var ids = IgdbTests.AddSteamGames(_dataFolder, ("620", "Portal 2"), ("220", "Half-Life 2"), ("570", "Dota 2"));
+        var ids = AddGames(3);
+        RawgTests.AddSteamGames(_dataFolder, ("620", "Portal 2")); // which RAWG is not asked about
         Assert.All(Enum.GetValues<OnlineSource>(), source => Assert.Equal(0, _library.CountPending(source))); // no keys
 
-        SaveAllKeys();
-        Assert.Equal(3, _library.CountPending(OnlineSource.Igdb));
-        Assert.Equal(3, _library.CountPending(OnlineSource.SteamGridDb)); // none has a cover
+        SaveBothKeys();
+        Assert.Equal(3, _library.CountPending(OnlineSource.Rawg));
+        Assert.Equal(4, _library.CountPending(OnlineSource.SteamGridDb)); // none has a cover
         Assert.Equal(0, _library.CountPending(OnlineSource.SteamStore)); // asked from a page only
 
-        _library.Online.Skip(OnlineSource.Igdb, ids[0]);
-        Assert.Equal(2, _library.CountPending(OnlineSource.Igdb));
-        Assert.Equal(3, _library.CountPending(OnlineSource.SteamGridDb)); // skipped by IGDB only
+        _library.Online.Skip(OnlineSource.Rawg, ids[0]);
+        Assert.Equal(2, _library.CountPending(OnlineSource.Rawg));
+        Assert.Equal(4, _library.CountPending(OnlineSource.SteamGridDb)); // skipped by RAWG only
 
-        _web.FailAll(OnlineSource.Igdb, FakeWeb.Unreachable);
-        await _library.AskIgdbAsync("games", "fields name;", interactive: false);
-        Assert.Equal(0, _library.CountPending(OnlineSource.Igdb));
-        Assert.Equal(3, _library.CountPending(OnlineSource.SteamGridDb));
+        _web.FailAll(OnlineSource.Rawg, FakeWeb.Unreachable);
+        await AskRawg();
+        Assert.Equal(0, _library.CountPending(OnlineSource.Rawg));
+        Assert.Equal(4, _library.CountPending(OnlineSource.SteamGridDb));
     }
 
     // --- Source stops (class 3).
@@ -175,8 +179,8 @@ public sealed class PassTests : IDisposable
     public async Task A_source_that_times_out_cannot_be_reached_or_fails_stops_for_the_run_stores_nothing_and_is_pending_at_the_next_start(
         string how, OnlineFailure failure)
     {
-        SaveAllKeys();
-        IgdbTests.AddSteamGames(_dataFolder, ("620", "Portal 2"), ("220", "Half-Life 2"), ("570", "Dota 2"));
+        SaveBothKeys();
+        AddGames(3);
         FakeWeb.Answer fails = how switch
         {
             "timeout" => FakeWeb.TimesOut,
@@ -187,41 +191,39 @@ public sealed class PassTests : IDisposable
                 Headers = { Location = new("https://www.steamgriddb.com/elsewhere") },
             }),
         };
-        _web.FailAll(OnlineSource.Igdb, fails);
+        _web.FailAll(OnlineSource.Rawg, fails);
         _web.FailAll(OnlineSource.SteamGridDb, fails);
         var settings = Sql("SELECT group_concat(key || '=' || value, ';') FROM (SELECT * FROM settings ORDER BY key)");
 
         await AskBoth();
         await AskBoth(); // stopped: nothing more is sent
 
-        Assert.Equal(2, _web.Sent.Count); // Twitch's token service, and SteamGridDB
-        Assert.Equal(
-            [(OnlineSource.Igdb, failure), (OnlineSource.SteamGridDb, failure)],
-            _failures.OrderBy(each => each.Item1.ToString()));
-        Assert.Equal(0, _library.CountPending(OnlineSource.Igdb));
+        Assert.Equal(2, _web.Sent.Count); // one to each
+        Assert.Equal([(OnlineSource.Rawg, failure), (OnlineSource.SteamGridDb, failure)], _failures);
+        Assert.Equal(0, _library.CountPending(OnlineSource.Rawg));
         Assert.Equal(0, _library.CountPending(OnlineSource.SteamGridDb));
         // Nothing stored: no online data, and the keys as they were.
         Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online"));
         Assert.Equal(settings, Sql("SELECT group_concat(key || '=' || value, ';') FROM (SELECT * FROM settings ORDER BY key)"));
-        Assert.Contains("Online: IGDB stopped for this run: ", Log());
+        Assert.Contains("Online: RAWG stopped for this run: ", Log());
         Assert.Contains("Online: SteamGridDB stopped for this run: ", Log());
 
         Reopen();
 
-        Assert.Equal(3, _library.CountPending(OnlineSource.Igdb));
+        Assert.Equal(3, _library.CountPending(OnlineSource.Rawg));
         Assert.Equal(3, _library.CountPending(OnlineSource.SteamGridDb));
-        Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Igdb));
+        Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Rawg));
         Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.SteamGridDb));
     }
 
     [Fact]
     public async Task A_request_the_player_waits_for_that_times_out_does_not_stop_its_source()
     {
-        SaveAllKeys();
+        SaveBothKeys();
         _web.FailAll(OnlineSource.SteamGridDb, FakeWeb.TimesOut);
 
         var answer = await _library.AskAsync(
-            OnlineSource.SteamGridDb, keys => Library.SteamGridDbRequest(keys[0], "/heroes/steam/570"), interactive: true);
+            OnlineSource.SteamGridDb, key => Library.SteamGridDbRequest(key, "/heroes/steam/570"), interactive: true);
 
         Assert.Equal(WebResult.TimedOut, answer.Result);
         Assert.False(_library.Online.IsStopped(OnlineSource.SteamGridDb));
@@ -233,17 +235,15 @@ public sealed class PassTests : IDisposable
     [Fact]
     public async Task With_every_host_unreachable_each_keyed_source_tells_once_the_Steam_store_only_logs_and_the_library_works()
     {
-        SaveAllKeys();
+        SaveBothKeys();
         AddGames(2);
-        IgdbTests.AddSteamGames(_dataFolder, ("620", "Portal 2"), ("220", "Half-Life 2"));
         foreach (var source in Enum.GetValues<OnlineSource>()) _web.FailAll(source, FakeWeb.Unreachable);
 
-        // The pass asks IGDB about the Steam games: its first request, for a token, finds no connection, and IGDB
-        // stops. Nothing is written.
+        // The pass searches RAWG for the first game, finds no connection, and RAWG stops. Nothing is written.
         _library.StartOnlineSources();
         await _time.RunWithClock(_library.Online.Pass);
-        Assert.Equal(["id.twitch.tv"], _web.Sent.Select(request => request.Uri.Host));
-        Assert.Equal([(OnlineSource.Igdb, OnlineFailure.Unreachable)], _failures);
+        Assert.Equal(["api.rawg.io"], _web.Sent.Select(request => request.Uri.Host));
+        Assert.Equal([(OnlineSource.Rawg, OnlineFailure.Unreachable)], _failures);
 
         // What the other steps send, as they will send it: each source asked twice.
         for (var each = 0; each < 2; each++)
@@ -255,20 +255,19 @@ public sealed class PassTests : IDisposable
         }
 
         Assert.Equal(
-            [(OnlineSource.Igdb, OnlineFailure.Unreachable), (OnlineSource.SteamGridDb, OnlineFailure.Unreachable)],
-            _failures.OrderBy(each => each.Item1.ToString()));
+            [(OnlineSource.Rawg, OnlineFailure.Unreachable), (OnlineSource.SteamGridDb, OnlineFailure.Unreachable)], _failures);
         Assert.Contains(
             "Online: the Steam store stopped for this run: it could not be reached (no connection to " +
             "store.steampowered.com /api/appdetails).", Log());
-        Assert.Contains("Online: IGDB stopped for this run: it could not be reached (no connection to id.twitch.tv /oauth2/token).", Log());
-        Assert.Single(_web.Sent, request => request.Uri.Host == "id.twitch.tv"); // stopped: never asked again
+        Assert.Contains("Online: RAWG stopped for this run: it could not be reached (no connection to api.rawg.io /api/games).", Log());
+        Assert.Single(_web.Sent, request => request.Uri.Host == "api.rawg.io"); // stopped: never asked again
         // The library goes on: its games, a search, a flag; and nothing was written by the sources.
         Assert.Equal(["Game 1", "Game 2"], _library.GetGames(search: "game").Select(game => game.Name));
         _library.SetFavorite(_library.GetGames()[0], true);
         Assert.Single(_library.GetGames(view: View.Favorites));
         Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online"));
         Assert.Equal(0L, Sql("SELECT COUNT(*) FROM game_genres"));
-        Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Igdb));
+        Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Rawg));
         Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.SteamGridDb));
     }
 
@@ -294,8 +293,8 @@ public sealed class PassTests : IDisposable
     [Theory]
     [InlineData(OnlineSource.SteamGridDb, true)]
     [InlineData(OnlineSource.SteamGridDb, false)]
-    [InlineData(OnlineSource.Igdb, true)]
-    [InlineData(OnlineSource.Igdb, false)]
+    [InlineData(OnlineSource.Rawg, true)]
+    [InlineData(OnlineSource.Rawg, false)]
     public async Task Closing_the_library_while_a_key_check_waits_costs_nothing_and_writes_and_logs_nothing_after(
         OnlineSource source, bool seesCancel)
     {
@@ -307,24 +306,23 @@ public sealed class PassTests : IDisposable
         TaskScheduler.UnobservedTaskException += Unobserved;
         try
         {
-            SaveAllKeys();
+            SaveBothKeys();
             var held = source == OnlineSource.SteamGridDb
                 ? _web.Hold("www.steamgriddb.com", "/api/v2/heroes/steam/220", seesCancel)
-                : _web.Hold("id.twitch.tv", "/oauth2/token", seesCancel);
+                : _web.Hold("api.rawg.io", "/api/genres", seesCancel);
             var check = _library.CheckKeyAsync(source);
             await held.Arrived;
 
             _library.Dispose();
             var logAtClose = Log();
-            held.Release(source == OnlineSource.SteamGridDb ? FakeWeb.Sgdb.Heroes() : FakeWeb.Twitch.Token("made-up-token"));
+            held.Release(source == OnlineSource.SteamGridDb ? FakeWeb.Sgdb.Heroes() : FakeWeb.Rawg.Genres());
             var state = await check.WaitAsync(TimeSpan.FromSeconds(10));
 
             Assert.Equal(KeyState.Missing, state); // what a closed library says of every key
             await Task.Delay(100); // anything still to come would come by now
             Assert.Equal(logAtClose, Log());
             Assert.False(File.Exists(Path.Combine(_dataFolder, "crashed")));
-            Assert.Equal("Unchecked", Sql($"SELECT value FROM settings WHERE key = '{(source == OnlineSource.Igdb ? "igdb" : "sgdb")}_key_state'"));
-            Assert.Equal(0L, Sql("SELECT COUNT(*) FROM settings WHERE key = 'igdb_token'"));
+            Assert.Equal("Unchecked", Sql($"SELECT value FROM settings WHERE key = '{(source == OnlineSource.Rawg ? "rawg" : "sgdb")}_key_state'"));
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
@@ -337,9 +335,12 @@ public sealed class PassTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Closing_the_library_while_the_pass_waits_for_IGDB_costs_nothing_and_writes_and_logs_nothing_after(bool seesCancel)
+    [InlineData("/api/games", true)] // a search
+    [InlineData("/api/games", false)]
+    [InlineData("/api/games/1", true)] // the details of what it found
+    [InlineData("/api/games/1", false)]
+    public async Task Closing_the_library_while_the_pass_waits_for_RAWG_costs_nothing_and_writes_and_logs_nothing_after(
+        string path, bool seesCancel)
     {
         var unseen = new List<Exception>();
         void Unobserved(object? sender, UnobservedTaskExceptionEventArgs e)
@@ -349,24 +350,25 @@ public sealed class PassTests : IDisposable
         TaskScheduler.UnobservedTaskException += Unobserved;
         try
         {
-            SaveAllKeys();
-            IgdbTests.AddSteamGames(_dataFolder, ("620", "Portal 2"), ("220", "Half-Life 2"));
-            _web.AnswerIgdb(new Dictionary<string, long[]> { ["620"] = [72], ["220"] = [233] }, new Dictionary<long, FakeWeb.Igdb.Game>());
-            var held = _web.Hold("api.igdb.com", "/v4/external_games", seesCancel);
+            SaveBothKeys();
+            AddGames(2);
+            AnswerRawg(2);
+            var held = _web.Hold("api.rawg.io", path, seesCancel);
             _library.StartOnlineSources();
             await _time.RunWithClock(held.Arrived);
             var pass = _library.Online.Pass;
 
             _library.Dispose();
             var logAtClose = Log();
-            held.Release(FakeWeb.Igdb.ExternalGames((72, "620"), (233, "220")));
+            var found = new FakeWeb.Rawg.Record(1, "Game 1");
+            held.Release(path == "/api/games" ? FakeWeb.Rawg.Search(_web.Sent[0].Uri, found) : FakeWeb.Rawg.Game(found));
             await pass.WaitAsync(TimeSpan.FromSeconds(10)); // ends, and without an exception
 
             await Task.Delay(100); // anything still to come would come by now
             Assert.Equal(logAtClose, Log());
             Assert.False(File.Exists(Path.Combine(_dataFolder, "crashed")));
             Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online"));
-            Assert.Single(_web.Sent, request => request.Uri.Host == "api.igdb.com");
+            Assert.Equal(path, _web.Sent[^1].Uri.AbsolutePath); // nothing was asked after it
             Assert.Empty(_failures);
             GC.Collect();
             GC.WaitForPendingFinalizers();
@@ -379,33 +381,32 @@ public sealed class PassTests : IDisposable
         }
     }
 
-    // --- Order (K1): IGDB about every pending game, then SteamGridDB.
+    // --- Order (K1): RAWG about every pending game, then SteamGridDB.
 
     [Fact]
-    public async Task IGDB_is_asked_about_every_pending_Steam_game_before_SteamGridDB_is_asked_anything()
+    public async Task RAWG_is_asked_about_every_pending_game_before_SteamGridDB_is_asked_anything()
     {
-        SaveAllKeys();
-        var apps = Enumerable.Range(1, 600).Select(app => $"{app}").ToList();
-        IgdbTests.AddSteamGames(_dataFolder, [.. apps.Select(app => (app, $"Game {app}"))]);
-        _web.AnswerIgdb(apps.ToDictionary(app => app, app => new[] { long.Parse(app) * 10 }), new Dictionary<long, FakeWeb.Igdb.Game>());
+        SaveBothKeys();
+        AddGames(60);
+        AnswerRawg(60);
         _web.On("www.steamgriddb.com", "/api/v2/", () => FakeWeb.Sgdb.Grids());
-        // A stand-in for SteamGridDB's step, which asks for one grid and notes what IGDB had still to be asked.
+        // A stand-in for SteamGridDB's step, which asks for one grid and notes what RAWG had still to be asked.
         var pendingThen = new List<int>();
         _library.SteamGridDbStep = async () =>
         {
-            pendingThen.Add(_library.CountPending(OnlineSource.Igdb));
+            pendingThen.Add(_library.CountPending(OnlineSource.Rawg));
             await _library.AskAsync(
-                OnlineSource.SteamGridDb, keys => Library.SteamGridDbRequest(keys[0], "/grids/steam/1"), interactive: false);
+                OnlineSource.SteamGridDb, key => Library.SteamGridDbRequest(key, "/grids/steam/1"), interactive: false);
         };
 
         _library.StartOnlineSources();
-        await _time.RunWithClock(_library.Online.Pass);
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
 
         var hosts = _web.Sent.Select(request => request.Uri.Host).ToList();
-        Assert.Equal(6, hosts.Count(host => host == "api.igdb.com")); // three chunks of 250, 250 and 100
-        Assert.True(hosts.LastIndexOf("api.igdb.com") < hosts.IndexOf("www.steamgriddb.com"));
+        Assert.Equal(120, hosts.Count(host => host == "api.rawg.io")); // a search and the details for each
+        Assert.True(hosts.LastIndexOf("api.rawg.io") < hosts.IndexOf("www.steamgriddb.com"));
         Assert.Equal([0], pendingThen);
-        Assert.Equal(600L, Sql("SELECT COUNT(*) FROM online WHERE link_rule = 'appid'"));
+        Assert.Equal(60L, Sql("SELECT COUNT(*) FROM online WHERE link_rule = 'exact'"));
     }
 
     // --- What starts a pass, once the online sources were started (D1).
@@ -413,19 +414,22 @@ public sealed class PassTests : IDisposable
     [Fact]
     public async Task A_refresh_that_saved_new_games_starts_a_pass_and_another_once_Steams_covers_are_settled()
     {
-        SaveAllKeys();
-        _web.AnswerIgdb(new Dictionary<string, long[]> { ["620"] = [72] }, new Dictionary<long, FakeWeb.Igdb.Game>());
+        SaveBothKeys();
+        AnswerRawg(1);
         _library.StartOnlineSources();
         await _time.RunWithClock(_library.Online.Pass);
         Assert.False(_library.Online.CoversSettled("Steam"));
         Assert.Equal(1, _library.Online.PassesBegun);
+        // A game added by hand that waits to be asked about, put where it starts no pass itself.
+        Sql("INSERT INTO games (source, source_key, name, executable) VALUES ('Manual', 'G1', 'Game 1', 'C:\\Games\\Game 1\\game.exe')");
 
         // A new game: one pass for it, one for the covers. Never the player's Steam: a made-up one.
         _library.Integrations[0] = new FoundSteam(new FoundGame("620", "Portal 2", @"C:\Steam\steamapps\common\Portal 2"));
         await _library.Refresh();
         await _time.RunWithClock(Until(() => _library.Online.PassesBegun == 3 && _library.Online.Pass.IsCompleted));
 
-        Assert.Equal(LinkState.Linked, _library.GetInfo(_library.GetGames().Single()).Link);
+        Assert.Equal(LinkState.Linked, _library.GetInfo(_library.GetGames().Single(game => game.Name == "Game 1")).Link);
+        Assert.Equal(LinkState.NotAsked, _library.GetInfo(_library.GetGames().Single(game => game.Name == "Portal 2")).Link);
         Assert.True(_library.Online.CoversSettled("Steam"));
 
         // Nothing new: the covers' pass alone.
@@ -438,24 +442,21 @@ public sealed class PassTests : IDisposable
     [Fact]
     public async Task A_key_that_checks_as_working_starts_a_pass_and_one_that_is_refused_does_not()
     {
+        AddGames(1);
         _library.StartOnlineSources();
         await _library.Online.Pass.WaitAsync(TimeSpan.FromSeconds(10));
-        var game = IgdbTests.AddSteamGames(_dataFolder, ("620", "Portal 2"))[0];
-        _library.SetKey(OnlineKey.TwitchClientId, _clientId);
-        _library.SetKey(OnlineKey.TwitchClientSecret, _secret);
-        _web.On("id.twitch.tv", "/oauth2/token", FakeWeb.Status(HttpStatusCode.Forbidden));
-        Assert.Equal(KeyState.Refused, await _time.RunWithClock(_library.CheckKeyAsync(OnlineSource.Igdb)));
+        _library.SetKey(OnlineKey.Rawg, _rawgKey);
+        _web.On("api.rawg.io", "/api/genres", () => FakeWeb.Rawg.Error(HttpStatusCode.Unauthorized, "The API key is not found"));
+        Assert.Equal(KeyState.Refused, await _time.RunWithClock(_library.CheckKeyAsync(OnlineSource.Rawg)));
         await Task.Delay(100);
-        Assert.Equal(1, _library.Online.PassesBegun); // saving keys starts none, nor does a refused key
+        Assert.Equal(1, _library.Online.PassesBegun); // saving a key starts none, nor does a refused one
 
-        _library.SetKey(OnlineKey.TwitchClientSecret, _secret);
-        _web.AnswerIgdb(new Dictionary<string, long[]> { ["620"] = [72] }, new Dictionary<long, FakeWeb.Igdb.Game>());
-        Assert.Equal(KeyState.Working, await _time.RunWithClock(_library.CheckKeyAsync(OnlineSource.Igdb)));
+        _library.SetKey(OnlineKey.Rawg, _rawgKey);
+        AnswerRawg(1);
+        Assert.Equal(KeyState.Working, await _time.RunWithClock(_library.CheckKeyAsync(OnlineSource.Rawg)));
         await _time.RunWithClock(Until(() => _library.Online.PassesBegun == 2 && _library.Online.Pass.IsCompleted));
 
-        Assert.Equal(LinkState.Linked, _library.GetInfo(_library.GetGames().Single(each => each.Id == game)).Link);
-        // The pass took the token the check was given.
-        Assert.Equal(2, _web.Sent.Count(request => request.Uri.AbsolutePath == "/oauth2/token"));
+        Assert.Equal(LinkState.Linked, _library.GetInfo(_library.GetGames().Single()).Link);
     }
 
     // Steam as a refresh finds it, made up.
@@ -472,12 +473,15 @@ public sealed class PassTests : IDisposable
         while (!done()) await Task.Delay(5);
     }
 
+    // A request to RAWG, as the pass sends one.
+    Task AskRawg() => _library.AskAsync(OnlineSource.Rawg, key => Rawg.SearchRequest(key, "Game 1"), interactive: false);
+
     // A request to each keyed source, as the pass sends one.
     async Task AskBoth()
     {
-        await _library.AskIgdbAsync("games", "fields name;", interactive: false);
+        await AskRawg();
         await _library.AskAsync(
-            OnlineSource.SteamGridDb, keys => Library.SteamGridDbRequest(keys[0], "/grids/steam/570"), interactive: false);
+            OnlineSource.SteamGridDb, key => Library.SteamGridDbRequest(key, "/grids/steam/570"), interactive: false);
     }
 
     object? Sql(string sql)

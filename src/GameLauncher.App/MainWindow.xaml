@@ -485,11 +485,10 @@
                                                  Click="OpenLogFolder_Click" />
                             </Grid>
 
-                            <!-- The online sources, each on the player's own keys: what it gives and where its keys are
-                                 had, then its fields, Save and Remove, and what is known of the saved keys, said aloud as
-                                 it changes. A saved key is never shown: its field is empty and says that a key is saved.
-                                 Save with every field of a source empty removes its keys; a field left empty beside a
-                                 filled one keeps its key. -->
+                            <!-- The online sources, each on the player's own key: what it gives and where its key is had,
+                                 then its field, Save and Remove, and what is known of the saved key, said aloud as it
+                                 changes. A saved key is never shown: its field is empty and says that a key is saved.
+                                 Save with an empty field removes the key. -->
                             <TextBlock x:Uid="OnlineSourcesHeader" Margin="0,20,0,4" Style="{StaticResource BodyStrongTextBlockStyle}"
                                        AutomationProperties.HeadingLevel="Level2" />
                             <Grid Style="{StaticResource Card}" RowSpacing="12">
@@ -543,13 +542,11 @@
                                 </Grid.RowDefinitions>
                                 <FontIcon Glyph="&#xE8FD;" FontSize="20" />
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <TextBlock x:Uid="IgdbHeader" />
-                                    <TextBlock x:Uid="IgdbHint" Style="{StaticResource CardHint}" />
+                                    <TextBlock x:Uid="RawgHeader" />
+                                    <TextBlock x:Uid="RawgHint" Style="{StaticResource CardHint}" />
                                 </StackPanel>
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <HyperlinkButton x:Uid="TwitchApplicationLink" NavigateUri="https://dev.twitch.tv/console/apps" />
-                                    <HyperlinkButton x:Uid="IgdbKeysHowLink" NavigateUri="https://api-docs.igdb.com/#account-creation" />
-                                </StackPanel>
+                                <HyperlinkButton x:Uid="RawgKeyLink" Grid.Column="2" VerticalAlignment="Center"
+                                                 NavigateUri="https://rawg.io/apidocs" />
                                 <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" RowSpacing="8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" MaxWidth="400" />
@@ -558,20 +555,16 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
-                                    <TextBox x:Name="TwitchClientIdBox" x:Uid="TwitchClientIdBox" IsSpellCheckEnabled="False"
-                                             IsTextPredictionEnabled="False"
-                                             PlaceholderText="{x:Bind ViewModel.TwitchClientIdPlaceholder, Mode=OneWay}" />
-                                    <PasswordBox x:Name="TwitchClientSecretBox" x:Uid="TwitchClientSecretBox" Grid.Row="1"
-                                                 PlaceholderText="{x:Bind ViewModel.TwitchClientSecretPlaceholder, Mode=OneWay}" />
-                                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
-                                        <Button x:Uid="SaveTwitchKeysButton" Style="{StaticResource AccentButtonStyle}"
-                                                Click="SaveTwitchKeys_Click" />
-                                        <Button x:Uid="RemoveTwitchKeysButton" Click="RemoveTwitchKeys_Click" />
+                                    <PasswordBox x:Name="RawgKeyBox" x:Uid="RawgKeyBox"
+                                                 PlaceholderText="{x:Bind ViewModel.RawgKeyPlaceholder, Mode=OneWay}" />
+                                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                                        <Button x:Uid="SaveRawgKeyButton" Style="{StaticResource AccentButtonStyle}"
+                                                Click="SaveRawgKey_Click" />
+                                        <Button x:Uid="RemoveRawgKeyButton" Click="RemoveRawgKey_Click" />
                                     </StackPanel>
-                                    <TextBlock x:Name="IgdbKeyState" Grid.Row="3" Style="{StaticResource CardHint}"
-                                               Text="{x:Bind ViewModel.IgdbKeyText, Mode=OneWay}"
+                                    <TextBlock x:Name="RawgKeyState" Grid.Row="2" Style="{StaticResource CardHint}"
+                                               Text="{x:Bind ViewModel.RawgKeyText, Mode=OneWay}"
                                                AutomationProperties.LiveSetting="Polite" />
                                 </Grid>
                             </Grid>
@@ -580,10 +573,8 @@
                                  Its parts touch, the lines broken inside their tags: white space between them would be
                                  shown as a space, and the strings carry their own. -->
                             <TextBlock x:Uid="SteamStoreHint" Margin="0,4,0,0" Style="{StaticResource CardHint}" />
-                            <TextBlock Style="{StaticResource CardHint}"><Run x:Uid="AttributionIgdb" /><Hyperlink
-                                NavigateUri="https://www.igdb.com/"><Run Text="IGDB.com" /></Hyperlink><Run
-                                x:Uid="AttributionTerms" /><Hyperlink NavigateUri="https://legal.twitch.com/legal/developer-agreement/"><Run
-                                x:Uid="AttributionAgreement" /></Hyperlink><Run x:Uid="AttributionArt" /><Hyperlink
+                            <TextBlock Style="{StaticResource CardHint}"><Run x:Uid="AttributionData" /><Hyperlink
+                                NavigateUri="https://rawg.io/"><Run Text="RAWG" /></Hyperlink><Run x:Uid="AttributionArt" /><Hyperlink
                                 NavigateUri="https://www.steamgriddb.com/"><Run Text="SteamGridDB" /></Hyperlink><Run
                                 x:Uid="AttributionStore" /><Hyperlink NavigateUri="https://store.steampowered.com/"><Run
                                 x:Uid="AttributionStoreName" /></Hyperlink><Run x:Uid="AttributionEnd" /></TextBlock>

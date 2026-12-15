@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using System.Web;
 using GameLauncher.Core;
 using Microsoft.Extensions.Time.Testing;
 
@@ -44,7 +44,7 @@ sealed class FakeWeb(TimeProvider? time = null) : HttpMessageHandler
     /// <summary>The hosts each source may be asked at.</summary>
     public static string[] HostsOf(OnlineSource source) => source switch
     {
-        OnlineSource.Igdb => ["id.twitch.tv", "api.igdb.com"],
+        OnlineSource.Rawg => ["api.rawg.io"],
         OnlineSource.SteamGridDb => ["www.steamgriddb.com", "cdn2.steamgriddb.com"],
         _ => ["store.steampowered.com"],
     };
@@ -137,112 +137,79 @@ sealed class FakeWeb(TimeProvider? time = null) : HttpMessageHandler
     /// <summary>An answer with a status and nothing in it.</summary>
     public static Answer Status(HttpStatusCode status) => (_, _) => Task.FromResult(new HttpResponseMessage(status));
 
-    /// <summary>A JSON answer, with a 200.</summary>
-    public static HttpResponseMessage Json(object value) =>
-        new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json") };
+    /// <summary>A JSON answer, with a 200 unless the test says otherwise.</summary>
+    public static HttpResponseMessage Json(object value, HttpStatusCode status = HttpStatusCode.OK) =>
+        Text(JsonSerializer.Serialize(value), status);
+
+    /// <summary>An answer of this very text, with a 200 unless the test says otherwise.</summary>
+    public static HttpResponseMessage Text(string body, HttpStatusCode status = HttpStatusCode.OK) =>
+        new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
     // --- What each service answers, as its documentation and live answers show it.
 
-    /// <summary>Twitch's token service, <c>id.twitch.tv/oauth2/token</c>.</summary>
-    public static class Twitch
-    {
-        /// <summary>A token, which lives for 60 days unless the test says otherwise.</summary>
-        public static HttpResponseMessage Token(string token, long expiresIn = 5_184_000) =>
-            Json(new { access_token = token, expires_in = expiresIn, token_type = "bearer" });
-    }
-
-    /// <summary>IGDB's API, <c>api.igdb.com/v4</c>.</summary>
-    public static class Igdb
+    /// <summary>RAWG's API, <c>api.rawg.io/api</c>, which takes its key in the address.</summary>
+    public static class Rawg
     {
         /// <summary>
-        /// A game as <c>/v4/games</c> describes it, with the fields the launcher asks for. Its developers and
-        /// <paramref name="Publishers"/> are its involved companies, only the first marked as developers.
-        /// <paramref name="External"/> are its records in other stores, which a search asks for: the store's number
-        /// among IGDB's external game sources (Steam's is 1) and the game's id there.
+        /// What RAWG has on a game. A search says its id, name, day of release and number of ratings; the details have
+        /// the rest too. What is null here RAWG writes as null, or as an empty list.
         /// </summary>
-        public sealed record Game(
-            long Id, string Name, string? Summary = null, long? Released = null, string[]? Developers = null,
-            string[]? Publishers = null, (long Id, string Name)[]? Genres = null, int? Ratings = null,
-            (int Source, string Uid)[]? External = null);
+        public sealed record Record(
+            long Id, string Name, string? Released = null, int Ratings = 0, string? Description = null,
+            string[]? Developers = null, (long Id, string Name)[]? Genres = null);
 
-        /// <summary>An answer of <c>/v4/external_games</c>: for each entry, the IGDB game and the store's id.</summary>
-        public static HttpResponseMessage ExternalGames(params (long Game, string Uid)[] entries) =>
-            Json(entries.Select((entry, at) => new { id = 100_000 + at, game = entry.Game, uid = entry.Uid }));
+        /// <summary>The answer of <c>/genres</c>: the nineteen RAWG has, not in the order of their ids.</summary>
+        public static HttpResponseMessage Genres() => Page(null,
+        [
+            Named(4, "Action"), Named(51, "Indie"), Named(3, "Adventure"), Named(5, "RPG"), Named(10, "Strategy"),
+            Named(2, "Shooter"), Named(40, "Casual"), Named(14, "Simulation"), Named(7, "Puzzle"), Named(11, "Arcade"),
+            Named(83, "Platformer"), Named(59, "Massively multiplayer"), Named(1, "Racing"), Named(15, "Sports"),
+            Named(6, "Fighting"), Named(19, "Family"), Named(28, "Board games"), Named(17, "Card"), Named(34, "Educational"),
+        ]);
 
         /// <summary>
-        /// The answer of <c>/v4/external_games</c> to <paramref name="query"/> from a made-up record of Steam apps: the
-        /// IGDB games each app id is. An app id the record lacks has no entry, as IGDB has none for it.
+        /// The answer of a search asked at <paramref name="address"/>: the games found, in RAWG's order. Its link to the
+        /// next page is that address, with the key in it.
         /// </summary>
-        public static HttpResponseMessage ExternalGames(IReadOnlyDictionary<string, long[]> steam, string query) =>
-            ExternalGames([.. AppIds(query).SelectMany(uid => steam.GetValueOrDefault(uid, []).Select(game => (game, uid)))]);
+        public static HttpResponseMessage Search(Uri address, params IEnumerable<Record> found) => Page(
+            $"{address.AbsoluteUri}&page=2",
+            found.Select(game => new { id = game.Id, name = game.Name, released = game.Released, ratings_count = game.Ratings }));
 
-        /// <summary>An answer of <c>/v4/games</c>. What a game has nothing for is left out, as IGDB leaves it out.</summary>
-        public static HttpResponseMessage Games(IEnumerable<Game> games) => Json(games.Select(game =>
+        /// <summary>The answer of <c>/games/{id}</c>.</summary>
+        public static HttpResponseMessage Game(Record game) => Json(new
         {
-            var fields = new Dictionary<string, object> { ["id"] = game.Id, ["name"] = game.Name };
-            if (game.Summary is { } summary) fields["summary"] = summary;
-            if (game.Released is { } released) fields["first_release_date"] = released;
-            if (game.Ratings is { } ratings) fields["total_rating_count"] = ratings;
-            if (game.Genres is { } genres) fields["genres"] = genres.Select(genre => new { id = genre.Id, name = genre.Name });
-            var companies = (game.Developers ?? []).Select(name => (name, developer: true))
-                .Concat((game.Publishers ?? []).Select(name => (name, developer: false)))
-                .Select((company, at) => new
-                {
-                    id = 70_000 + at, developer = company.developer, company = new { id = 80_000 + at, name = company.name },
-                })
-                .ToList();
-            if (companies.Count > 0) fields["involved_companies"] = companies;
-            if (game.External is { } external)
-            {
-                fields["external_games"] = external.Select((record, at) =>
-                    new { id = 90_000 + at, uid = record.Uid, external_game_source = record.Source });
-            }
-            return fields;
-        }));
+            id = game.Id, name = game.Name, released = game.Released, description = game.Description,
+            developers = (game.Developers ?? []).Select((name, at) => Named(9_000 + at, name)),
+            genres = (game.Genres ?? []).Select(genre => Named(genre.Id, genre.Name)),
+        });
 
-        /// <summary>The answer of <c>/v4/games</c> to <paramref name="query"/> from made-up games: those it names.</summary>
-        public static HttpResponseMessage Games(IReadOnlyDictionary<long, Game> games, string query) =>
-            Games(Ids(query).Where(games.ContainsKey).Select(id => games[id]));
+        /// <summary>An answer that is an error, with what RAWG says of it: a 401 that names the key, or any other.</summary>
+        public static HttpResponseMessage Error(HttpStatusCode status, string error) => Json(new { error }, status);
 
-        /// <summary>The Steam app ids a query of <c>/v4/external_games</c> names, in its order.</summary>
-        public static string[] AppIds(string query) =>
-        [
-            .. Regex.Match(query, @"uid = \(([^)]*)\)").Groups[1].Value
-                .Split(',', StringSplitOptions.RemoveEmptyEntries).Select(uid => uid.Trim('"')),
-        ];
+        /// <summary>The name a search is for, read from its address as a server reads it; null for another request.</summary>
+        public static string? SearchTerm(Uri address) => HttpUtility.ParseQueryString(address.Query)["search"];
 
-        /// <summary>The ids a query of <c>/v4/games</c> names, in its order.</summary>
-        public static long[] Ids(string query) =>
-        [
-            .. Regex.Match(query, @"where id = \(([^)]*)\)").Groups[1].Value
-                .Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse),
-        ];
+        static HttpResponseMessage Page(string? next, IEnumerable<object> results) =>
+            Json(new { count = results.Count(), next, previous = (string?)null, results });
 
-        /// <summary>What a query of <c>/v4/games</c> searches for; null for a query that searches nothing.</summary>
-        public static string? SearchTerm(string query) =>
-            Regex.Match(query, "^search \"([^\"]*)\";") is { Success: true } search ? search.Groups[1].Value : null;
+        static object Named(long id, string name) => new { id, name };
     }
 
     /// <summary>
-    /// Twitch, which gives a new token at each request, and IGDB's API, which answers from made-up records:
-    /// <paramref name="steam"/>, the IGDB games each Steam app id is, <paramref name="games"/>, what IGDB has on
-    /// them, and <paramref name="searches"/>, the games a search for each name finds, in IGDB's order (none for a name
-    /// not in it). The records are read at each request, so a test may change them between requests.
+    /// RAWG's API, answering from made-up records: the games a search for each name finds, in RAWG's order (none for a
+    /// name not in it), each with its details. The records are read at each request, so a test may change them between
+    /// requests.
     /// </summary>
-    public void AnswerIgdb(
-        IReadOnlyDictionary<string, long[]> steam, IReadOnlyDictionary<long, Igdb.Game> games,
-        IReadOnlyDictionary<string, Igdb.Game[]>? searches = null)
+    public void AnswerRawg(IReadOnlyDictionary<string, Rawg.Record[]> searches)
     {
-        On("id.twitch.tv", "/oauth2/token", () => Twitch.Token($"token{Guid.NewGuid():N}"));
-        On("api.igdb.com", "/v4/external_games", async (request, token) =>
-            FakeWeb.Igdb.ExternalGames(steam, await request.Content!.ReadAsStringAsync(token)));
-        On("api.igdb.com", "/v4/games", async (request, token) =>
-        {
-            var query = await request.Content!.ReadAsStringAsync(token);
-            return FakeWeb.Igdb.SearchTerm(query) is { } term
-                ? FakeWeb.Igdb.Games(searches?.GetValueOrDefault(term) ?? [])
-                : FakeWeb.Igdb.Games(games, query);
-        });
+        On("api.rawg.io", "/api/genres", Rawg.Genres);
+        On("api.rawg.io", "/api/games", (request, _) => Task.FromResult(Rawg.Search(
+            request.RequestUri!, searches.GetValueOrDefault(Rawg.SearchTerm(request.RequestUri!) ?? "") ?? [])));
+        On("api.rawg.io", "/api/games/", (request, _) => Task.FromResult(
+            searches.Values.SelectMany(found => found)
+                .FirstOrDefault(game => request.RequestUri!.AbsolutePath == $"/api/games/{game.Id}") is { } game
+                ? Rawg.Game(game)
+                : new HttpResponseMessage(HttpStatusCode.NotFound)));
     }
 
     /// <summary>SteamGridDB's API, <c>www.steamgriddb.com/api/v2</c>, and its pictures on <c>cdn2.steamgriddb.com</c>.</summary>
@@ -292,16 +259,17 @@ sealed class FakeWeb(TimeProvider? time = null) : HttpMessageHandler
 static class Clock
 {
     /// <summary>
-    /// Waits for <paramref name="task"/>, moving the clock on by 50 ms each time the test yields to the threads doing
-    /// the work. Fails the test after 10 s of real time instead of hanging.
+    /// Waits for <paramref name="task"/>, moving the clock on by <paramref name="step"/> ms each time the test yields
+    /// to the threads doing the work: 50 ms, or more for a task of so many requests that their spacing alone would take
+    /// the test too long. Fails the test after 10 s of real time instead of hanging.
     /// </summary>
-    public static async Task RunWithClock(this FakeTimeProvider time, Task task)
+    public static async Task RunWithClock(this FakeTimeProvider time, Task task, int step = 50)
     {
         var real = Stopwatch.StartNew();
         while (!task.IsCompleted)
         {
             if (real.Elapsed > TimeSpan.FromSeconds(10)) Assert.Fail("The task did not end within 10 s of real time.");
-            time.Advance(TimeSpan.FromMilliseconds(50));
+            time.Advance(TimeSpan.FromMilliseconds(step));
             await Task.Delay(1);
         }
         await task;
