@@ -568,7 +568,7 @@ public sealed partial class Library
         }
 
         Online.GameAnswered(OnlineSource.Rawg); // only now: an answered search alone clears nothing
-        return (new Outcome(game, details, rule, LinkLine(game, details, rule, candidates)), true);
+        return (new Outcome(game, details, rule, LinkLine(game, details, rule, candidates, found)), true);
 
         (Outcome?, bool) Failed() =>
             (new Outcome(game, Failed: true), Unusable(OnlineSource.Rawg, game.Name, answer.ToString(), generation));
@@ -587,10 +587,12 @@ public sealed partial class Library
 
     // What the log says of a link: `"Doom" linked to RAWG 2454 "DOOM (2016)" (2016): exact name, 3 candidate(s); has a
     // description, a developer, a release date, 2 genre(s).`, where the candidates are the games found with its name;
-    // "…: first result; has …"; or "…: no result."
-    static string LinkLine(PendingGame game, RawgGame? entry, string rule, int candidates)
+    // "…: first result; has …"; or, of one not linked, "…: no result.", or "…: its first result, "Broken Age (2014)", has
+    // another name."
+    static string LinkLine(PendingGame game, RawgGame? entry, string rule, int candidates, IReadOnlyList<RawgFound> found)
     {
-        if (entry is null) return $"Online: \"{game.Name}\" not linked to RAWG: no result.";
+        if (entry is null) return $"Online: \"{game.Name}\" not linked to RAWG: " +
+            (found is [var first, ..] ? $"its first result, \"{first.Entry.Title}\", has another name." : "no result.");
         string?[] has =
         [
             entry.Summary is null ? null : "a description",
@@ -868,7 +870,7 @@ public sealed partial class Library
     async Task<Art> FindArtAsync(ArtGame game, bool hero, bool interactive)
     {
         var what = hero ? "hero art" : "a cover";
-        var none = new Art(Sought.None, $"Online: SteamGridDB has no {(hero ? "hero art" : "cover")} for \"{game.Name}\".");
+        var none = None();
         var path = $"/steam/{game.Key}";
         if (game.ByHand)
         {
@@ -880,7 +882,10 @@ public sealed partial class Library
                 if (name.Length == 0) return none;
                 var (found, why) = await Ask(SteamGridDb.SearchPath(name), SteamGridDb.ReadSearch).ConfigureAwait(false);
                 if (found is null) return why!;
-                if (SteamGridDb.Pick(name, found) is not { } picked) return none;
+                if (SteamGridDb.Pick(name, found) is not { } picked)
+                {
+                    return found is [var first, ..] ? None($": its first result, \"{first.Name}\", has another name") : none;
+                }
                 lock (_gate)
                 {
                     if (_disposed) return new(Sought.Stopped);
@@ -936,6 +941,9 @@ public sealed partial class Library
             NoteIfOpen($"Online: a picture SteamGridDB has for \"{game.Name}\" cannot be shown ({answer}){fault}");
         }
         return none;
+
+        Art None(string why = "") =>
+            new(Sought.None, $"Online: SteamGridDB has no {(hero ? "hero art" : "cover")} for \"{game.Name}\"{why}.");
 
         // An answer of the API, read; or else what there being none to read means for the game.
         async Task<(T? Said, Art? Failed)> Ask<T>(string pathAndQuery, Func<byte[], T?> read) where T : class

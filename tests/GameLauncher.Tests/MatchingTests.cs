@@ -6,7 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace GameLauncher.Tests;
 
-// Which game of RAWG's a game added by hand is linked to (AC 19, C15), what is searched for and when, and that a game
+// Which game of RAWG's a game added by hand is linked to (AC 19, C15, C19), what is searched for and when, and that a game
 // a page waits for is searched for first (K6). RAWG is FakeWeb, answering searches from made-up records.
 public sealed class MatchingTests : IDisposable
 {
@@ -105,12 +105,42 @@ public sealed class MatchingTests : IDisposable
     [InlineData("Cyberpunk 2077", "Cyberpunk 2077", true)]
     public void A_game_found_has_the_name_searched_for_with_or_without_its_year(string name, string found, bool same)
     {
-        // Found second, and with fewer ratings than the first: it is linked only where its name is the same.
+        // Found second, and with fewer ratings than the first: it is linked only where its name is the same. One that is
+        // merely alike is linked as the first result alone (C19).
         var (entry, rule, candidates) = Rawg.Pick(name,
             [new(new(1, "Another Game", null), 9_000), new(new(2, found, null), 1)]);
 
-        Assert.Equal(same ? (2, "exact", 1) : (1, "first", 0), (entry!.Id, rule, candidates));
+        Assert.Equal(same ? (2L, "exact", 1) : (null, "none", 0), (entry?.Id, rule, candidates));
     }
+
+    // --- The names that are alike, of which a first result is taken (C19).
+
+    [Theory]
+    [InlineData("Witcher 3", "The Witcher 3: Wild Hunt", true)]
+    [InlineData("Quake Champions Beta", "Quake Champions", true)]
+    [InlineData("3 Witcher", "The Witcher 3: Wild Hunt", true)] // in any order
+    [InlineData("quake 2", "Quake II: Enhanced Edition", true)]
+    [InlineData("Final Fantasy XVI", "FINAL FANTASY 16 Demo", true)]
+    [InlineData("eldenring", "ELDEN RING", true)] // as an executable is named
+    [InlineData("quake2", "Quake II", true)]
+    [InlineData("Broken Game (test)", "Broken Age", false)] // these two were linked so at gate 09
+    [InlineData("Character Map (test)", "Character test mania 1.2.5", false)]
+    [InlineData("Portal 2", "Portal 3", false)]
+    [InlineData("Witch", "The Witcher 3: Wild Hunt", false)] // a part of a word is none
+    [InlineData("Part I", "Part 1", false)] // "I" is a word too
+    [InlineData("?!", "Doom", false)]
+    [InlineData("?!", "™", false)]
+    public void Two_names_are_alike_when_all_the_words_of_one_are_in_the_other(string one, string other, bool alike)
+    {
+        Assert.Equal(alike, Rawg.Alike(Rawg.Normalise(one), Rawg.Normalise(other)));
+        Assert.Equal(alike, Rawg.Alike(Rawg.Normalise(other), Rawg.Normalise(one)));
+    }
+
+    [Theory]
+    [InlineData("Prey Digital Deluxe", "Prey (2017)")] // RAWG's year is no word of the name
+    [InlineData("Prey 2017", "Prey: Digital Deluxe (2017)")] // unless the player has it too
+    public void A_first_result_is_alike_with_its_year_or_without(string name, string first) =>
+        Assert.Equal("first", Rawg.Pick(name, [new(new(1, first, 2017), 0)]).Rule);
 
     // --- The pick (AC 19, C6).
 
@@ -144,7 +174,7 @@ public sealed class MatchingTests : IDisposable
     }
 
     [Fact]
-    public async Task With_no_game_found_with_its_name_the_first_found_is_linked()
+    public async Task With_no_game_found_with_its_name_the_first_found_is_linked_when_its_name_is_alike()
     {
         var game = AddByHand("Quake Champions Beta");
         _searches["Quake Champions Beta"] =
@@ -160,6 +190,27 @@ public sealed class MatchingTests : IDisposable
         Assert.Contains(
             "Online: \"Quake Champions Beta\" linked to RAWG 10 \"Quake Champions\" (2022): first result; has a release " +
             "date, 1 genre(s).", Log());
+    }
+
+    [Fact]
+    public async Task A_first_result_with_another_name_is_not_taken_nor_is_one_after_it_and_the_game_is_not_asked_about_again()
+    {
+        var game = AddByHand("Broken Game (test)");
+        _searches["Broken Game (test)"] =
+        [
+            new(3350, "Broken Age", Released: "2014-01-14", Ratings: 900, Description: "<p>Not this game.</p>"),
+            new(3351, "Broken Game", Ratings: 900), // alike, but the search has it second
+        ];
+
+        await Pass();
+        Reopen();
+        await Pass();
+
+        Assert.Equal("/api/games", Assert.Single(_web.Sent).Uri.AbsolutePath); // the search alone, and once
+        AssertNone(game);
+        Assert.Contains(
+            "Online: \"Broken Game (test)\" not linked to RAWG: its first result, \"Broken Age (2014)\", has another name.",
+            Log());
     }
 
     [Fact]

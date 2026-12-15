@@ -172,9 +172,9 @@ public sealed class SteamGridDbTests : IDisposable
     public async Task The_cover_of_a_linked_game_follows_its_RAWG_entry_by_the_entrys_name_without_its_year()
     {
         _library.SetKey(OnlineKey.Rawg, _rawgKey);
-        _searches["My old shooter"] = [new(2454, "DOOM (2016)")];
+        _searches["My old Doom"] = [new(2454, "DOOM (2016)")];
         Knows("Doom", 5247, Cover("a.png"));
-        var doom = AddByHand("My old shooter");
+        var doom = AddByHand("My old Doom");
 
         await Pass();
 
@@ -182,14 +182,14 @@ public sealed class SteamGridDbTests : IDisposable
             _web.Sent.Select(request => request.Uri.Host));
         Assert.Equal($"{Api}/search/autocomplete/doom", Asked()[2]);
         Assert.Equal(FakeWeb.Art, File.ReadAllBytes(Now(doom).Cover!));
-        Assert.Equal("My old shooter", Now(doom).Name);
+        Assert.Equal("My old Doom", Now(doom).Name);
     }
 
     [Fact]
     public async Task A_game_found_by_its_own_name_is_looked_for_anew_once_it_is_linked()
     {
-        var game = AddByHand("My old shooter");
-        Knows("My old shooter", 1, Cover("1.png"));
+        var game = AddByHand("My old Doom");
+        Knows("My old Doom", 1, Cover("1.png"));
         Knows("Doom", 5247, Cover("2.png"));
         _web.On("cdn2.steamgriddb.com", "/grid/1.png", FakeWeb.Status(HttpStatusCode.Forbidden));
         await Pass();
@@ -197,7 +197,7 @@ public sealed class SteamGridDbTests : IDisposable
 
         Reopen();
         _library.SetKey(OnlineKey.Rawg, _rawgKey);
-        _searches["My old shooter"] = [new(2454, "DOOM (2016)")];
+        _searches["My old Doom"] = [new(2454, "DOOM (2016)")];
         await Pass();
 
         Assert.Equal("/grid/2.png", Paths()[^1]);
@@ -283,6 +283,22 @@ public sealed class SteamGridDbTests : IDisposable
         Assert.Equal("1|0||0", Row(signs));
         Assert.Contains("Online: SteamGridDB has no cover for \"?!\".", Log());
         Assert.Contains("Online: SteamGridDB gave 0 cover(s); 1 game(s) have none.", Log());
+    }
+
+    [Fact]
+    public async Task A_first_game_found_with_another_name_is_not_taken_and_there_is_no_cover_for_good()
+    {
+        var broken = AddByHand("Broken Game (test)");
+        _found["broken game test"] = [(1, "Broken Age"), (2, "Broken Game")]; // the second is alike, but second
+        foreach (var id in new[] { 1, 2 }) _pictures[$"/grids/game/{id}"] = [Cover($"{id}.png")];
+
+        await Pass();
+
+        Assert.Equal([$"{Api}/search/autocomplete/broken%20game%20test"], Asked());
+        Assert.Equal("1|0||0", Row(broken));
+        Assert.Contains("Online: SteamGridDB has no cover for \"Broken Game (test)\": its first result, \"Broken Age\", " +
+            "has another name.", Log());
+        await NothingMoreIsAsked();
     }
 
     [Fact]

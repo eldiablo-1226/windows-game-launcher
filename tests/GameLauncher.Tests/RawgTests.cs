@@ -99,7 +99,7 @@ public sealed class RawgTests : IDisposable
         const string name = "Tom & Jerry #1 + \"Ведьмак\" = 100%?";
         _library.SetKey(OnlineKey.Rawg, "a&b#c+d/ключ");
         AddByHand(name);
-        _searches[name] = [new(7, "Tom and Jerry")];
+        _searches[name] = [new(7, "Tom & Jerry")];
 
         await Pass();
 

@@ -757,7 +757,8 @@ paths, and single values read from an answer. Every line below is asserted by su
   of 1920x620 is 3.`
 - `Online: SteamGridDB gave 37 cover(s) from cdn2.steamgriddb.com; 4 game(s) have none.` — once a pass, with the hosts
   the covers came from; without `from …` when it gave none, and no line when it settled nothing.
-- `Online: SteamGridDB has no cover for "Made-up Game".` / `Online: SteamGridDB has no hero art for "Made-up Game".`
+- `Online: SteamGridDB has no cover for "Made-up Game".` / `Online: SteamGridDB has no hero art for "Made-up Game".` /
+  `…: its first result, "Broken Age", has another name.`
 - `Online: a picture SteamGridDB has for "Doom" cannot be shown (200 from cdn2.steamgriddb.com /grid/a.png): …`, with
   what is wrong with it, or `… (an answer over 16 MB from cdn2.steamgriddb.com /grid/a.png).`
 - `Online: some of SteamGridDB's pictures for "Doom" were refused, as not on its own hosts: https://images.example.com.`
@@ -1144,7 +1145,7 @@ games, a fake world:
 | 08 | Core: SteamGridDB covers and heroes | done | 16 |
 | 10 | Core: Steam store descriptions | done | 03, 16 |
 | 09 | Gate: live check of both keys | done | 08, 16, 17 |
-| 18 | Core: only a result whose name is alike | ready-for-agent | 09 |
+| 18 | Core: only a result whose name is alike | done | 09 |
 | 11 | Core: correcting the link | ready-for-agent | 08, 09, 10, 18 |
 | 12 | App: the game page | ready-for-agent | 04, 11, 17 |
 | 13 | App: the link dialog | ready-for-agent | 12 |
