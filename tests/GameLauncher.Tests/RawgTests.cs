@@ -399,6 +399,30 @@ public sealed class RawgTests : IDisposable
         Assert.Single(Searched(), "Game 2");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_next_game_to_get_the_id_of_one_removed_while_RAWG_was_asked_about_it_gets_neither_its_answer_nor_its_failure(bool readable)
+    {
+        var doom = AddByHand("Doom");
+        _searches["Doom"] = [new(7, "Doom", Description: "About Doom")];
+        _searches["Quake"] = [new(9, "Quake", Description: "About Quake")];
+        var held = _web.Hold("api.rawg.io", "/api/games/7");
+        _library.StartOnlineSources();
+        await _time.RunWithClock(held.Arrived);
+
+        _library.RemoveManualGame(_library.GetGames().Single());
+        var quake = AddByHand("Quake"); // which asks for one more pass
+        Assert.Equal(doom, quake);
+        held.Release(readable ? FakeWeb.Rawg.Game(_searches["Doom"][0]) : new(HttpStatusCode.NotFound));
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+
+        Assert.Equal(["Doom", "Quake"], Searched()); // not skipped for the failure of the one before
+        Assert.Equal((LinkState.Linked, "About Quake"), (Info(quake).Link, Info(quake).Summary));
+        Assert.Equal([quake], Assert.Single(_dataChanged));
+        Assert.DoesNotContain("\"Doom\" linked", Log());
+    }
+
     // --- K5, S3: what the pass wrote is told, and costs no library look.
 
     [Fact]

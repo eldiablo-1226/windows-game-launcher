@@ -416,15 +416,9 @@ public sealed partial class Library
         return pending.Count(game => !skipped.Contains(game));
     }
 
-    // The games added by hand RAWG was not asked about yet, with their link stamps. A game with no row has no link, and
-    // the stamp (0, null, null). A link the player chose or took away ('player', 'unlinked') is never null, so never
-    // pending: the pass does not touch it.
-    const string HandAddedGames =
-        """
-        SELECT g.id, g.name, COALESCE(o.generation, 0), o.link_rule, o.rawg_id
-        FROM games g LEFT JOIN online o ON o.game_id = g.id
-        WHERE g.source = 'Manual' AND o.link_rule IS NULL
-        """;
+    // The games added by hand RAWG was not asked about yet. A link the player chose or took away ('player', 'unlinked')
+    // is never null, so never pending: the pass does not touch it.
+    const string HandAddedGames = ArtRows + "WHERE g.source = 'Manual' AND o.link_rule IS NULL";
 
     // All of them, as the RAWG step asks about them: those that failed at earlier starts last (failed_runs only orders
     // this queue).
@@ -448,14 +442,11 @@ public sealed partial class Library
     // again under the lock with the write of the answer, which is dropped unless all three are as they were.
     readonly record struct LinkStamp(long Generation, string? Rule, long? RawgId);
 
-    // A game the step asks about by its name, with its stamp.
-    sealed record PendingGame(long Id, string Name, LinkStamp Stamp);
-
     // What the step came to for a game: the RAWG game it is linked to and by which rule ("exact", "first"), or none
     // ("none", class 1), with what the log says of it once it is written; or a failure, when an answer about it could
     // not be used (class 2).
     readonly record struct Outcome(
-        PendingGame Game, RawgGame? Entry = null, string Rule = "none", string? Line = null, bool Failed = false);
+        ArtGame Game, RawgGame? Entry = null, string Rule = "none", string? Line = null, bool Failed = false);
 
     // Asks RAWG about every game added by hand it was not asked about yet, 20 at a time, those that failed at earlier
     // starts last, until none is left, RAWG stops or the library closes; before each chunk, the games a page waits for
@@ -506,10 +497,10 @@ public sealed partial class Library
 
     // The next games to ask about, as many as a chunk holds, less those asked about in this pass and those skipped for
     // the run; null once the library is closed.
-    List<PendingGame>? NextHandAddedGames(HashSet<long> asked)
+    List<ArtGame>? NextHandAddedGames(HashSet<long> asked)
     {
         var skipped = Online.Skipped(OnlineSource.Rawg);
-        var games = new List<PendingGame>();
+        var games = new List<ArtGame>();
         lock (_gate)
         {
             if (_disposed) return null;
@@ -517,30 +508,30 @@ public sealed partial class Library
             using var reader = command.ExecuteReader();
             while (games.Count < AskedAtOnce && reader.Read())
             {
-                var id = reader.GetInt64(0);
-                if (!asked.Contains(id) && !skipped.Contains(id)) games.Add(new(id, reader.GetString(1), StampFrom(reader, 2)));
+                var game = ArtFrom(reader);
+                if (!asked.Contains(game.Id) && !skipped.Contains(game.Id)) games.Add(game);
             }
         }
         return games;
     }
 
-    // A game added by hand with its stamp, while RAWG was not asked about it yet; null for any other game, and once the
-    // library is closed.
-    PendingGame? PendingHandAdded(long id)
+    // A game added by hand, while RAWG was not asked about it yet; null for any other game, and once the library is
+    // closed.
+    ArtGame? PendingHandAdded(long id)
     {
         lock (_gate)
         {
             if (_disposed) return null;
             using var command = Command(PendingHandAddedGame, ("$id", id));
             using var reader = command.ExecuteReader();
-            return reader.Read() ? new(id, reader.GetString(1), StampFrom(reader, 2)) : null;
+            return reader.Read() ? ArtFrom(reader) : null;
         }
     }
 
     // Searches RAWG for the game by its name, picks what it is linked to (Rawg.Pick), and asks what RAWG has on that.
     // The one stamp the game came with covers both requests. The outcome is null when nothing was settled; GoOn is
     // false when the step is to end.
-    async Task<(Outcome? Outcome, bool GoOn)> MatchAsync(PendingGame game)
+    async Task<(Outcome? Outcome, bool GoOn)> MatchAsync(ArtGame game)
     {
         // A name of signs alone is no name to search by or to compare: as if the search had found nothing.
         if (Rawg.Normalise(game.Name).Length == 0)
@@ -589,7 +580,7 @@ public sealed partial class Library
     // description, a developer, a release date, 2 genre(s).`, where the candidates are the games found with its name;
     // "…: first result; has …"; or, of one not linked, "…: no result.", or "…: its first result, "Broken Age (2014)", has
     // another name."
-    static string LinkLine(PendingGame game, RawgGame? entry, string rule, int candidates, IReadOnlyList<RawgFound> found)
+    static string LinkLine(ArtGame game, RawgGame? entry, string rule, int candidates, IReadOnlyList<RawgFound> found)
     {
         if (entry is null) return $"Online: \"{game.Name}\" not linked to RAWG: " +
             (found is [var first, ..] ? $"its first result, \"{first.Entry.Title}\", has another name." : "no result.");
@@ -607,15 +598,14 @@ public sealed partial class Library
             $"has {(known.Length == 0 ? "nothing more" : known)}.";
     }
 
-    // Writes what the step came to, in one transaction. Each game's answer is written only while its link stamp is
-    // still the one read before it was asked about (R2), and only for a game still in the library (R3); its link and
-    // what RAWG has on it together, under one check (3b). A failure is never written as anything RAWG said: the game is
-    // skipped for the rest of the run, and counts one more failed start, under the same check. OnlineDataChanged names
-    // the games linked or found none for; nothing written raises Changed, since no tile shows any of it (K5, S3). A
-    // link is told in the log once it is written. Returns how many games it named.
+    // Writes what the step came to, in one transaction. Each game's answer is written only while the game is still the
+    // one it was asked about (IsStill); its link and what RAWG has on it together, under one check (3b). A failure is
+    // never written as anything RAWG said: the game is skipped for the rest of the run, and counts one more failed
+    // start, under the same check. OnlineDataChanged names the games linked or found none for; nothing written raises
+    // Changed, since no tile shows any of it (K5, S3). A link is told in the log once it is written. Returns how many
+    // games it named.
     int Write(List<Outcome> outcomes)
     {
-        foreach (var outcome in outcomes.Where(outcome => outcome.Failed)) Online.Skip(OnlineSource.Rawg, outcome.Game.Id);
         var written = new List<long>();
         lock (_gate)
         {
@@ -623,13 +613,14 @@ public sealed partial class Library
             using var transaction = _db.BeginTransaction();
             foreach (var (game, entry, rule, line, failed) in outcomes)
             {
-                if (StampOf(game.Id) != game.Stamp) continue; // its link changed while it was asked about
+                if (!IsStill(game)) continue; // its link changed, or it went, while it was asked about
                 if (failed)
                 {
+                    Online.Skip(OnlineSource.Rawg, game.Id);
                     CountFailedRun(game.Id);
                     continue;
                 }
-                if (WriteLink(game.Id, entry, rule) == 0) continue; // no longer in the library
+                WriteLink(game.Id, entry, rule);
                 written.Add(game.Id);
                 if (line is not null) Note(line);
             }
@@ -647,16 +638,15 @@ public sealed partial class Library
         """,
         ("$id", game));
 
-    // Callers hold _gate, in a transaction. The game's link by the rule that found it and what RAWG has on it, or none:
-    // what it had before goes, its genres too, and the game SteamGridDB found for the name it went by until now; its
-    // failed starts are forgotten. Its name stays its own (AC 22), and its art what it is. 0 when the game is no longer
-    // in the library.
-    int WriteLink(long game, RawgGame? entry, string rule)
+    // Callers hold _gate, in a transaction, and the game is in the library. Its link by the rule that found it and what
+    // RAWG has on it, or none: what it had before goes, its genres too, and the game SteamGridDB found for the name it
+    // went by until now; its failed starts are forgotten. Its name stays its own (AC 22), and its art what it is.
+    void WriteLink(long game, RawgGame? entry, string rule)
     {
-        var rows = Execute(
+        Execute(
             """
-            INSERT INTO online (game_id, link_rule, rawg_id, rawg_name, summary, developer, released, failed_runs)
-            SELECT $id, $rule, $rawg, $name, $summary, $developer, $released, 0 WHERE EXISTS (SELECT 1 FROM games WHERE id = $id)
+            INSERT INTO online (game_id, link_rule, rawg_id, rawg_name, summary, developer, released)
+            VALUES ($id, $rule, $rawg, $name, $summary, $developer, $released)
             ON CONFLICT (game_id) DO UPDATE SET
                 link_rule = excluded.link_rule, rawg_id = excluded.rawg_id, rawg_name = excluded.rawg_name,
                 summary = excluded.summary, developer = excluded.developer, released = excluded.released,
@@ -666,8 +656,7 @@ public sealed partial class Library
             ("$name", (object?)entry?.Name ?? DBNull.Value), ("$summary", (object?)entry?.Summary ?? DBNull.Value),
             ("$developer", (object?)entry?.Developer ?? DBNull.Value),
             ("$released", (object?)SecondsOf(entry?.Released) ?? DBNull.Value));
-        if (rows > 0) WriteGenres(game, entry?.Genres ?? []);
-        return rows;
+        WriteGenres(game, entry?.Genres ?? []);
     }
 
     // Callers hold _gate, in a transaction. The genres the game has from now on, in place of any it had.
@@ -691,21 +680,15 @@ public sealed partial class Library
     static long? SecondsOf(DateOnly? released) =>
         released is { } day ? new DateTimeOffset(day, TimeOnly.MinValue, TimeSpan.Zero).ToUnixTimeSeconds() : null;
 
-    // Callers hold _gate. A game with no row has the stamp (0, null, null).
-    LinkStamp StampOf(long game)
-    {
-        using var command = Command("SELECT generation, link_rule, rawg_id FROM online WHERE game_id = $id", ("$id", game));
-        using var reader = command.ExecuteReader();
-        return reader.Read() ? StampFrom(reader, 0) : default;
-    }
-
+    // A game with no online row has the stamp (0, null, null).
     static LinkStamp StampFrom(SqliteDataReader row, int at) =>
         new(row.GetInt64(at), row[at + 1] as string, row.IsDBNull(at + 2) ? null : row.GetInt64(at + 2));
 
     // --- SteamGridDB: a cover for every game that has none, or its executable's icon for one (step 3 of "The Pass"), and
     // the hero art a page asks for (FindHeroAsync). A Steam game goes by its own app id (C11); a game added by hand by a name.
 
-    // A game as its art is asked for: its row as it was before the first request about it, its link stamp included.
+    // A game as SteamGridDB is asked for its art, and RAWG for its link: its row as it was before the first request about
+    // it, its link stamp included.
     sealed record ArtGame(
         long Id, string Source, string Key, string Name, string? Cover, LinkStamp Stamp, string? RawgName, long? SgdbId,
         string? Hero, long FailedRuns)
@@ -759,8 +742,8 @@ public sealed partial class Library
         return reader.Read() ? ArtFrom(reader) : null;
     }
 
-    // Callers hold _gate. Whether what was found for a game's art may be written: its link stamp is the one read before
-    // it was asked for (R2), and the game is still the same one, since the next one added may get the id of one that was
+    // Callers hold _gate. Whether what a source said of a game may be written: its link stamp is the one read before the
+    // source was asked (R2), and the game is still the same one, since the next one added may get the id of one that was
     // removed (R3).
     bool IsStill(ArtGame game) => ArtOf(game.Id) is { } now && now.Stamp == game.Stamp && now.Key == game.Key;
 
@@ -852,11 +835,14 @@ public sealed partial class Library
                 }
             }
 
-            Online.Skip(OnlineSource.SteamGridDb, game.Id);
             lock (_gate)
             {
-                // Once in a start: a game RAWG failed at in this run is counted already.
-                if (!_disposed && IsStill(game) && !Online.Skipped(OnlineSource.Rawg).Contains(game.Id)) CountFailedRun(game.Id);
+                if (!_disposed && IsStill(game))
+                {
+                    Online.Skip(OnlineSource.SteamGridDb, game.Id);
+                    // Once in a start: a game RAWG failed at in this run is counted already.
+                    if (!Online.Skipped(OnlineSource.Rawg).Contains(game.Id)) CountFailedRun(game.Id);
+                }
             }
             if (!Unusable(OnlineSource.SteamGridDb, game.Name, fault, generation)) break;
         }
