@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 namespace GameLauncher.Core;
@@ -9,10 +8,6 @@ namespace GameLauncher.Core;
 // found.
 public sealed partial class Library
 {
-    // What a check of SteamGridDB's key asks: Half-Life 2's hero art, which every key may see. With the hero filters:
-    // SteamGridDB's edge cache answers some plain addresses without asking for the key.
-    const string CheckedApp = "220";
-
     /// <summary>
     /// Raised when an online source stops for the rest of the run: its key was refused, it kept asking for fewer
     /// requests, it did not answer in time, it could not be reached, or what it answered could not be used. Once per
@@ -191,16 +186,18 @@ public sealed partial class Library
         }
     }
 
-    // One request for Half-Life 2's hero art, with the key alone. Its line counts the hosts and sizes the answer names,
-    // and never gives its body (N18).
+    // One search, with the key alone, for a name made up for this check: Cloudflare, which stands before SteamGridDB, may
+    // answer an address that was asked for before from what it kept, whatever the key. A 404 says that no game has the
+    // name, and only to a key that SteamGridDB knows.
     async Task<(KeyState, string)> CheckSteamGridDb(string key)
     {
         var answer = await Online.SteamGridDb
-            .SendAsync(() => SteamGridDb.Request(key, $"/heroes/steam/{CheckedApp}{SteamGridDb.HeroQuery}"), interactive: true)
+            .SendAsync(
+                () => SteamGridDb.Request(key, SteamGridDb.SearchPath($"key check {Random.Shared.NextInt64()}")), interactive: true)
             .ConfigureAwait(false);
         return answer switch
         {
-            { Result: WebResult.Ok } => (KeyState.Working, HeroesIn(answer.Body!)),
+            { Result: WebResult.Ok } or { Result: WebResult.Status, Status: 404 } => (KeyState.Working, answer.ToString()),
             { Result: WebResult.Status, Status: 401 or 403 } => (KeyState.Refused, answer.ToString()),
             _ => (KeyState.CouldNotCheck, answer.ToString()),
         };
@@ -218,35 +215,6 @@ public sealed partial class Library
                 string.Join(", ", genres.OrderBy(genre => genre.Id).Select(genre => $"{genre.Id} {genre.Name}"))
             : "its answer has no genres that could be read");
     }
-
-    // What a check's answer holds, counted: "heroes of 220 on cdn2.steamgriddb.com: 1920x620 ×12, 3840x1240 ×3".
-    static string HeroesIn(byte[] body)
-    {
-        try
-        {
-            using var json = JsonDocument.Parse(body);
-            if (!json.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
-                return "its answer has no list of heroes";
-            var heroes = data.EnumerateArray().Select(hero => (
-                Host: hero.TryGetProperty("url", out var url) && url.ValueKind == JsonValueKind.String &&
-                    Uri.TryCreate(url.GetString(), UriKind.Absolute, out var address) ? address.Host : "no address",
-                Size: $"{Number(hero, "width")}x{Number(hero, "height")}")).ToList();
-            if (heroes.Count == 0) return $"no heroes of {CheckedApp}";
-            return $"heroes of {CheckedApp} " + string.Join("; ", heroes.GroupBy(hero => hero.Host).Select(host =>
-                $"on {host.Key}: " + string.Join(", ", host.GroupBy(hero => hero.Size).Select(size => $"{size.Key} ×{size.Count()}"))));
-        }
-        catch (JsonException)
-        {
-            return "its answer could not be read";
-        }
-
-        static string Number(JsonElement item, string name) =>
-            item.TryGetProperty(name, out var value) && Whole(value) is { } number ? $"{number}" : "?";
-    }
-
-    // A whole number in a JSON answer, if that is what is there.
-    static int? Whole(JsonElement value) =>
-        value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : null;
 
     // --- The requests of the source steps.
 

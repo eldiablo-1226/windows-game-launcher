@@ -172,54 +172,64 @@ public sealed class KeyTests : IDisposable
 
     // --- Checks (AC 2): one request each, and the state it found kept beside the key.
 
-    const string HeroCheck = "/api/v2/heroes/steam/220";
+    // SteamGridDB's is a search for a name made up for it: this, and a number.
+    const string SgdbCheck = "/api/v2/search/autocomplete/key%20check%20";
 
     [Fact]
-    public async Task A_SteamGridDB_key_is_checked_with_one_request_for_hero_art_with_the_filters_and_the_key_alone()
+    public async Task A_SteamGridDB_key_is_checked_with_one_search_for_a_made_up_name_and_the_key_alone()
     {
         _library.SetKey(OnlineKey.SteamGridDb, _sgdbKey);
-        _web.On("www.steamgriddb.com", HeroCheck, () => FakeWeb.Sgdb.Heroes(
-            new("https://cdn2.steamgriddb.com/hero/a.png", 1920, 620),
-            new("https://cdn2.steamgriddb.com/hero/b.png", 3840, 1240),
-            new("https://cdn2.steamgriddb.com/hero/c.jpg", 1920, 620, Mime: "image/jpeg")));
+        _web.On("www.steamgriddb.com", SgdbCheck, () => FakeWeb.Sgdb.Search());
 
         Assert.Equal(KeyState.Working, await _library.CheckKeyAsync(OnlineSource.SteamGridDb));
 
         var sent = Assert.Single(_web.Sent);
         Assert.Equal(HttpMethod.Get, sent.Method);
-        Assert.Equal(
-            "https://www.steamgriddb.com/api/v2/heroes/steam/220?dimensions=1920x620,3840x1240&types=static&nsfw=false" +
-            "&humor=false&epilepsy=false&mimes=image/png,image/jpeg", sent.Uri.AbsoluteUri);
+        Assert.Matches($"^https://www.steamgriddb.com{SgdbCheck}[0-9]+$", sent.Uri.AbsoluteUri);
         Assert.Equal(["Authorization"], sent.Headers.Keys);
         Assert.Equal($"Bearer {_sgdbKey}", sent.Headers["Authorization"]);
         Assert.Null(sent.Body);
         Assert.Equal(KeyState.Working, _library.GetKeyState(OnlineSource.SteamGridDb));
         Reopen();
         Assert.Equal(KeyState.Working, _library.GetKeyState(OnlineSource.SteamGridDb));
-        // What the answer named, counted; its addresses are not given (N18).
-        Assert.Contains(
-            "Setting: the SteamGridDB key was saved; check: Working (heroes of 220 on cdn2.steamgriddb.com: 1920x620 ×2, " +
-            "3840x1240 ×1).", Log());
-        Assert.DoesNotContain("hero/a.png", Log());
+    }
+
+    // Cloudflare, which stands before SteamGridDB, gave one key's answer to another for three hours after (2026-12-15).
+    [Fact]
+    public async Task No_two_checks_of_SteamGridDB_keys_ask_for_one_address()
+    {
+        _web.On("www.steamgriddb.com", SgdbCheck, () => FakeWeb.Sgdb.Search());
+
+        foreach (var key in new[] { _sgdbKey, "x", "x" })
+        {
+            _library.SetKey(OnlineKey.SteamGridDb, key);
+            await _time.RunWithClock(_library.CheckKeyAsync(OnlineSource.SteamGridDb));
+        }
+
+        Assert.Equal(3, _web.Sent.Count);
+        Assert.Equal(3, _web.Sent.Select(sent => sent.Uri).Distinct().Count());
     }
 
     [Theory]
+    [InlineData(HttpStatusCode.OK, KeyState.Working)] // whatever it says: here, no list of games at all
+    [InlineData(HttpStatusCode.NotFound, KeyState.Working)] // no game has the name
     [InlineData(HttpStatusCode.Unauthorized, KeyState.Refused)]
     [InlineData(HttpStatusCode.Forbidden, KeyState.Refused)]
+    [InlineData(HttpStatusCode.BadRequest, KeyState.CouldNotCheck)]
     [InlineData(HttpStatusCode.InternalServerError, KeyState.CouldNotCheck)]
-    [InlineData(HttpStatusCode.NotFound, KeyState.CouldNotCheck)]
-    public async Task A_SteamGridDB_key_answered_otherwise_is_refused_or_could_not_be_checked_and_the_log_says_by_what(
+    public async Task The_status_of_the_answer_says_what_a_SteamGridDB_key_is_worth_and_the_log_names_it(
         HttpStatusCode status, KeyState state)
     {
         _library.SetKey(OnlineKey.SteamGridDb, _sgdbKey);
-        _web.On("www.steamgriddb.com", HeroCheck, FakeWeb.Status(status));
+        _web.On("www.steamgriddb.com", SgdbCheck, FakeWeb.Status(status));
 
         Assert.Equal(state, await _library.CheckKeyAsync(OnlineSource.SteamGridDb));
 
-        Assert.Single(_web.Sent);
+        var sent = Assert.Single(_web.Sent);
         Assert.Equal(state, _library.GetKeyState(OnlineSource.SteamGridDb));
         Assert.Contains(
-            $"Setting: the SteamGridDB key was saved; check: {state} ({(int)status} from www.steamgriddb.com {HeroCheck}).", Log());
+            $"Setting: the SteamGridDB key was saved; check: {state} " +
+            $"({(int)status} from www.steamgriddb.com {sent.Uri.AbsolutePath}).", Log());
         Assert.Empty(_failures); // Settings shows a check's outcome; it is no notice
     }
 
@@ -227,7 +237,7 @@ public sealed class KeyTests : IDisposable
     public async Task A_SteamGridDB_key_with_no_answer_within_20_s_could_not_be_checked()
     {
         _library.SetKey(OnlineKey.SteamGridDb, _sgdbKey);
-        var held = _web.Hold("www.steamgriddb.com", HeroCheck); // never answered
+        var held = _web.Hold("www.steamgriddb.com", SgdbCheck); // never answered
         var check = _library.CheckKeyAsync(OnlineSource.SteamGridDb);
         await held.Arrived;
 
@@ -239,8 +249,8 @@ public sealed class KeyTests : IDisposable
         Assert.Equal(KeyState.CouldNotCheck, await check.WaitAsync(TimeSpan.FromSeconds(10)));
         Assert.Equal(KeyState.CouldNotCheck, _library.GetKeyState(OnlineSource.SteamGridDb));
         Assert.Contains(
-            $"Setting: the SteamGridDB key was saved; check: CouldNotCheck (no answer in time from www.steamgriddb.com {HeroCheck}).",
-            Log());
+            "Setting: the SteamGridDB key was saved; check: CouldNotCheck " +
+            $"(no answer in time from www.steamgriddb.com {_web.Sent[0].Uri.AbsolutePath}).", Log());
     }
 
     [Fact]
@@ -320,7 +330,7 @@ public sealed class KeyTests : IDisposable
     public async Task A_check_answered_after_the_key_was_saved_again_is_not_kept_and_the_new_key_stays_unchecked()
     {
         _library.SetKey(OnlineKey.SteamGridDb, _sgdbKey);
-        var held = _web.Hold("www.steamgriddb.com", HeroCheck);
+        var held = _web.Hold("www.steamgriddb.com", SgdbCheck);
         var check = _library.CheckKeyAsync(OnlineSource.SteamGridDb);
         await held.Arrived;
 
@@ -332,7 +342,7 @@ public sealed class KeyTests : IDisposable
         Assert.Empty(_failures);
         Assert.Contains(
             "Setting: the check of the SteamGridDB key is not kept: a key was saved while it waited " +
-            $"(401 from www.steamgriddb.com {HeroCheck}).", Log());
+            $"(401 from www.steamgriddb.com {_web.Sent[0].Uri.AbsolutePath}).", Log());
     }
 
     [Fact]
@@ -422,8 +432,7 @@ public sealed class KeyTests : IDisposable
         var rawgKey = $"rawg+{middle}&ключ=";
         _library.SetKey(OnlineKey.SteamGridDb, _sgdbKey);
         _library.SetKey(OnlineKey.Rawg, rawgKey);
-        _web.On("www.steamgriddb.com", HeroCheck, () => FakeWeb.Sgdb.Heroes(
-            new FakeWeb.Sgdb.Picture("https://cdn2.steamgriddb.com/hero/a.png", 1920, 620)));
+        _web.On("www.steamgriddb.com", SgdbCheck, () => FakeWeb.Sgdb.Search());
         _web.AnswerRawg(new Dictionary<string, FakeWeb.Rawg.Record[]> { ["Doom"] = [new(2454, "DOOM (2016)", Description: "Hell.")] });
         Assert.Equal(KeyState.Working, await _library.CheckKeyAsync(OnlineSource.SteamGridDb));
         Assert.Equal(KeyState.Working, await _library.CheckKeyAsync(OnlineSource.Rawg));

@@ -293,7 +293,8 @@ public sealed class WebTests : IDisposable
 
         var starts = _web.Sent.Select(sent => sent.At).ToList();
         Assert.Equal(4, starts.Count);
-        Assert.All(starts.Zip(starts.Skip(1)), pair => Assert.True(pair.Second - pair.First >= TimeSpan.FromMilliseconds(spacing)));
+        // Less one step of the clock (RunWithClock), which may fall between the start of a request and its coming here.
+        Assert.All(starts.Zip(starts.Skip(1)), pair => Assert.True(pair.Second - pair.First >= TimeSpan.FromMilliseconds(spacing - 50)));
         Assert.Equal(1, most);
     }
 

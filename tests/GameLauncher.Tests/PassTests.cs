@@ -324,14 +324,14 @@ public sealed class PassTests : IDisposable
         {
             SaveBothKeys();
             var held = source == OnlineSource.SteamGridDb
-                ? _web.Hold("www.steamgriddb.com", "/api/v2/heroes/steam/220", seesCancel)
+                ? _web.Hold("www.steamgriddb.com", "/api/v2/search/autocomplete/", seesCancel)
                 : _web.Hold("api.rawg.io", "/api/genres", seesCancel);
             var check = _library.CheckKeyAsync(source);
             await held.Arrived;
 
             _library.Dispose();
             var logAtClose = Log();
-            held.Release(source == OnlineSource.SteamGridDb ? FakeWeb.Sgdb.Heroes() : FakeWeb.Rawg.Genres());
+            held.Release(source == OnlineSource.SteamGridDb ? FakeWeb.Sgdb.Search() : FakeWeb.Rawg.Genres());
             var state = await check.WaitAsync(TimeSpan.FromSeconds(10));
 
             Assert.Equal(KeyState.Missing, state); // what a closed library says of every key
