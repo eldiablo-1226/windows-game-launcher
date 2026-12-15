@@ -1,7 +1,7 @@
 # 15 — The check pass
 
 Status: ready-for-agent, then ready-for-human
-Blocked by: 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14
+Blocked by: 01, 02, 03, 04, 05, 06, 08, 09, 10, 11, 12, 13, 14, 16, 17
 Spec: `.scratch/external-sources/spec.md` — all 24 acceptance criteria, each closed with evidence in the spec's
 checklist
 Design: `.scratch/external-sources/design.md` — Test Plan (end to end, by hand); Agent Runs of the App; Service Facts
@@ -20,44 +20,45 @@ the author part.
 **Agent part** (seeded folders, fake keys only)
 - The end-to-end list of design "Test Plan", always through `start.ps1` on a folder made by `seed.ps1`:
   - **without keys:** the library, a Steam page and a hand-added page work; Settings shows the section and links; the
-    log has no SteamGridDB or IGDB line; the Portal 2 page (app 620) shows its store description (C1);
+    log has no SteamGridDB or RAWG line; the Genre button filters the Steam games by the genres of their own files; the
+    Portal 2 page (app 620) shows its store description (C1);
   - **fake keys:** Save → "Refused" beside each; the library still works; the next start sends nothing to either
     source and shows no notice (C10);
-  - every acceptance box of tickets 04, 12, 13 and 14 still true on this build.
+  - every acceptance box of tickets 04, 12, 13, 14, 16 and 17 that a run of the app shows still true on this build.
 - **The AC checklist**: each of the spec's 24 criteria ticked in `spec.md` with its evidence: the Core tests named
   (design "Test Plan"), ticket 14's benchmark lines for AC 15 and 23, the screenshots and checks of tickets 04, 12 and
   13, and the author's results below. A criterion that cannot be closed stays open with the reason.
 
 **Author part** (the author's real keys, on the seeded folder `C:\Temp\gl-final`)
 
-Preparation (the main session): `main` holds 01–14 and every fix ticket; one `dotnet publish GameLauncher.slnx -c
-Release -p:Platform=x64`; `.scratch\external-sources\check\seed.ps1 C:\Temp\gl-final`; the command line ticket 04
-recorded for `start.ps1`.
+Preparation (the main session): `main` holds every other ticket and every fix ticket; one `dotnet publish
+GameLauncher.slnx -c Release -p:Platform=x64`; `.scratch\external-sources\check\seed.ps1 C:\Temp\gl-final`; the
+command line ticket 04 recorded for `start.ps1`.
 
 The author's steps, in their own terminal:
 1. Start: `.scratch\external-sources\check\start.ps1 C:\Temp\gl-final`.
-2. Settings → Online sources: the SteamGridDB key → Save → "Working"; the Twitch Client ID and Client Secret → Save →
-   "Working".
-3. Library → Refresh; wait a minute or two. **Look:** `DOOM` and `Portal` get covers; the Genre button appears.
-4. The Genre menu: choose a genre; the grid filters, together with a search and another sort; "All genres" clears it.
+2. Settings → Online sources: the SteamGridDB key → Save → "Working"; the RAWG key → Save → "Working".
+3. Library; wait a minute or two. **Look:** `DOOM` and `Portal` get covers.
+4. The Genre menu: choose a genre; the grid filters, Steam games and games added by hand alike, together with a search
+   and another sort; "All genres" clears it.
 5. Open `DOOM` (added by hand): **look:** its cover, a hero on its page, and the About section (description marked
-   English, genres, developer, released).
+   English, genres, developer, released, and the link to its page on RAWG).
 6. "Not this game" → search → choose another entry → Link: the data changes, the name stays. Then Unlink: the
    SteamGridDB cover and hero are gone and "Find this game" shows. Then Refresh data.
-7. Open Portal 2: the English store description.
+7. Open Portal 2: the English store description, genres and developer, and no link commands.
 8. Settings → language Russian → restart: Portal 2's description in Russian; genre names in Russian.
 9. Narrator over the Settings section, the page's section, the link dialog and the Genre menu.
 10. Light, dark and high contrast; display scale 100 % and 150 %.
 11. **Offline with keys** (N2): close the launcher; turn the network off; start it again; open a game's page and press
     Refresh data (everything else was fetched once, so nothing would be asked). **Look:** one notice per keyed source,
     no crash, and the window comes up as fast as before. Turn the network back on.
-12. Close the launcher. Remove the keys from every gate folder, or delete `C:\Temp\gl-g07`, `C:\Temp\gl-g09` and
-    `C:\Temp\gl-final` (N11).
+12. Close the launcher. Remove the keys from every gate folder, or delete `C:\Temp\gl-g09` and `C:\Temp\gl-final`
+    (N11).
 13. Tell the main session what each step showed.
 
 The main session then reads only `C:\Temp\gl-final\logs\*.log`: covers from `cdn2.steamgriddb.com`; the store's
-statuses, if it answered 429 or 403; and the Twitch wrong-secret status, if gate 07 did not settle it. These are the
-UNVERIFIED facts left to this ticket.
+statuses, if it answered 429 or 403. This is the UNVERIFIED fact left to this ticket. What RAWG answers once a month's
+requests are used up stays unknown: a run that meets it says so in its log.
 
 **Records**
 - Figures, findings and the screenshots' paths in Comments.
@@ -73,7 +74,7 @@ UNVERIFIED facts left to this ticket.
       gets a cover and a hero shown on its page; "Not this game" relinks, then Unlink, then Refresh data; Russian
       after a restart; Narrator; light, dark and high contrast; 100 % and 150 %; offline with keys: one notice per
       keyed source, no crash, start time unchanged.
-- [ ] The UNVERIFIED facts left (the Twitch 403 if gate 07 did not settle it; the store's 429/403) are recorded.
+- [ ] The UNVERIFIED facts left (the store's 429/403) are recorded.
 - [ ] The author removed the keys from every gate folder, or deleted them.
 - [ ] `spec.md` says `Status: done` once the author closes the ticket.
 

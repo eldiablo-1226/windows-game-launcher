@@ -8,6 +8,10 @@ recommended (`spec.md`, "Decided"). The plan and its reviews stay out of git, in
 `.omc/plans/ralplan-external-sources.md` and `.omc/state/ralplan-external-sources-{architect,critic}-{1,2}.md`. The
 tickets are in `issues/`; each names the sections below that it builds.
 
+On 2026-12-15 RAWG took IGDB's place, and a Steam game's information comes from Steam itself (`spec.md`, C13–C18;
+D8, D9 below). This design says what holds now. The code of tickets 03–06 was built for IGDB: ticket 16 puts RAWG in
+its place and ticket 17 adds Steam's own files; what went with IGDB is in the Changelog.
+
 Line numbers date from `89950c2` (`main` on 2026-12-14; the code is as at `72105b8`). Earlier tickets move them, so
 find the code by name. A tag in parentheses (R1, K6, N14, item 2, 3b …) names the review item that asked for a rule;
 "Review items" near the end says what each is.
@@ -16,30 +20,30 @@ find the code by name. A tag in parentheses (R1, K6, N14, item 2, 3b …) names 
 
 | Component | AC | What must hold | Tickets |
 |---|---|---|---|
-| Access & settings | 1 | An "Online sources" section in Settings: a SteamGridDB key field, Twitch Client ID and Client Secret fields, each with a link to where it is obtained, all named for screen readers | 04 |
-| | 2 | Saving a key sends one check request. The state then shows beside the key: working, refused, or could not be checked | 03, 04 |
-| | 3 | Keys are DPAPI-encrypted for the current user. A test scans the stored bytes. No key, secret or token appears in any log | 02, 03 |
-| | 4 | A source without a key sends nothing to that source's hosts. With no keys at all, nothing goes beyond today's requests (C1) | 03, 05, 08, 10, 11 |
-| | 5 | SteamGridDB works on its key alone: Steam games by app id, other games by name. IGDB works on its keys alone | 05, 06, 08 |
-| | 6 | Refused key, rate limit, timeout, unreachable: one notice per source per session. Everything else keeps working, and the log names the cause | 03, 04, 05, 08, 10 (C12), 12 |
+| Access & settings | 1 | An "Online sources" section in Settings: a SteamGridDB key field and a RAWG key field, each with a link to where it is obtained, all named for screen readers | 04, 16 |
+| | 2 | Saving a key sends one check request. The state then shows beside the key: working, refused, or could not be checked | 03, 04, 16 |
+| | 3 | Keys are DPAPI-encrypted for the current user. A test scans the stored bytes. No key appears in any log | 02, 03, 16 |
+| | 4 | A source without a key sends nothing to that source's hosts. With no keys at all, nothing goes beyond today's requests (C1) | 03, 08, 10, 11, 16, 17 |
+| | 5 | SteamGridDB works on its key alone: Steam games by app id, other games by name. RAWG works on its key alone | 08, 16 |
+| | 6 | Refused key, rate limit, timeout, unreachable: one notice per source per session. Everything else keeps working, and the log names the cause | 03, 04, 08, 10 (C12), 12, 16 |
 | SteamGridDB | 7 | A game with no cover, or with an icon cover, gets a 600×900 cover. A cover the player chose is never replaced | 06, 08 |
 | | 8 | Hero art: for a Steam game, Steam's own (cache, then CDN) comes first and SteamGridDB after it. Games added by hand show hero art | 08, 12 |
 | | 9 | Static pictures only. No NSFW, humour or epilepsy risk. The highest score wins | 08 |
 | | 10 | Every download passes `Pictures.Check`. Each is kept as the launcher's own copy, so later starts make no request | 08 |
-| IGDB metadata | 11 | The page shows description, genres, developer and release date when known. Nothing is shown for what is unknown | 05, 12 |
-| | 12 | A Steam game's description comes from the Steam store in the interface's language, fetched when the page first opens and then kept. Other games get IGDB's English description, marked English for screen readers | 10, 12 |
+| Game information | 11 | The page shows description, genres, developer and release date when known. Nothing is shown for what is unknown. The page of a game linked to RAWG links to its page there | 12, 16, 17 |
+| | 12 | A Steam game's description comes from the Steam store in the interface's language, fetched when the page first opens and then kept. Other games get RAWG's English description, marked English for screen readers | 10, 12, 16 |
 | | 13 | Genre names appear in the interface's language | 12, 14 |
-| | 14 | A Genre button beside Sort lists the genres present. It combines with view, sort and search. One item clears it | 05, 14 |
+| | 14 | A Genre button beside Sort lists the genres present, Steam games' and other games' in one list. It combines with view, sort and search. One item clears it | 05, 14, 17 |
 | | 15 | Filtering 5,000 games by genre: no visible pause, and the scroll after it does not stutter | 05, 14 |
-| | 16 | A linked or already-fetched game causes no request at a later start | 05, 08, 10 |
+| | 16 | A linked or already-fetched game causes no request at a later start | 08, 10, 16 |
 | | 17 | Refresh data asks again for that one game | 11, 12 |
-| Matching | 18 | A Steam game is linked by its app id through `external_games`, never by name search | 05 |
-| | 19 | A game added by hand: exact normalised name (most ratings wins), else the first search result, else no link | 06 |
-| | 20 | SteamGridDB follows the link: by the Steam app id IGDB records, else by name. Without IGDB keys: by the game's own name or app id | 08, 11 |
-| | 21 | "Not this game" opens a search with release years and relinks, replacing the old link's data (SteamGridDB art too, never player or Steam art). Unlink removes the link and its data | 11, 12, 13 |
-| | 22 | Linking never renames the game | 06, 11, 13 |
+| Matching | 18 | A Steam game's genres, developer and release date come from Steam's own files: no key, no request, no link, no search by name | 17 |
+| | 19 | A game added by hand: exact normalised name, a year in brackets at the end of RAWG's left out (most ratings wins), else the first search result, else no link | 06, 16 |
+| | 20 | SteamGridDB finds a Steam game by its own app id, and a game added by hand by its RAWG entry's name; without a RAWG key, by the game's own name | 08, 11 |
+| | 21 | "Not this game", for a game added by hand, opens a search with release years and relinks, replacing the old link's data (SteamGridDB art too, never player art). Unlink removes the link and its data | 11, 12, 13 |
+| | 22 | Linking never renames the game | 06, 11, 13, 16 |
 | Whole | 23 | With 5,000 games and keys set: first frame within 1 s (never later than 2 s), and no stutter. One benchmark run (here: one run of each switch, see "The benchmark") | 14, 15 |
-| | 24 | Everything is testable in Core, with fake HTTP handlers | 02, 03, 05, 06, 08, 10, 11 |
+| | 24 | Everything is testable in Core, with fake HTTP handlers | 02, 03, 05, 06, 08, 10, 11, 16, 17 |
 
 ## RALPLAN-DR Summary
 
@@ -50,7 +54,7 @@ find the code by name. A tag in parentheses (R1, K6, N14, item 2, 3b …) names 
    - One owner of cover origin: every statement that writes `games.cover` sets where it came from, and decides from
      the row as it is under the same `_gate` hold, never from an older snapshot.
    - Every write of fetched data is conditional on the whole link stamp it was fetched under (`generation`,
-     `link_rule`, `igdb_id`).
+     `link_rule`, `rawg_id`).
    - Failures stay inside their source, and no new public call throws.
 2. **No key, no request; fetched once; a "none" is only stored when it is certain.**
    - A source is asked nothing without its key, except the Steam store (C1), and nothing while its key is refused or
@@ -60,7 +64,8 @@ find the code by name. A tag in parentheses (R1, K6, N14, item 2, 3b …) names 
      settles (see "Fetched-once failure classes").
 3. **Fast at five thousand** (`PRODUCT.md:93`).
    - No network work before the first frame; the pass starts on the thread pool.
-   - IGDB for every pending game first (~40 requests for 5,000 Steam games), SteamGridDB after it.
+   - What Steam knows of its games is read from its files with them: no request, however many games there are.
+   - RAWG for every pending game added by hand first, SteamGridDB after it.
    - Metadata-only writes do not cause a library look; short `_gate` holds (≤ 100 games per transaction).
    - An indexed genre filter, checked with `EXPLAIN QUERY PLAN`.
 4. **Small and dependency-free** (`PRODUCT.md:95`).
@@ -88,10 +93,11 @@ find the code by name. A tag in parentheses (R1, K6, N14, item 2, 3b …) names 
   - The Steam refresh's 30 s boundary and result (`Library.cs:284`, `:855-888`) do not change. Games added by hand are
     covered. Restarts resume from the database. The cost: a new background actor, which needs conditional writes and
     its own disposal (below).
-- **B. Extend `IIntegration`/`FoundGame` with external data. Rejected**: network latency would count against
-  `IntegrationTimeout` (30 s, `Library.cs:284`), turning a slow IGDB into "Steam refresh TimedOut"
+- **B. Extend `IIntegration`/`FoundGame` with what online sources say. Rejected**: network latency would count against
+  `IntegrationTimeout` (30 s, `Library.cs:284`), turning a slow service into "Steam refresh TimedOut"
   (`Library.cs:863-876`); games added by hand have no integration; `FoundGame` is per refresh and in memory
-  (`Library.cs:155`).
+  (`Library.cs:155`). What Steam's own files say is another matter: no network is in it, and it comes with the games
+  (D8).
 - **C. Everything lazy, on page open.** Rejected for metadata and covers: the genre filter needs genres for every game
   (AC 14), tiles need covers (AC 7). **Kept for heroes and Steam store descriptions** (heroes are 0.5–3 MB; eager
   heroes were rejected in store-ux's D1-B; AC 12 fetches descriptions on page open).
@@ -100,8 +106,8 @@ find the code by name. A tag in parentheses (R1, K6, N14, item 2, 3b …) names 
 
 **D2 — Where the secrets are stored**
 - **A. DPAPI blobs, base64, in `settings` rows of `library.db` (chosen).** `settings` exists (`Library.cs:246-251`);
-  writes are transactional; `--data-folder` isolation holds; the cached token sits beside the keys, encrypted.
-  `--undo-schema-9` keeps them; a copy rollback to `library.v8.db` loses them (the player enters them again).
+  writes are transactional; `--data-folder` isolation holds. `--undo-schema-9` keeps them; a copy rollback to
+  `library.v8.db` loses them (the player enters them again).
 - **B. A DPAPI file `keys.dat`.** Rejected: its own temp-and-move write and corruption handling for no gain to the
   player (`--benchmark-steam` deleting `library.db*`, `Benchmark.cs:72-75`, is answered by setting keys after each
   open).
@@ -122,27 +128,25 @@ find the code by name. A tag in parentheses (R1, K6, N14, item 2, 3b …) names 
   { AllowAutoRedirect = false, UseCookies = false }` per service, created lazily (S10), as `SteamCdn` does
   (`Steam.cs:293-297`). Tests: `FakeWeb`, a handler that routes by host with typed builders per service. `fetchCover`
   (`Library.cs:409-413`) stays; moving `SteamCdn` behind the same seam is a follow-up.
-- **B. A `Func<Uri, Task<byte[]>>` per service.** Rejected: no POST bodies, headers or status codes (401/429).
+- **B. A `Func<Uri, Task<byte[]>>` per service.** Rejected: no headers, status codes (401/429) or bodies of a refusal.
 
 **D5 — Pass order (K1)**
-- **A. Per chunk: IGDB step, then SteamGridDB step. Rejected.** In `--benchmark-steam` every Steam game gets a
-  `CoverSource` (`Steam.cs:171-181`) whose fetch throws (`Benchmark.cs:88-90`), so all 5,000 end with `cover IS NULL`
-  and the first chunk's SteamGridDB step makes ~500 requests (~2 min at 4/s) before the second IGDB chunk; the
-  benchmark's watchdog ends the run at 2 min (`Benchmark.cs:76`). For players, genres of a large library would arrive
-  minutes late.
-- **B. IGDB for every pending game first, then SteamGridDB (chosen).** 5,000 Steam games take ~40 IGDB requests
-  (~11 s at 275 ms), then covers stream at 4/s. A SteamGridDB lookup for a game added by hand needs its link anyway
-  (AC 20), so it loses nothing. The benchmark waits on `CountPending(OnlineSource.Igdb) == 0`.
-- **C. One worker per service side by side.** About 3× faster for libraries mostly added by hand; needs a hand-off
-  queue. **Deferred**: principle 4.
+- **A. Per chunk: the RAWG step, then the SteamGridDB step. Rejected.** SteamGridDB may have thousands of covers to look
+  for (every Steam game whose cover Steam's CDN did not give, at 4/s), so the genres of games added by hand would
+  arrive minutes late, between covers.
+- **B. RAWG for every pending game first, then SteamGridDB (chosen).** RAWG is asked only about games added by hand,
+  two requests each at 4/s: 100 games in under a minute. A SteamGridDB lookup for a game added by hand needs its link
+  anyway (AC 20), so it loses nothing.
+- **C. One worker per service side by side.** Faster for libraries mostly added by hand; needs a hand-off queue.
+  **Deferred**: principle 4.
 
 **D6 — Where the non-database online state lives**
 - **A. Fields on the partial `Library`.** Rejected: ~1,000 new lines sharing every private field behind one lock;
   invariants of stops, pacing and single-flight would hold only by convention.
 - **B. An `internal sealed class Online` owned by `Library` (chosen).** It owns everything that is not in the
-  database: the three `WebSource`s, per-run stops and the once-per-run notice, key generations, the in-memory token,
-  the pass's running/again flags, the priority set (K6), the per-run skip set (R5), single-flight maps for
-  descriptions and searches, and the `CancellationTokenSource`. `Library.Online.cs` is SQL and orchestration only.
+  database: the three `WebSource`s, per-run stops and the once-per-run notice, key generations, the pass's
+  running/again flags, the priority set (K6), the per-run skip set (R5), single-flight maps for descriptions and
+  searches, and the `CancellationTokenSource`. `Library.Online.cs` is SQL and orchestration only.
 - **C. A separate `OnlineSources` class with its own database access.** Rejected: it would need `_gate`/`_db`
   (`Library.cs:298-310`) or a second connection, against one transactional store.
 
@@ -151,6 +155,29 @@ find the code by name. A tag in parentheses (R1, K6, N14, item 2, 3b …) names 
   since the upgrade.
 - **B. A tested down-script run by the new launcher itself, `GameLauncher.exe --undo-schema-9` (chosen)**, with the
   copy kept as the path for when the new launcher cannot start. No `sqlite3` CLI is assumed.
+
+**D8 — Where a Steam game's information comes from (C14; the author, 2026-12-15)**
+- **A. Steam's own files on this PC, read with the games at every refresh (chosen).** `appcache\appinfo.vdf`, which the
+  refresh reads already for an app's type and cover (`Steam.cs`, `AppCache`), has the genres of 97 % of the games in
+  the author's file, a developer of 99 % and a release date of 93 % (counted 2026-12-15, "Service facts"). No key, no
+  request, no link, nothing to go stale; a change in Steam is taken over at the next refresh.
+- **B. The Steam store, per game (`appdetails`).** Rejected for what the genre filter needs: about 200 requests in
+  5 minutes, so two hours for 5,000 games, to learn what is on the disk. The description, which is not on the disk,
+  still comes from there, when a page opens (D1-C).
+- **C. RAWG by name, as for games added by hand.** Rejected: a search by name links some games wrongly, and Steam says
+  exactly which game its own is.
+
+**D9 — What takes IGDB's place (C13; the author, 2026-12-15)**
+- **A. RAWG, with the player's own key (chosen).** An account takes an email address and a password, and the key is free
+  for personal use, 20,000 requests a month. It knows games Steam does not sell. The costs: the key travels in the
+  address of every request; two requests per game, since a search has no description and no developer; English only; a
+  link to RAWG wherever its data is shown.
+- **B. IGDB.** Not to be had: its keys come with a Twitch application, which Twitch registers only for an account with
+  two-factor sign-in.
+- **C. Both.** Rejected: two clients, two lists of genres and two kinds of link for one purpose, and no one to check
+  IGDB's. Principle 4.
+- **D. Wikidata, or the Steam store searched by name.** Rejected: the one has no descriptions, the other none of the
+  games Steam does not sell.
 
 ## Data Model: Schema 9
 
@@ -164,14 +191,15 @@ CREATE TABLE online (
     game_id INTEGER PRIMARY KEY REFERENCES games (id) ON DELETE CASCADE,
     -- bookkeeping
     generation INTEGER NOT NULL DEFAULT 0,        -- bumped by Link, Unlink, Refresh data: older work is not written
-    failed_runs INTEGER NOT NULL DEFAULT 0,       -- orders the retry queue only; 0 again on a success or a new generation
-    -- link data (IGDB): cleared together by ClearLinkData
-    link_rule TEXT,      -- null: not asked; pass: 'appid' | 'exact' | 'first' | 'none'; player: 'player' | 'unlinked'
-    igdb_id INTEGER,
-    steam_app_id TEXT,                            -- the Steam app id IGDB records for the entry
-    summary TEXT,                                 -- IGDB's, English
+    failed_runs INTEGER NOT NULL DEFAULT 0,       -- orders the retry queue only; 0 again on a success or new generation
+    -- link data (RAWG), for games added by hand: cleared together by ClearLinkData. A Steam game has no link: its
+    -- developer and released are Steam's own (C14), and the rest stays null
+    link_rule TEXT,      -- null: not asked; pass: 'exact' | 'first' | 'none'; player: 'player' | 'unlinked'
+    rawg_id INTEGER,
+    rawg_name TEXT,                               -- the entry's name there
+    summary TEXT,                                 -- RAWG's description as plain text, English
     developer TEXT,                               -- the developers' names, ", "-joined
-    released INTEGER,                             -- first_release_date, Unix seconds, read as a UTC date (N10)
+    released INTEGER,                             -- the day of the release: its midnight in UTC, Unix seconds (N10)
     -- art data (SteamGridDB): link data for games added by hand; by app id, and kept, for Steam games (C11)
     sgdb_id INTEGER,                              -- SteamGridDB's game id, once found by name
     sgdb_cover_asked INTEGER NOT NULL DEFAULT 0,  -- the cover slot was settled: filled, not needed, or none to have
@@ -185,8 +213,8 @@ CREATE TABLE steam_descriptions (
     PRIMARY KEY (game_id, language)
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE genres (
-    id INTEGER PRIMARY KEY,                       -- IGDB's genre id
-    name TEXT NOT NULL                            -- IGDB's English name, shown when no translation exists
+    id INTEGER PRIMARY KEY,                       -- RAWG's genre id; Steam's genres are mapped onto them (C16)
+    name TEXT NOT NULL                            -- RAWG's English name, shown when no translation exists
 ) STRICT;
 CREATE TABLE game_genres (
     genre_id INTEGER NOT NULL REFERENCES genres (id),
@@ -196,9 +224,10 @@ CREATE TABLE game_genres (
 CREATE INDEX game_genres_game ON game_genres (game_id)
 ```
 
-- **One column decides the link** (S7). Pending = `link_rule IS NULL`; set by the player = `link_rule IN
-  ('player','unlinked')`. `LinkState` is read from it: null → `NotAsked`; `'appid'`, `'exact'`, `'first'` → `Linked`;
-  `'none'` → `NoMatch`; `'player'` → `LinkedByPlayer`; `'unlinked'` → `UnlinkedByPlayer`.
+- **One column decides the link** (S7). Pending = a game added by hand with `link_rule IS NULL`; set by the player =
+  `link_rule IN ('player','unlinked')`. `LinkState` is read from it: null → `NotAsked`; `'exact'`, `'first'` →
+  `Linked`; `'none'` → `NoMatch`; `'player'` → `LinkedByPlayer`; `'unlinked'` → `UnlinkedByPlayer`. A Steam game's is
+  always null.
 - **Lifecycles are separate.** Store texts have their own table and no language is hard-coded in a column name. In
   `online`, a test lists `PRAGMA table_info(online)` and fails on any column not classified as bookkeeping, link data
   or art data (S7); `ClearLinkData` is written once, from that classification (ticket 11).
@@ -213,11 +242,8 @@ CREATE INDEX game_genres_game ON game_genres (game_id)
   | Key | Value | Encrypted |
   |---|---|---|
   | `sgdb_key` | the SteamGridDB key | DPAPI, base64 |
-  | `twitch_client_id` | the Twitch Client ID | DPAPI, base64 |
-  | `twitch_secret` | the Twitch Client Secret | DPAPI, base64 |
-  | `igdb_token` | the cached app token; deleted whenever either Twitch key is set or removed (R10) | DPAPI, base64 |
-  | `igdb_token_expires` | Unix seconds; deleted with the token | plain |
-  | `sgdb_key_state`, `igdb_key_state` | `KeyState` | plain |
+  | `rawg_key` | the RAWG key | DPAPI, base64 |
+  | `sgdb_key_state`, `rawg_key_state` | `KeyState` | plain |
 
 - **Files**: SteamGridDB covers go through `StoreCover` (`Library.cs:817-825`) like every cover, the row marked
   `cover_from_sgdb = 1`. SteamGridDB heroes go in `heroes/` as `{id}-{guid}{ext}`, named by `online.sgdb_hero`;
@@ -261,8 +287,8 @@ upgrade later finds the keys again). `SchemaUndo { Done, NothingToUndo, TooNew, 
 The only entry point stays `Library` (`Library.cs:208-209`).
 
 ```csharp
-public enum OnlineSource { SteamGridDb, Igdb, SteamStore }
-public enum OnlineKey { SteamGridDb, TwitchClientId, TwitchClientSecret }
+public enum OnlineSource { SteamGridDb, Rawg, SteamStore }
+public enum OnlineKey { SteamGridDb, Rawg }
 public enum KeyState { Missing, Unchecked, Working, Refused, CouldNotCheck, Unreadable }
 public enum OnlineFailure { KeyRefused, RateLimited, TimedOut, Unreachable, Error }
 public enum StoreLanguage { English, Russian }
@@ -270,11 +296,15 @@ public enum LinkState { NotAsked, Linked, NoMatch, LinkedByPlayer, UnlinkedByPla
 public enum SchemaUndo { Done, NothingToUndo, TooNew, Failed }
 public sealed record Genre(long Id, string Name);
 public sealed record GameInfo(string? Summary, string? Developer, DateOnly? Released, IReadOnlyList<Genre> Genres,
-    LinkState Link);
-public sealed record IgdbEntry(long Id, string Name, int? Year);
+    LinkState Link, RawgEntry? Entry);                 // Entry: what the game is linked to
+public sealed record RawgEntry(long Id, string Name, int? Year)
+{
+    public string Title { get; }                       // "Portal 2 (2011)"; "DOOM (2016)", whose name has its year
+    public Uri Page { get; }                           // https://rawg.io/games/{Id} (C17)
+}
 
 // ticket 02
-public void SetKey(OnlineKey key, string? value);  // null/blank removes; Twitch keys drop the token; no network
+public void SetKey(OnlineKey key, string? value);  // null/blank removes; no network
 public bool HasKey(OnlineKey key);
 public KeyState GetKeyState(OnlineSource source);
 public static SchemaUndo UndoSchema9(string dataFolder);
@@ -288,12 +318,15 @@ internal int CountPending(OnlineSource source);   // what the next pass would as
 public GameInfo GetInfo(Game game);
 public IReadOnlyList<Genre> GetGenres();                          // genres at least one game has
 public IReadOnlyList<Game> GetGames(..., long? genre = null);
+// ticket 17 — what a store's own files say of its games, by the store's key (D8); null: they could not be read
+sealed record GameFacts(string? Developer, DateOnly? Released, IReadOnlyList<Genre> Genres);
+sealed record Findings(..., IReadOnlyDictionary<string, GameFacts>? Facts = null);
 // ticket 10
 public Task<string?> GetSteamDescriptionAsync(Game game, StoreLanguage language);  // never throws
 // ticket 11
-public Task<IReadOnlyList<IgdbEntry>?> SearchIgdbAsync(string name);  // null: IGDB not usable now; never throws
-public Task<bool> LinkAsync(Game game, long igdbId);                  // never throws
-public bool Unlink(Game game);                                        // never throws
+public Task<IReadOnlyList<RawgEntry>?> SearchRawgAsync(string name);  // null: RAWG not usable now; never throws
+public Task<bool> LinkAsync(Game game, long rawgId);                  // false for a Steam game (C14); never throws
+public bool Unlink(Game game);                                        // false for a Steam game; never throws
 public Task<bool> RefreshDataAsync(Game game);                        // never throws
 // ticket 14 — for the benchmark only
 internal void ForgetOnlineData();    // online, game_genres, genres and steam_descriptions emptied; covers untouched
@@ -322,19 +355,23 @@ loop has a catch-all like `GetCovers`'s (`Library.cs:923-926`). Nothing reaches 
 
   | Service | Hosts |
   |---|---|
-  | IGDB | `id.twitch.tv`, `api.igdb.com` |
+  | RAWG | `api.rawg.io` |
   | SteamGridDB | `www.steamgriddb.com`, `cdn2.steamgriddb.com` (gate 09 confirms, heroes included, N18) |
   | Steam store | `store.steampowered.com` |
 
 - A request is refused before it is sent unless it is `https`, on the default port, to a host in the set. Any 3xx is a
-  failure. No cookies, no User-Agent (all five hosts answer without one, live). Headers are only the service's
+  failure. No cookies, no User-Agent (every host answers without one, live). Headers are only the service's
   credentials. Production handlers: `SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }`.
+- **RAWG takes its key in the address**, `?key=…`, and in no other way. The key is escaped; a `WebAnswer` keeps the
+  address it came from without its query, so that nothing after the request can log one; and RAWG's answers, whose
+  `next` links repeat the key, are never logged or kept as they came.
+- The body of a 200 is read, and that of RAWG's 401, which says whether the key is wrong ("Keys"). No other is.
 - Timeouts: 20 s for API calls (as `Steam.cs:295`), 30 s for pictures. Caps: **16 MB for JSON** (R5) and 16 MB for
   pictures; `Pictures.Check` caps decoding at 64 MB (`Pictures.cs:15`).
 
 **Pacing and the priority lane (S5)**
-- One request per service in flight. Request starts at least 275 ms apart for IGDB (4/s with margin), 250 ms for
-  SteamGridDB (self-imposed), 1.5 s for the Steam store (~200 per 5 min).
+- One request per service in flight. Request starts at least 250 ms apart for RAWG and for SteamGridDB (self-imposed:
+  neither documents a limit per second), 1.5 s for the Steam store (~200 per 5 min).
 - **Interactive** requests (a key check, a page's hero or description, the link dialog's search, Link and Refresh
   data) go ahead of the pass: while one waits, the pass does not take the next slot.
 - On a 429: wait for `Retry-After`, **capped at 10 s**, else 1 s, then 2 s; at the third 429 in a row the source stops
@@ -351,32 +388,29 @@ entropy; the output blob is freed with `LocalFree` in a `finally`, and plaintext
 `Microsoft.WindowsDesktop.App`, which Core does not reference, so DPAPI goes through P/Invoke as `Pictures.cs:127-132`
 does for WIC. Blobs are stored base64 in the `settings` rows above.
 
-**One predicate, "IGDB usable"** (item 3): both Twitch keys are stored **and** `igdb_key_state` is neither `Refused`
-nor `Unreadable`. It alone decides the IGDB steps, whether a hand-added game's SteamGridDB art waits for its link, the
-hero rule, and whether `SearchIgdbAsync` asks anything. "SteamGridDB usable" is the same test on its own key and
-state.
+**One predicate, "RAWG usable"** (item 3): the RAWG key is stored **and** `rawg_key_state` is neither `Refused` nor
+`Unreadable`. It alone decides the RAWG step, whether a hand-added game's SteamGridDB art waits for its link, the hero
+rule, and whether `SearchRawgAsync` asks anything. "SteamGridDB usable" is the same test on its own key and state.
 
 **Saving and checking (R10, C10)**
 - `SetKey` encrypts or removes the row and, **in the same `_gate` hold**, sets the state to `Unchecked`/`Missing` and
-  bumps the source's key generation in `Online`; it clears that source's stop for the run. Either Twitch key deletes
-  `igdb_token` and `igdb_token_expires` and the in-memory token. `SetKey` sends nothing.
+  bumps the source's key generation in `Online`; it clears that source's stop for the run. `SetKey` sends nothing.
 - `CheckKeyAsync` sends one request. SteamGridDB: one GET `/api/v2/heroes/steam/220` plus the filter params (a hero
   request's, "SteamGridDB request shapes"), `Bearer` only (not edge-cached; see "Service facts"): 200 → `Working`,
-  401 → `Refused`, a timeout → `CouldNotCheck`. IGDB: one form POST to `id.twitch.tv/oauth2/token`: 200 → `Working`, the token stored encrypted;
-  400/403 → `Refused`; 5xx → `CouldNotCheck`.
+  401 → `Refused`, a timeout → `CouldNotCheck`. RAWG: one GET `/api/genres`: 200 → `Working`; a refused key (below) →
+  `Refused`; anything else → `CouldNotCheck`.
 - `CheckKeyAsync` captures the key generation; its result is recorded only if the generation is still the same. A pass
   request that fails under an older generation sets nothing and fires no `OnlineFailed`.
-- A refused key at run time (401/403; a Twitch token 400/403) also sets `KeyState = Refused` if the key generation did
-  not change since the request began, and nothing is sent to that source until the key is saved again (C10).
+- A refused key at run time (SteamGridDB: 401/403; RAWG: below) also sets `KeyState = Refused` if the key generation
+  did not change since the request began, and nothing is sent to that source until the key is saved again (C10).
 - A blob DPAPI cannot read → `Unreadable` (an admin password reset, a library copied to another account); Settings
   says "The saved key can't be read on this Windows account. Enter it again." No request is sent (C10).
 
-**The Twitch token** (ticket 03 owns it; ticket 05 uses it)
-- `POST https://id.twitch.tv/oauth2/token` with `client_id`, `client_secret`, `grant_type=client_credentials` as a
-  **form body**, so the secret never sits in a URL.
-- Requested before the first IGDB request of a run that needs one; cached encrypted in `igdb_token` with
-  `igdb_token_expires`; reused while it has more than one day to live. On a 401, one new token and one retry; a second
-  401 is `KeyRefused`. Setting or removing either Twitch key deletes it (R10).
+**A RAWG key is refused only when RAWG says so.** `Refused` is kept, and stops RAWG until the player saves a key
+again (C10), so it must not be read into an answer that means something else, and RAWG documents no status for a month
+whose requests are used up. A 401 whose JSON has `error` "The API key is not found" or "The key parameter is not
+provided" is a refused key. Any other 401, and a 403, stop RAWG for this start as `RateLimited`, with the key's state
+as it was.
 
 ## The Pass
 
@@ -389,35 +423,31 @@ state.
 - Triggers (D1): `Ask` when the refresh saved new or changed games (`changed > 0`, `Library.cs:878-884`, N16); a
   `finally` in `GetCovers` (`Library.cs:893-927`) that records "Steam covers settled" for the run and starts a pass
   (S12); `AddManualGame`, after its cover is written (after `Library.cs:657`, R1); a key that checks as `Working`; a
-  page asking for a game (the hero rule).
+  page asking for a game (the hero rule). Steam's own facts are no trigger: the refresh writes them itself (D8).
 - A trigger during a pass sets the again-flag; the pass repeats only while it is set (N1). Stopped sources and skipped
   games are not pending.
 
 **Order** (D5-B, K1)
 1. **Priority games** (K6): games a page is waiting for, one at a time, before each next chunk. A game skipped for this
    start does not rejoin the priority set when its page is opened again in the same start (3b).
-2. **IGDB step, Steam games** (IGDB usable; not stopped): pending ordered by `failed_runs, game_id`; chunks of
-   ≤ 250 uids: `external_games` (limit 500, R4), then `games` by id in chunks of ≤ 250 ids, without
-   `external_games.*`. C7 picks among several entries per app id. Writes ≤ 100 games per transaction, each only if the
-   game's **whole link stamp** is unchanged since it was read (R2), via `INSERT … SELECT … WHERE EXISTS` (R3). A
-   game's link and its data are written in the same transaction under one stamp check, so the data write never sees
-   the pass's own link write as a changed stamp (3b).
-3. **IGDB step, games added by hand** (IGDB usable; not stopped): one `search` each, 20 per chunk, written the same
-   way.
-4. **SteamGridDB cover step** (key stored, SteamGridDB usable, not stopped), only after steps 2–3 found nothing
-   pending:
+2. **RAWG step** (RAWG usable; not stopped): the pending games added by hand, ordered by `failed_runs, game_id`, 20 per
+   chunk; for each one search and, when it found a game, that game's details ("RAWG request shapes"). Writes ≤ 100 games
+   per transaction, each only if the game's **whole link stamp** is unchanged since it was read (R2), via
+   `INSERT … SELECT … WHERE EXISTS` (R3). A game's link and its data are written in the same transaction under one
+   stamp check, so the data write never sees the pass's own link write as a changed stamp (3b).
+3. **SteamGridDB cover step** (key stored, SteamGridDB usable, not stopped), only after step 2 found nothing pending:
    - a fillable slot: `cover IS NULL OR cover_is_icon = 1`, or `cover_from_sgdb = 1 AND sgdb_cover_asked = 0` (after
      Refresh data, C8);
    - a Steam game also needs Steam's covers settled in this run (recorded in the `finally` in `GetCovers`, S12) and
      not to be in `_awaitingCover` (`Library.cs:307`);
    - a game added by hand waits for its link (`link_rule IS NOT NULL`), so its art follows the link (AC 20, K6),
-     **only while all three hold: IGDB is usable, IGDB is not stopped in this start, and the game's
-     `failed_runs = 0`**. Otherwise its art goes by its own name (AC 5), the same path as when IGDB is not usable, so
-     an IGDB failure never holds back SteamGridDB art (3b; AC 6);
+     **only while all three hold: RAWG is usable, RAWG is not stopped in this start, and the game's
+     `failed_runs = 0`**. Otherwise its art goes by its own name (AC 5), the same path as when RAWG is not usable, so
+     a RAWG failure never holds back SteamGridDB art (3b; AC 6);
    - games with a cover they keep are settled in one `UPDATE` with no request.
-5. Repeat only if the again-flag was set during the pass (N1).
+4. Repeat only if the again-flag was set during the pass (N1).
 
-`CountPending(source)` counts what steps 2–4 would ask now, and 0 for a stopped source (the benchmark waits on it, K1).
+`CountPending(source)` counts what steps 2–3 would ask now, and 0 for a stopped source (the benchmark reads it, K1).
 
 ### Fetched-once failure classes
 
@@ -425,14 +455,13 @@ state.
 
 | Class | Examples | What happens | Stored |
 |---|---|---|---|
-| 1. Certain none | `external_games` has no entry for a uid in an answer **shorter than its limit**; a search with 0 results; SteamGridDB 404 (the search term is the normalised name, K7) or an empty list; store `success:false` or empty text; every candidate picture (at most 3) **failed** as defined below | Final | `link_rule = 'none'`, `sgdb_cover_asked = 1`, `sgdb_hero = ''`, text `''` |
-| 2. Retry later | an API answer that cannot be read, one over the 16 MB JSON cap for a single game, a 400 or 422; any failure of a page-open request (hero, description) | **Never stored as "none".** The games stay pending and are skipped for the rest of this start (the per-run skip set, N1), so each is asked at most once per start; at the next start they are asked after the others (`ORDER BY failed_runs, game_id`). `failed_runs + 1` once per start; it only orders the queue and goes back to 0 on a success and when `generation` is bumped | `failed_runs` |
-| 3. Source stops for this start | timeout, unreachable, 5xx, 3xx, 429 after retries; a refused key (401/403; Twitch token 400/403; **a Steam store 403 is `RateLimited`, never `KeyRefused`**, N6); **three class-2 failures in a row** (the breaker, `Error`) | One `OnlineFailed` (the Steam store only logs, C12); pending games stay pending for the next start. A refused key also sets `KeyState = Refused` (see "Keys"), and nothing is sent until the key is saved again (C10) | nothing, or the key state |
+| 1. Certain none | a RAWG search with 0 results, or a name with nothing to search by; SteamGridDB 404 (the search term is the normalised name, K7) or an empty list; store `success:false` or empty text; every candidate picture (at most 3) **failed** as defined below | Final | `link_rule = 'none'`, `sgdb_cover_asked = 1`, `sgdb_hero = ''`, text `''` |
+| 2. Retry later | an API answer that cannot be read, one over the 16 MB JSON cap, a 400, 404 or 422 from RAWG; any failure of a page-open request (hero, description) | **Never stored as "none".** The games stay pending and are skipped for the rest of this start (the per-run skip set, N1), so each is asked at most once per start; at the next start they are asked after the others (`ORDER BY failed_runs, game_id`). `failed_runs + 1` once per start; it only orders the queue and goes back to 0 on a success and when `generation` is bumped | `failed_runs` |
+| 3. Source stops for this start | timeout, unreachable, 5xx, 3xx, 429 after retries; a refused key (SteamGridDB 401/403; RAWG as "Keys" says; **a Steam store 403 is `RateLimited`, never `KeyRefused`**, N6); **three class-2 failures in a row** (the breaker, `Error`) | One `OnlineFailed` (the Steam store only logs, C12); pending games stay pending for the next start. A refused key also sets `KeyState = Refused` (see "Keys"), and nothing is sent until the key is saved again (C10) | nothing, or the key state |
 
-- **Halving** happens only when an answer's count reaches the request's `limit` (R4: possibly truncated, so nothing in
-  it is stored as "none"; a single uid at the limit keeps the entries it got) or when it goes over the size cap (down
-  to single games; a single game over the cap is class 2). An unreadable answer or a 400/422 for a chunk makes the
-  whole chunk class 2, and counts once toward the breaker.
+- **The breaker counts games, not answers.** RAWG takes two requests per game. A search that was answered does not
+  clear the failure of the details before it: only a game with all its answers does. Otherwise a fault in the details
+  alone would never trip it, and would cost two requests per game at every start.
 - **A picture candidate counts as failed** (3b) only when its whole body arrived with a 200 and either
   `Pictures.Check` rejected those bytes or the body went over the picture cap. Anything else is not the picture's
   fault and never counts toward the certain "none": a transport error, a timeout or a 5xx is class 3; any other
@@ -440,10 +469,11 @@ state.
   fault of the machine's setup. Ticket 08 makes that failure throw `InvalidOperationException` instead of the
   decoder's `COMException`, so the step can tell it apart; today's callers (`Library.cs:789`, `:801`, `:967`,
   `:1064`) catch any exception and are unchanged.
-- **Why 400/422 never settle.** Both requests are built by the launcher from the player's free text (`AddManualGame`
-  stores any tidied name, `Library.cs:627-637`). A request bug, or a field IGDB retires, answers 400 to every game;
-  storing that as "none" would make it permanent under "fetched once". Kept pending, a systematic failure costs three
-  requests per start and settles nothing; a fixed launcher then fetches everything.
+- **Why 400, 404 and 422 never settle.** Both requests are built by the launcher, the search from the player's free text
+  (`AddManualGame` stores any tidied name, `Library.cs:627-637`). A request bug, or an address RAWG retires, answers
+  them to every game; storing that as "none" would make it permanent under "fetched once". Kept pending, a systematic
+  failure costs three games' requests per start and settles nothing; a fixed launcher then fetches everything. RAWG
+  says "nothing found" with a 200 and an empty list.
 - **Why a picture's failure does settle.** It is judged on the downloaded bytes by `Pictures.Check`, not on an answer
   the launcher may have asked for wrongly, so a launcher bug cannot make it systematic; asking again each start would
   download the same rejected pictures.
@@ -451,19 +481,20 @@ state.
 ### The whole link stamp
 
 (R2, K6; item 1.) Before any request about a game, the pass, a page or a one-game step of Link or Refresh data reads
-the game's stamp `(generation, link_rule, igdb_id)`; **a game with no `online` row reads as `(0, null, null)`**. Every
-IGDB and SteamGridDB write about that game (metadata, genres, the link itself, the cover, `sgdb_id`, `sgdb_hero`), for
+the game's stamp `(generation, link_rule, rawg_id)`; **a game with no `online` row reads as `(0, null, null)`**. Every
+RAWG and SteamGridDB write about that game (metadata, genres, the link itself, the cover, `sgdb_id`, `sgdb_hero`), for
 Steam games and games added by hand alike, first reads the stamp again under the same `_gate` hold and is dropped,
-with its file deleted, unless all three values are unchanged. So:
+with its file deleted, unless all three values are unchanged. Steam's own facts need no stamp: no request is behind
+them, and no link. So:
 - Link, Unlink and Refresh data bump `generation` in their own transaction; anything fetched under the old stamp is
   dropped, even when the cover column did not change (icon → icon), and an automatic answer that arrives after the
   player relinked is dropped;
 - the one-game steps that follow Link and Refresh data read the new stamp (for example `(g + 1, 'player', 7351)`) and
   their writes go through, so Refresh data on a player's link (C5) writes its new data;
-- the pass's own automatic link write changes `link_rule` and `igdb_id`, so a SteamGridDB lookup begun before it is
+- the pass's own automatic link write changes `link_rule` and `rawg_id`, so a SteamGridDB lookup begun before it is
   dropped and asked again under the link.
 
-There is no rule "IGDB writes require `link_rule IS NULL`": it would refuse those one-game steps.
+There is no rule "RAWG writes require `link_rule IS NULL`": it would refuse those one-game steps.
 
 ### Who writes `games.cover` (R1)
 
@@ -484,26 +515,77 @@ A Core test reads `Library.cs` and `Library.Online.cs`, takes each **whole SQL s
 `:705-706` does), and fails if any `UPDATE games SET` that names `cover` does not also name `cover_from_sgdb`, so a
 future writer cannot skip the rule (N14).
 
-### IGDB request shapes
+### RAWG request shapes
 
-- Steam linking: `fields game,uid; where external_game_source = 1 & uid = ("620","220",…); limit 500;` on
-  `/v4/external_games`, ≤ 250 uids.
-- Data: `fields name,summary,first_release_date,genres.name,involved_companies.developer,
-  involved_companies.company.name,total_rating_count; where id = (…); limit 500;` on `/v4/games`, ≤ 250 ids.
-- Search (games added by hand, and the link dialog): `search "<name>"; fields name,summary,first_release_date,
-  genres.name,involved_companies.developer,involved_companies.company.name,total_rating_count,external_games.uid,
-  external_games.external_game_source; limit 10;`. `"` and `\` are stripped from the name. A search is never sorted.
-- Headers: `Client-ID` and `Authorization: Bearer <token>`; `POST https://api.igdb.com/v4/{endpoint}` with an
-  Apicalypse body.
-- 5,000 Steam games: 20 + ~20 requests, ~11 s.
+Base `https://api.rawg.io/api`; GET only; the key as the first parameter of every request, and no header ("Network
+Clients").
+- Search (the pass, and the link dialog): `/games?key=…&search={name}&page_size=40`, the name as the player typed it,
+  escaped with `Uri.EscapeDataString`. Of each result: `id`, `name`, `released`, `ratings_count`. Forty, the size RAWG's
+  own site asks for, since a game is not always near the top of a search for its own name: the first seven for "Mortal
+  Kombat" there are other games of the series (2026-12-15).
+- Details: `/games/{id}?key=…`: `name`, `description` (HTML), `released` (`"2011-04-18"`, or null),
+  `genres[] { id, name }`, `developers[] { name }`.
+- So two requests for a game added by hand, once; 20,000 a month are free.
 
-**Matching a game added by hand** (AC 19, C6): of the search results, those whose normalised name equals the game's
-normalised name; of several, the most `total_rating_count`, ties keeping search order; with none equal, the first
-result; with no result, `link_rule = 'none'`. `link_rule` records which rule linked it (`'exact'`, `'first'`,
-`'none'`).
+**What is kept of the details.** `rawg_name` is `name` as it came. `released` becomes the Unix seconds of that day's
+midnight in UTC; one that is no date is none. `developer` is the developers' names, ", "-joined. `summary` is the
+description as plain text, or null when nothing is left of it:
+- `<br>`, and the end of a paragraph, a heading or a list item, become line breaks; every other tag goes;
+  `WebUtility.HtmlDecode`; each line trimmed; never more than one empty line together, and none at the ends. The helper
+  is shared with the Steam store's text (ticket 10), where it comes to the one line that text is.
+- Some descriptions are followed by the same text in Spanish, under a line that says only `Español`: the text ends
+  before such a line. English is what the page marks it as (AC 12).
 
-**Name normalisation** (AC 19, C6, K7): NFKC; drop `™ ® ©` and apostrophes; other punctuation and symbols become
-spaces; lower-case (invariant); collapse spaces and trim.
+**Matching a game added by hand** (AC 19, C6, C15): of the search results, those whose normalised name equals the
+game's, as it stands or without the year in brackets at its end, `(19xx)` or `(20xx)`, which RAWG tells games of one
+name apart by: "DOOM (2016)" is the name "DOOM". Of several, the most `ratings_count`, ties keeping search order; with
+none equal, the first result; with no result, `link_rule = 'none'`. `link_rule` records which rule linked it
+(`'exact'`, `'first'`, `'none'`). A name that normalises to nothing sends no request, and is `'none'`.
+
+**Name normalisation** (AC 19, C6, K7): drop `™ ® ©`; NFKC; drop apostrophes; every other character that is not a
+letter, a mark or a digit becomes a space; lower-case (invariant); collapse spaces and trim.
+
+### Steam's own files
+
+(D8, C14; ticket 17.) `Steam.AppCache` reads `appcache\appinfo.vdf` for the type and the cover of each installed app. It
+now also reads, for every app in the file, what `Findings.Facts` carries by app id:
+
+| Value | Where in an app's entry | Becomes |
+|---|---|---|
+| Genres | `common.genres`: numbers, under keys `"0"`, `"1"`, … | `game_genres`, through the map below; a genre that is not in it is left out |
+| Developer | `common.associations`: the `name` of each entry whose `type` is `developer`, in their order; with none, `extended.developer` | `online.developer`, ", "-joined |
+| Release date | `common.original_release_date`, the first release anywhere; without it, `common.steam_release_date`: Unix seconds | `online.released`: the day in Pacific time, as the Steam store shows it, stored as that day's midnight in UTC |
+
+- **Every app, not only the installed ones**: a game that is no longer installed stays in the library and keeps its
+  page. An app the file does not have keeps what was stored.
+- **One walk per app**, for all the values together, text and 32-bit numbers alike; today there is one walk per value
+  (`Find`). A value of an unexpected kind is passed over. An entry with a surprise inside costs that app alone: its size
+  leads to the next one. Reading every entry must not lose the tools filter to an app nobody has installed.
+- `Facts` is null when the file is missing, has another layout or cannot be read: nothing stored changes.
+- **Saved by the refresh** (`Ask`), after `Save` and after `Changed` is raised, and before the refresh reports its
+  result: whether or not a game was new or changed, only for games whose stored developer, date or genres differ,
+  ≤ 100 games per transaction, rows as R3 says. Then `OnlineDataChanged(ids)` per transaction, never `Changed`. No pass
+  is started for it, and `StartOnlineSources` is not waited for: nothing is sent.
+- Pacific time, because the store's dates are: of 16 public games checked on 2026-12-15, a date read in UTC was a day
+  late for two whose release fell in the evening there (Forza Horizon 5, Cyberpunk 2077).
+
+**Steam's genres onto RAWG's** (C16), by Steam's genre id:
+
+| Steam | RAWG |
+|---|---|
+| 1 Action | 4 Action |
+| 2 Strategy | 10 Strategy |
+| 3 RPG | 5 RPG |
+| 4 Casual | 40 Casual |
+| 9 Racing | 1 Racing |
+| 18 Sports | 15 Sports |
+| 23 Indie | 51 Indie |
+| 25 Adventure | 3 Adventure |
+| 28 Simulation | 14 Simulation |
+| 29 Massively Multiplayer | 59 Massively Multiplayer |
+
+Everything else Steam files under genres is left out: 37 Free To Play and 70 Early Access, which are no genres, and the
+kinds of software. A Steam id is never used as it is: Steam's 59 is Web Publishing.
 
 ### SteamGridDB request shapes
 
@@ -511,9 +593,8 @@ spaces; lower-case (invariant); collapse spaces and trim.
   Heroes: `dimensions=1920x620,3840x1240`, 1920×620 preferred (S6). `Authorization: Bearer <key>`; base
   `https://www.steamgriddb.com/api/v2`.
 - Which address: a Steam game, by its own app id (C11): `/grids/steam/{key}`, `/heroes/steam/{key}`. A game added by
-  hand: by the link's `steam_app_id` if any; else `/search/autocomplete/{term}` (the entry's name, or the game's own
-  when the pass found no match or IGDB is not usable), picked as C6, the id kept in `sgdb_id`, then `/grids/game/{id}`
-  / `/heroes/game/{id}`.
+  hand: `/search/autocomplete/{term}`, where the term is `rawg_name` without the year at its end (C15), or the game's
+  own name when it has no link; picked as C6, the id kept in `sgdb_id`, then `/grids/game/{id}` / `/heroes/game/{id}`.
 - **The search term is the normalised name** (K7), then `Uri.EscapeDataString`, so it holds no `/`, `%2F`, `?` or
   `#`: "AC/DC" is sent as `ac%20dc`, never as a path that misses the route and answers a 404, which would be stored as
   a certain "none". A name that normalises to nothing sends no request and gets no SteamGridDB art.
@@ -529,7 +610,7 @@ spaces; lower-case (invariant); collapse spaces and trim.
 | Game | Order |
 |---|---|
 | Steam game | 1. `heroes/steam-{key}.jpg` 2. Steam's cache (`Library.cs:1033-1050`) 3. a saved SteamGridDB hero (only ever saved after a CDN 404) 4. Steam's CDN, unless it failed this run 5. **only if the CDN answered 404** (R6): SteamGridDB `/heroes/steam/{key}` (key usable, `sgdb_hero IS NULL`). A timeout or any other CDN failure returns null for this run and asks SteamGridDB nothing 6. null |
-| Game added by hand | 1. a saved SteamGridDB hero (`''` → null) 2. **`link_rule IS NULL`, IGDB usable, IGDB not stopped in this start, and `failed_runs = 0`: the game joins the priority set, a pass is started, and null is returned** (K6; 3b); the page asks again on `OnlineDataChanged` 3. SteamGridDB by the link, or by the game's own name while the link is undecided, written under the stamp 4. null |
+| Game added by hand | 1. a saved SteamGridDB hero (`''` → null) 2. **`link_rule IS NULL`, RAWG usable, RAWG not stopped in this start, and `failed_runs = 0`: the game joins the priority set, a pass is started, and null is returned** (K6; 3b); the page asks again on `OnlineDataChanged` 3. SteamGridDB by the link, or by the game's own name while the link is undecided, written under the stamp 4. null |
 
 - `DownloadHero` (`Library.cs:1081-1095`) tells a 404 (`HttpRequestException { StatusCode: NotFound }`, "Steam has
   none") from other failures; both stay in `_heroFailures` for the run, and only the 404 opens step 5.
@@ -539,37 +620,37 @@ spaces; lower-case (invariant); collapse spaces and trim.
 ### Steam store
 
 `SteamStore` in `Steam.cs`, beside `SteamCdn`.
-- `GET /api/appdetails?appids={key}&l=english|russian`, nothing else. `short_description`: `WebUtility.HtmlDecode`,
-  tags stripped (`<[^>]+>`), whitespace trimmed; text or `''` into `steam_descriptions`.
+- `GET /api/appdetails?appids={key}&l=english|russian`, nothing else. `short_description` goes through the plain-text
+  helper ("RAWG request shapes"); text or `''` into `steam_descriptions`.
 - One request per key and language at a time (single-flight in `Online`); failures remembered for the run, logged only
   (C12); a game added by hand never asks the store.
 - The language comes from the interface (`StoreLanguage`, a resource string, ticket 12).
 
 ### Correcting the link
 
-(AC 17, 21, 22; ticket 11.)
-- **`LinkAsync(game, igdbId)`**: in one transaction, `generation + 1`, `link_rule = 'player'`, `igdb_id`; the old
+(AC 17, 21, 22; ticket 11.) Games added by hand only: a Steam game has no link (C14), and only Refresh data is for both.
+- **`LinkAsync(game, rawgId)`**: in one transaction, `generation + 1`, `link_rule = 'player'`, `rawg_id`; the old
   link's data cleared by `ClearLinkData`. Files are deleted after the commit (`DeleteCover`, `Library.cs:829-840`).
-  Then the one-game steps run in the priority lane, reading the bumped stamp, so their writes go through (item 1). The
-  name never changes (AC 22).
-- **`Unlink(game)`**: in one transaction, `generation + 1`, `link_rule = 'unlinked'`, `ClearLinkData`. For a game
-  added by hand its icon comes back and its SteamGridDB cover and hero are settled to none (C9): no later pass undoes
-  it, and "Find this game" links again.
-- **`RefreshDataAsync(game)`**: `generation + 1`; all three sources for that game alone (C8): IGDB with a player's
-  link kept (C5) and an automatic link matched again; SteamGridDB art that came from SteamGridDB (and an empty or icon
-  slot), never player or Steam art; the Steam store text in the current language, replaced only when a new answer
-  arrives.
-- **`ClearLinkData`** is written once, from the S7 classification: it leaves bookkeeping and store data, clears link
-  data, and clears art data for games added by hand only. A Steam game's SteamGridDB art is not link data (C11), and
-  its store description stays (C3).
-- **`SearchIgdbAsync(name)`** asks nothing and returns null unless IGDB is usable (item 3); results carry release
+  Then the one-game steps run in the priority lane, reading the bumped stamp, so their writes go through (item 1): the
+  details of the entry, no search, and SteamGridDB art by its name. The name never changes (AC 22).
+- **`Unlink(game)`**: in one transaction, `generation + 1`, `link_rule = 'unlinked'`, `ClearLinkData`. The game's icon
+  comes back and its SteamGridDB cover and hero are settled to none (C9): no later pass undoes it, and "Find this game"
+  links again.
+- **`RefreshDataAsync(game)`**: `generation + 1`; every source of that game alone (C8): SteamGridDB art that came from
+  SteamGridDB (and an empty or icon slot), never player or Steam art; for a game added by hand, RAWG with a player's
+  link kept (C5) and an automatic link matched again; for a Steam game, the Steam store text in the current language,
+  replaced only when a new answer arrives. Steam's own files are read at every refresh of the library, not here.
+- **`ClearLinkData`** is written once, from the S7 classification, for games added by hand: it leaves bookkeeping,
+  clears link data and the game's genres, and clears art data.
+- **`SearchRawgAsync(name)`** asks nothing and returns null unless RAWG is usable (item 3); results carry release
   years.
 
 ## Events and Notices
 
-- **`OnlineDataChanged(ids)`** (K5, S3/N13): after each written IGDB chunk, with the ids written; after each
-  SteamGridDB cover, `Changed` (a tile changes) and `OnlineDataChanged([id])`; after each hero or description write
-  and each Link/Unlink/Refresh data, `OnlineDataChanged([id])`. Events are raised outside `_gate`.
+- **`OnlineDataChanged(ids)`** (K5, S3/N13): after each written RAWG chunk, and after each transaction of Steam's own
+  facts, with the ids written; after each SteamGridDB cover, `Changed` (a tile changes) and `OnlineDataChanged([id])`;
+  after each hero or description write and each Link/Unlink/Refresh data, `OnlineDataChanged([id])`. Events are raised
+  outside `_gate`.
 - **Metadata-only writes never raise `Changed`**, so they cost no library look (~12 ms each on the interface thread,
   `look-median-ms=12.4` in the baseline). `Changed`'s doc comment (`Library.cs:519-523`) says what it no longer
   carries (ticket 03).
@@ -597,25 +678,27 @@ spaces; lower-case (invariant); collapse spaces and trim.
 
 ## Logging
 
-No keys, secrets, tokens or bodies; the secret travels in a form body, never a URL. Lines are built from status codes,
-hosts and paths. Every line below is asserted by substring in at least one Core test.
-- `Online: IGDB linked 4812 of 5000 Steam game(s) in 40 request(s); 188 have no IGDB record.`
-- `Online: the IGDB answer for 250 Steam game(s) may be cut short (500 entries); asked again in halves.`
-- `Online: an IGDB answer about "Doom" could not be read (400 from api.igdb.com /v4/games); asked again at the next
+No keys, no queries of addresses (RAWG's has the key) and no bodies. Lines are built from status codes, hosts and
+paths, and single values read from an answer. Every line below is asserted by substring in at least one Core test.
+- `Refresh: Steam's files gave the genres, developer or release date of 12 game(s) anew.` — only when there were any.
+- `Online: "Doom" linked to RAWG 2454 "DOOM (2016)" (2016): exact name, 3 candidate(s); has a description, a
+  developer, a release date, 2 genre(s).` / `…: first result; has …` / `Online: "Made-up Game" not linked to RAWG: no
+  result.` — what it has, so that gate 09 sees which values RAWG's details bring; `has nothing more` with none.
+- `Online: a RAWG answer about "Doom" could not be read (400 from api.rawg.io /api/games); asked again at the next
   start, after the others.`
-- `Online: the IGDB answer for 250 Steam game(s) was over 16 MB; asked again in halves.`
-- `Online: IGDB stopped for this run: 3 answers in a row could not be read (400 from api.igdb.com /v4/games).`
-- `Online: "Doom" linked to IGDB 7351 "DOOM" (2016): exact name, 3 candidate(s).` / `…: first result.` /
-  `Online: "Made-up Game" not linked to IGDB: no result.`
+- `Online: RAWG stopped for this run: 3 games in a row could not be read (404 from api.rawg.io /api/games/2454).`
+- `Online: RAWG stopped for this run: it asked for fewer requests (401 from api.rawg.io /api/games, which does not say
+  that the key is wrong).`
 - `Online: SteamGridDB gave 37 cover(s) from cdn2.steamgriddb.com; 4 game(s) have none.`
 - `Online: SteamGridDB stopped for this run: the key was refused (401 from www.steamgriddb.com /api/v2/grids/steam/570).`
 - `Online: Steam store description of "Portal 2" (russian): kept.`
 - `Setting: the SteamGridDB key was saved; check: Working (heroes of 220 on cdn2.steamgriddb.com: 1920x620 ×12,
   3840x1240 ×3).` — the hosts and sizes in the check's own answer, counted, never its body (N18).
+- `Setting: the RAWG key was saved; check: Working (19 genres: 1 Racing, 2 Shooter, …).` — every genre id and name in
+  the check's answer, so that gate 09 can compare them with "Genre names".
 
 Two lines that the gates read are not worded in the plan; tickets 03 and 08 word them in the same style:
-- each key check's line carries, for a failed check, the status, host and path (gate 07 reads the wrong secret's
-  status from it);
+- each key check's line carries, for a failed check, the status, host and path;
 - each SteamGridDB pick's line names the picked candidate's score and the highest score among its candidates (gate 09
   checks the ordering from it).
 
@@ -626,11 +709,11 @@ the Logs card and About (`MainWindow.xaml:469-484`):
 - SteamGridDB card: `PasswordBox` "SteamGridDB API key"; `HyperlinkButton` "Get a key"
   (`https://www.steamgriddb.com/profile/preferences/api`); Save, Remove; a state line with
   `AutomationProperties.LiveSetting="Polite"`.
-- IGDB card: `TextBox` "Twitch Client ID", `PasswordBox` "Twitch Client Secret"; "Register an application"
-  (`https://dev.twitch.tv/console/apps`) and "How" (`https://api-docs.igdb.com/#account-creation`); Save, Remove,
-  state line.
-- A hint line ("Steam store: descriptions of Steam games, no key needed") and an attribution line (IGDB.com,
-  SteamGridDB, the Steam store, with links; Twitch DSA attribution).
+- RAWG card (ticket 16, in place of ticket 04's IGDB card): `PasswordBox` "RAWG API key"; `HyperlinkButton` "Get a key"
+  (`https://rawg.io/apidocs`); Save, Remove, state line; a hint: "Descriptions, genres, developers and release dates of
+  games that are not from Steam".
+- A hint line ("Steam store: descriptions of Steam games, no key needed") and an attribution line (RAWG, SteamGridDB,
+  the Steam store, with links).
 - Fields never show a saved secret; the placeholder reads "A key is saved". `Unreadable` and `Refused` have their own
   texts (C10): "Refused: save a new key"; "The saved key can't be read on this Windows account. Enter it again."
 - An empty Save removes a key. Save and Remove run off the interface thread (`SaveKeysAsync`/`RemoveKeys`, as
@@ -648,14 +731,16 @@ beside the benchmark switches. Texts `UndoSchema9_{Done|NothingToUndo|TooNew|Fai
 - `GamePage.xaml:27-35`: a third row; an "About" section (Level2) in row 1: the description `TextBlock` (wrapping,
   selectable, `MaxWidth` 1000); Genres, Developer, Released pairs, each collapsed when unknown (AC 11); a command row
   (K8, N22):
-  - "Not this game" when linked, "Find this game" otherwise (`NotAsked`, `NoMatch`, `UnlinkedByPlayer`; C4), both
-    opening the link dialog, and Unlink when linked: shown **whenever both Twitch keys are stored**, usable or not, so
-    a refused key still reaches the dialog and its explanation;
-  - Refresh data: shown for a Steam game always (the store needs no key), and for any game when both Twitch keys or a
-    SteamGridDB key are stored.
-
-  The section is collapsed when nothing is known and no command shows. `Details` moves to row 2 (`:133`).
-- The description is the store text, else IGDB's summary with `Language="en-US"` (AC 12, C2).
+  - for a game added by hand, "Not this game" when linked, "Find this game" otherwise (`NotAsked`, `NoMatch`,
+    `UnlinkedByPlayer`; C4), both opening the link dialog, and Unlink when linked: shown **whenever a RAWG key is
+    stored**, usable or not, so a refused key still reaches the dialog and its explanation. Never for a Steam game
+    (C14);
+  - Refresh data: shown for a Steam game always (the store needs no key), and for a game added by hand when a RAWG or a
+    SteamGridDB key is stored.
+- With an `Entry`, a `HyperlinkButton` to its `Page`, "RAWG: {Title}", beside what came from there (C17): the link RAWG
+  asks for, and how the player sees which game this one was taken for.
+- The section is collapsed when nothing is known and no command shows. `Details` moves to row 2 (`:133`).
+- The description is a Steam game's store text, or RAWG's with `Language="en-US"` (AC 12, C2).
 - `GamePage.xaml.cs`: `Func<Game, Task<GameInfo?>> Info` and `Func<Game, Task<string?>> Description` beside `Hero`
   (`:99`), applied only if the page still shows the game (the `ShowHero` pattern). Every `await` in an `async void`
   path sits in a `try` that drops `COMException` and `ObjectDisposedException`, as `Motion.Glow` does since store-ux
@@ -668,10 +753,10 @@ beside the benchmark switches. Texts `UndoSchema9_{Done|NothingToUndo|TooNew|Fai
   language (`App.xaml.cs:53-65`).
 
 **The link dialog** (ticket 13): `LinkDialog.xaml(.cs)` (pattern `GameDialog.xaml`), a `ContentDialog` with a search
-`TextBox` prefilled with the name and a Search button; a `ListView` of "Name (Year)" with accessible names; Link and
-Cancel. Link → `LinkAsync` → the page re-asks (K5). One `InfoBar` when `SearchIgdbAsync` returns null, its text from
-`GetKeyState(Igdb)` (K8): `Refused` → "The IGDB key was refused. Check it in Settings."; `Unreadable` → "The saved IGDB
-key can't be read. Enter it again in Settings."; otherwise "IGDB could not be reached."
+`TextBox` prefilled with the name and a Search button; a `ListView` of the entries' `Title`s with accessible names; Link
+and Cancel. Link → `LinkAsync` → the page re-asks (K5). One `InfoBar` when `SearchRawgAsync` returns null, its text from
+`GetKeyState(Rawg)` (K8): `Refused` → "The RAWG key was refused. Check it in Settings."; `Unreadable` → "The saved RAWG
+key can't be read. Enter it again in Settings."; otherwise "RAWG could not be reached."
 
 **The Genre button** (ticket 14): `GenreButton` after `SortButton` (`MainWindow.xaml:162-173`), its `MenuFlyout` built
 on `Opening`: "All genres", then one `RadioMenuFlyoutItem` per present genre sorted by display name in the current
@@ -680,35 +765,31 @@ genre that disappears clears the filter. `Empty_NoGenre` in `ShowEmptyState`.
 
 ### Genre names
 
-`Genre_{id}` in both `Resources.resw`; a lookup returns IGDB's name when the resource is missing, with no exception
-escaping. IGDB's ids are corroborated; its exact English strings are not all confirmed (see "Service facts"), so these
-are the launcher's own.
+`Genre_{id}` in both `Resources.resw`, by RAWG's id; a lookup returns the stored English name when the resource is
+missing, with no exception escaping. These are all the genres RAWG has (read from its public pages, 2026-12-15);
+Steam's are mapped onto them ("Steam's own files").
 
 | Id | English | Russian |
 |---|---|---|
-| 2 | Point-and-click | Point-and-click |
-| 4 | Fighting | Файтинг |
-| 5 | Shooter | Шутер |
-| 7 | Music | Музыкальная |
-| 8 | Platform | Платформер |
-| 9 | Puzzle | Головоломка |
-| 10 | Racing | Гонки |
-| 11 | Real-time strategy | Стратегия в реальном времени |
-| 12 | Role-playing | Ролевая |
-| 13 | Simulator | Симулятор |
-| 14 | Sport | Спорт |
-| 15 | Strategy | Стратегия |
-| 16 | Turn-based strategy | Пошаговая стратегия |
-| 24 | Tactical | Тактика |
-| 25 | Hack and slash / Beat 'em up | Слэшер / Beat 'em up |
-| 26 | Quiz / Trivia | Викторина |
-| 30 | Pinball | Пинбол |
-| 31 | Adventure | Приключения |
-| 32 | Indie | Инди |
-| 33 | Arcade | Аркада |
-| 34 | Visual novel | Визуальная новелла |
-| 35 | Card and board game | Карточная и настольная |
-| 36 | MOBA | MOBA |
+| 1 | Racing | Гонки |
+| 2 | Shooter | Шутер |
+| 3 | Adventure | Приключения |
+| 4 | Action | Экшен |
+| 5 | RPG | Ролевая |
+| 6 | Fighting | Файтинг |
+| 7 | Puzzle | Головоломка |
+| 10 | Strategy | Стратегия |
+| 11 | Arcade | Аркада |
+| 14 | Simulation | Симулятор |
+| 15 | Sports | Спорт |
+| 17 | Card | Карточная |
+| 19 | Family | Семейная |
+| 28 | Board games | Настольная |
+| 34 | Educational | Обучающая |
+| 40 | Casual | Казуальная |
+| 51 | Indie | Инди |
+| 59 | Massively multiplayer | Массовая многопользовательская |
+| 83 | Platformer | Платформер |
 
 ## Agent Runs of the App
 
@@ -737,21 +818,23 @@ the made-up Steam's covers, is no longer on disk, so ticket 04 writes these scri
 - `start.ps1 <folder> [arguments]` — first refuses `%LOCALAPPDATA%\GameLauncher` or anything inside it, compared as
   text before any file-system call (N20); then refuses unless `<folder>\library.db` and `<folder>\seeded.txt` exist;
   starts the published `GameLauncher.exe --data-folder <folder>` with the arguments.
+- Since ticket 17 the made-up Steam also has an `appcache\appinfo.vdf` with the genres, developer and release date of
+  its five public games as the Steam store shows them, so that a seeded launcher has genres without a key.
 
 Rules, for every ticket that runs the app:
 - Every agent start of the app goes through `start.ps1` on a seeded folder, or uses `--benchmark`/`--benchmark-steam`.
-- Agents use fake keys only (`x` for SteamGridDB, `x`/`y` for Twitch; live these are refused and cost nothing).
+- Agents use fake keys only (`x` for SteamGridDB, `x` for RAWG; live these are refused and cost nothing).
 - Never press Settings' Steam-folder Reset (it returns to the real Steam); never Play, Enter or double-click a Steam
   tile (it opens `steam://`); only `Character Map (test)` may be launched.
 - `%LOCALAPPDATA%\GameLauncher` is never touched: no read, write, rename, move or delete through an agent's tools.
 - Agents never turn the network off (it cuts their own connection and changes a system setting); the offline run is
   the author's, in ticket 15, and `PassTests` covers the agent side (N2).
-- Gate folders (`C:\Temp\gl-g07`, `C:\Temp\gl-g09`, `C:\Temp\gl-final`) are seeded the same way and hold the author's
-  real keys: agents never start the app on them, and read only `logs\` there. Because they are seeded, those logs name
-  only public or made-up games.
+- Gate folders (`C:\Temp\gl-g09`, `C:\Temp\gl-final`) are seeded the same way and hold the author's real keys: agents
+  never start the app on them, and read only `logs\` there. Because they are seeded, those logs name only public or
+  made-up games.
 - **Real keys are the author's alone.** They are never committed, never typed by an agent, never written to a log
-  (the Core tests above check it), and after gate 07, gate 09 and ticket 15 the author removes them in Settings or
-  deletes the gate folder (N11).
+  (the Core tests above check it), and after gate 09 and ticket 15 the author removes them in Settings or deletes the
+  gate folder (N11).
 
 ## Verification
 
@@ -759,7 +842,7 @@ Rules, for every ticket that runs the app:
 
 - Every ticket: `dotnet test tests/GameLauncher.Tests/GameLauncher.Tests.csproj -p:Platform=x64`, and nothing else.
   It builds only Core and the tests; no `.slnx` build or test line.
-- Tickets that run the app (04, 12, 13, 14, 15) and the gates' preparation (07, 09) add **one**
+- Tickets that run the app (04, 12, 13, 14, 15, 16, 17) and the gate's preparation (09) add **one**
   `dotnet publish GameLauncher.slnx -c Release -p:Platform=x64`, the build every earlier hand check ran. Every app
   start then follows "Agent runs of the app".
 - Ticket 01 changes Markdown only: its diff is read, and nothing is built.
@@ -773,8 +856,9 @@ Rules, for every ticket that runs the app:
   (`version=1.0.0+72105b8`); the `17:33:04` line is a preparing run (`first-frame-ms=23282`,
   `prepared-in-this-run-s=22`) and is not used. `--benchmark-steam`: `results.txt` has **no** line today (its three
   lines are all `--benchmark`), so ticket 14 stores one first: one run from the existing publish folder (ticket 13's
-  build of main) before its first edit. That baseline already holds the online code without keys, so it measures only
-  what keys add; a regression from the rest of the feature shows in `--benchmark` against the `72105b8` lines (N24).
+  build of main) before its first edit. That baseline already holds the online code, without keys and with a made-up
+  Steam that has no `appinfo.vdf`, so it measures what the keys and Steam's own facts add; a regression from the rest
+  of the feature shows in `--benchmark` against the `72105b8` lines (N24).
 - **Runs.** One run of each switch after the change. A run that misses a budget is rerun once; nothing else. With the
   baseline capture that is three runs (four or five with reruns), and this is the only ticket that runs the benchmark.
   This is how AC 23's "one benchmark run" is read.
@@ -793,39 +877,48 @@ Rules, for every ticket that runs the app:
 - `--benchmark-steam`, against its stored line: `first-frame-ms` ≤ 1000; `frames-over-33ms` ≤ baseline;
   `frame-p95-ms` ≤ baseline + 2 ms; the new `genre-ms` ≤ 100; the new `genre-` pass: frames over 33 ms ≤ the
   baseline's `frames-over-33ms`, p95 ≤ the baseline's `frame-p95-ms` + 2 ms. The line also records
-  `igdb-pending-at-scroll-start` (`CountPending(Igdb)` when the first scroll pass begins; above 0 shows the pass
-  overlapped it), and the run fails if IGDB raised `OnlineFailed` (N16).
+  `sgdb-pending-at-scroll-start` (`CountPending(SteamGridDb)` when the first scroll pass begins; above 0 shows the pass
+  overlapped it), and the run fails if a source raised `OnlineFailed` (N16).
 - If the first `--benchmark` run migrates its kept library to schema 9 (the log line of `Library.cs:1447-1448`) and
   misses `first-frame-ms`, the one rerun is used.
 
 ## Service Facts
 
-Checked 2026-12-14 by two research passes over the current docs. Live requests were made **without real keys**: no
-key, or obviously fake values. VERIFIED means seen in current official docs or in a live answer. An UNVERIFIED fact has
-a default in this design and, where it can change code, a check.
+Checked 2026-12-14 by two research passes over the current docs, and RAWG and Steam's own files on 2026-12-15. Live
+requests were made **without real keys**: no key, or obviously fake values. VERIFIED means seen in current official
+docs or in a live answer. An UNVERIFIED fact has a default in this design and, where it can change code, a check.
 
-**Twitch / IGDB** (`https://api-docs.igdb.com/`, one page; Twitch docs as named)
+**RAWG** (`https://rawg.io/apidocs`; `https://api.rawg.io/docs/`; `https://rawg.readme.io/reference/errors`)
 
 | Fact | Status | Source | Checked by |
 |---|---|---|---|
-| Token: `POST https://id.twitch.tv/oauth2/token`, params `client_id`, `client_secret`, `grant_type=client_credentials`. Twitch documents a form body; IGDB shows a query string; Twitch accepts both (live). The launcher uses the form body | VERIFIED | dev.twitch.tv/docs/authentication/getting-tokens-oauth/#client-credentials-grant-flow; api-docs.igdb.com/#authentication | — |
-| The answer carries `access_token`, `expires_in` (seconds; "active for 60 days") and `token_type: "bearer"`. App tokens are not refreshed: a new one is requested. At most 25 active tokens per app | VERIFIED | api-docs.igdb.com/#technical-related-faq; dev.twitch.tv/docs/authentication/refresh-tokens/ | — |
-| A wrong client id gets `400 {"message":"invalid client"}` (live, also without a User-Agent) | VERIFIED | live probe | — |
-| A wrong secret with a valid id gets `403 "invalid client secret"` | UNVERIFIED (forum only) | — | gate 07; else ticket 15 |
-| Requests: `POST https://api.igdb.com/v4/{endpoint}`, Apicalypse body, headers `Client-ID` and `Authorization: Bearer <token>`. An invalid token gets 401 (live) | VERIFIED | #requests; live | — |
-| A valid token with the wrong Client-ID gets 401 | UNVERIFIED | — | default only: any 401 → one new token, then `KeyRefused` |
-| Rate limit: 4 requests/s, at most 8 open; beyond that, `429` | VERIFIED | #rate-limits | — |
-| `limit` defaults to 10, maximum 500. Lists: `where id = (1,2,3)`. `search` combines with `where`; results come in similarity order | VERIFIED | #pagination, #filters, #search-1 | — |
-| `search` combined with `sort` | UNVERIFIED | — | not used: a search is never sorted |
-| A cap on ids per `where` list | UNVERIFIED (none documented) | — | default only: ≤ 250 per list |
-| Multiquery: `/v4/multiquery`, at most 10 queries | VERIFIED | #multi-query | not used (a follow-up) |
-| `external_games`: `game`, `uid` (a string), `external_game_source`. `category` is DEPRECATED | VERIFIED | #external-game, #what-is-changing | — |
-| `external_game_source = 1` is Steam (inferred from the old enum, the popularity docs and third-party maps) | **UNVERIFIED** | #popularity-type | gate 07 |
-| Quoted strings in a list: `uid = ("570","730")` | **UNVERIFIED** | — | gate 07 |
-| Game fields: `name`, `summary`, `first_release_date` (Unix s), `genres.name`, `involved_companies.company.name`, `involved_companies.developer`, `total_rating_count`. Expansion uses dots | VERIFIED | #game, #involved-company, #expander | — |
-| Genre ids 2, 4, 5, 7–16, 24, 25, 26, 30–36 (23 genres); the exact English strings are not all confirmed | ids corroborated; names UNVERIFIED | zenodo.org/records/10797761 | the launcher's own names ("Genre names"); IGDB's name only when a resource is missing |
-| Terms: free for non-commercial use under the Twitch Developer Services Agreement ("appropriately attribute"). IGDB's FAQ allows storing and caching data locally, which overrides the general 24-hour clause | VERIFIED | #account-creation, #business-related-faq; legal.twitch.com/legal/developer-agreement/ | attribution in Settings |
-| The Twitch app console is at `https://dev.twitch.tv/console/apps` | VERIFIED | #account-creation | — |
+| Base `https://api.rawg.io/api`; the key goes in the query parameter `key`. Without one: 401 `{"error":"The key parameter is not provided"}`; with a wrong one: 401 `{"error":"The API key is not found"}`; on `/genres`, `/games` and `/games/{id}` alike, as JSON, without a User-Agent, and not from Cloudflare's cache (`cf-cache-status: DYNAMIC`) | VERIFIED (live) | live probe; the errors page | — |
+| A valid key gets a 200 on these three | UNVERIFIED (no key was at hand) | — | gate 09 |
+| The free plan: 20,000 requests a month, for non-commercial projects (RAWG's reference page says 50,000) | VERIFIED (documented) | rawg.io/apidocs | — |
+| What RAWG answers once a month's requests are used up | UNVERIFIED (undocumented: the errors page lists only 200, 401 and 404) | — | default only: a 401 that does not name the key, a 403 and a 429 are `RateLimited` |
+| A limit per second | UNVERIFIED (none documented) | — | default only: 4/s |
+| `/games` takes `search` and `page_size`; a result has `id`, `slug`, `name`, `released`, `ratings_count`, `genres[] { id, name }` and no description or developer | VERIFIED (documented; a published Go SDK; the answers RAWG's own site loads) | api.rawg.io/docs; rawg.io/search | gate 09 |
+| `page_size=40` is taken | VERIFIED for the search RAWG's own site makes; UNVERIFIED for `/games` | rawg.io/search | gate 09 |
+| `/games/{id}` has `name`, `description` (HTML), `released` (`"2011-04-18"`), `genres[]`, `developers[] { id, name }` | VERIFIED in the data RAWG's own game pages load; `description` also documented | rawg.io/games/portal-2 | gate 09 |
+| 19 genres, with the ids and names of "Genre names" | VERIFIED | RAWG's public pages | gate 09, from the key check's line |
+| Games of one name are told apart by a year in brackets: "DOOM (2016)", "God of War (2018)", "Mortal Kombat (2011)" | VERIFIED (live) | RAWG's public pages | — |
+| A description may go on with the same text in Spanish, under a line "Español" | VERIFIED (live: Grand Theft Auto V) | the same | — |
+| `https://rawg.io/games/{id}` opens the game's page | VERIFIED (live: 3498) | — | — |
+| Terms: attribute RAWG, with "an active hyperlink from every page where the data of RAWG is used" | VERIFIED | rawg.io/apidocs | C17 |
+| The key is at `https://rawg.io/apidocs`, for an account made with an email address and a password | VERIFIED | that page; rawg.io/signup | — |
+
+What was found out about IGDB and Twitch is in this file's history (`git show af210ad:.scratch/external-sources/
+design.md`, "Service Facts").
+
+**Steam's own files** (no published format; read on 2026-12-15 from the author's `appinfo.vdf`, for counts only)
+
+| Fact | Status | Source |
+|---|---|---|
+| `common.genres`, `common.associations`, `extended.developer`, `common.original_release_date` and `common.steam_release_date` are where "Steam's own files" says; genres and dates are 32-bit numbers | VERIFIED | the author's file |
+| Of the apps of type game in it, 97 % have genres, 99 % a developer (98 % an association, 99 % `extended.developer`), 93 % a date (92 % Steam's, 17 % the original one) | VERIFIED | the same |
+| Steam's genre ids 1, 2, 3, 4, 9, 18, 23, 25, 28, 29 and 37 mean what the map says | VERIFIED | the store's `appdetails` of public games |
+| The store shows release dates in Pacific time | VERIFIED (16 public games; two of them tell it from UTC) | the same |
+| No date for Portal 2 (620), though the store has one | VERIFIED | the same |
 
 **SteamGridDB API v2** (`https://www.steamgriddb.com/static/openapi.yml` 2.10.0; SDK `node-steamgriddb/src/index.ts`)
 
@@ -868,7 +961,7 @@ a default in this design and, where it can change code, a check.
 **Unit tests** (Core, xUnit, fake HTTP)
 - `tests/GameLauncher.Tests/FakeWeb.cs` (ticket 03): an `HttpMessageHandler` that routes by host and path, records
   method, URI, headers and body, can fail every host of a source, can block a request until released, and has typed
-  builders (`Twitch.Token()`, `Igdb.ExternalGames(...)`, `Sgdb.Grids(...)`, `Store.AppDetails(...)`).
+  builders (`Rawg.Search(...)`, `Rawg.Game(...)`, `Rawg.Genres()`, `Sgdb.Grids(...)`, `Store.AppDetails(...)`).
 - A clock helper (S9, ticket 03): pacing and backoff tests use `FakeTimeProvider` (`HeroTests.cs:13`) and
   `RunWithClock(task)`, which advances the clock 50 ms per yield until the task completes, with a 10 s real-time cap
   that fails the test instead of hanging. Other tests use `TimeProvider.System`.
@@ -877,62 +970,62 @@ a default in this design and, where it can change code, a check.
 
 | File (ticket) | Cases |
 |---|---|
-| `KeyTests.cs` (02, 03) | **At rest (AC 3):** key and secret found in no file of the data folder, UTF-8 or UTF-16LE. **DPAPI:** round trip; damaged blob → `Unreadable`, no crash; empty value removes. **R10:** setting or removing either Twitch key deletes `igdb_token` and its expiry; a 401 for a request begun under the old key leaves the new key `Unchecked` and fires no `OnlineFailed`. **Checks (AC 2):** SteamGridDB: one GET `/heroes/steam/220` with filters, Bearer only; 200 → Working, 401 → Refused, timeout → CouldNotCheck. IGDB: one form POST to `id.twitch.tv`; 200 → Working, token stored encrypted; 400/403 → Refused; 5xx → CouldNotCheck. **C10:** a `Refused` or `Unreadable` source sends nothing at the next start |
+| `KeyTests.cs` (02, 03, 16) | **At rest (AC 3):** a key is found in no file of the data folder, UTF-8 or UTF-16LE, the logs after answers and refusals of RAWG's included. **DPAPI:** round trip; damaged blob → `Unreadable`, no crash; empty value removes. **R10:** a 401 for a request begun under the old key leaves the new key `Unchecked` and fires no `OnlineFailed`. **Checks (AC 2):** SteamGridDB: one GET `/heroes/steam/220` with filters, Bearer only; 200 → Working, 401 → Refused, timeout → CouldNotCheck. RAWG: one GET `/api/genres` with the key in the query and no header; 200 → Working, its log line with the genres; 401 naming the key → Refused; any other 401, a 403, a 5xx → CouldNotCheck. **C10:** a `Refused` or `Unreadable` source sends nothing at the next start |
 | `SchemaTests.cs` (02) | v8 → v9 keeps games, sessions, covers and imports; `library.v8.db` kept; v99 refused untouched (extends `LibraryTests.cs:97-137`). **R9:** `UndoSchema9` on a v9 library with online rows, genres, store texts, a hand-added game's SteamGridDB cover and a Steam stand-in → `Done`; tables, columns and indexes (`PRAGMA table_info`, `index_list`) equal a database built by `Migrations[0..8]`; every game, session, hour, favourite and the hand-added cover kept; the stand-in `NULL` and its file gone; `library.v9.db` present; `Library.Open` migrates it to 9 again and the keys still read. v8 → `NothingToUndo`, v10 → `TooNew`, both byte-identical after. **S7:** every column of `PRAGMA table_info(online)` is in the classification |
 | `WebTests.cs` (03) | **Refused before sending:** http, another host, another port; a 3xx; an answer over 16 MB. **Headers:** no User-Agent or Cookie, only the service's credentials. **429:** `Retry-After: 60` waits 10 s; three 429s → `RateLimited`, one event. **Priority lane:** an interactive request queued behind a running pass is sent before the pass's next request. **Lazy clients:** a run without keys creates no `HttpClient` |
-| `PassTests.cs` (03, 05, 08, 10, 11) | **R8:** nothing is sent before `StartOnlineSources`; it returns within 50 ms while another thread holds `_gate` (made `internal` for this test) for 500 ms. **N1:** a trigger during a pass runs it once more, then it stops; stopped sources and skipped games are not pending. **R7:** for each in-flight call (`CheckKeyAsync`, a pass request, a SteamGridDB download, `GetHeroAsync`, `GetSteamDescriptionAsync`, `SearchIgdbAsync`, `LinkAsync`, `RefreshDataAsync`), `Dispose` while `FakeWeb` holds it, then release: the call completes without an exception, no log line is written after `Dispose`, no crash marker exists, and `TaskScheduler.UnobservedTaskException` sees nothing after a forced GC (these run in a non-parallel test collection, so another test's tasks cannot be seen). Each ticket adds the case for the calls it brings. **K1:** 600 Steam games: every IGDB request precedes the first SteamGridDB request; `CountPending(Igdb)` reaches 0 before it. **N2:** every host unreachable: one `OnlineFailed` per keyed source, the Steam store only logged (C12), the library and its queries work, nothing written |
-| `IgdbTests.cs` (05, 11) | **AC 18:** by app id, ≤ 250 uids per request, `external_game_source = 1` and quoted uids, never `search`. **AC 11:** summary, developer, date and genres stored; `released` 1999-12-31 23:30 UTC reads as 1999-12-31 in any local zone (N10). **No record:** stays unlinked, not asked again. **Pacing:** starts ≥ 275 ms apart. **Token:** 401 → one new token and one retry; a second 401 → Refused; a cached token reused after reopen and replaced a day before expiry. **AC 16:** a fully fetched library sends nothing at reopen. **AC 4/5:** IGDB alone sends nothing to SteamGridDB hosts. **R3:** a game removed while its chunk is in flight: the others are written, no row for it, no foreign-key failure. **R2 (ticket 11):** Refresh data on an automatic link during its chunk: the stale answer is not written. **Whole stamp, missing row (item 1; ticket 11):** a pass chunk is in flight for a game that has no `online` row (stamp `(0, null, null)`); the player links it meanwhile; the automatic answer is dropped and the player's link and its data stay. **K5/S3:** `OnlineDataChanged` carries exactly the written ids; a metadata-only chunk raises no `Changed` |
+| `PassTests.cs` (03, 05, 08, 10, 11) | **R8:** nothing is sent before `StartOnlineSources`; it returns within 50 ms while another thread holds `_gate` (made `internal` for this test) for 500 ms. **N1:** a trigger during a pass runs it once more, then it stops; stopped sources and skipped games are not pending. **R7:** for each in-flight call (`CheckKeyAsync`, a pass request, a SteamGridDB download, `GetHeroAsync`, `GetSteamDescriptionAsync`, `SearchRawgAsync`, `LinkAsync`, `RefreshDataAsync`), `Dispose` while `FakeWeb` holds it, then release: the call completes without an exception, no log line is written after `Dispose`, no crash marker exists, and `TaskScheduler.UnobservedTaskException` sees nothing after a forced GC (these run in a non-parallel test collection, so another test's tasks cannot be seen). Each ticket adds the case for the calls it brings. **K1:** 60 games added by hand: every RAWG request precedes the first SteamGridDB request; `CountPending(Rawg)` reaches 0 before it. **N2:** every host unreachable: one `OnlineFailed` per keyed source, the Steam store only logged (C12), the library and its queries work, nothing written |
+| `RawgTests.cs` (16, 11; in place of `IgdbTests.cs`) | **Requests:** exactly `/api/games?key=…&search=…&page_size=40`, then `/api/games/{id}?key=…`; a key or a name with `&`, `#`, `+` or Cyrillic arrives escaped; no header. **AC 11:** description, developers, date, genres and the entry's name stored; `released` reads as the same day in any local zone (N10); a null or broken date is none. **The text (theory):** paragraphs, `<br>`, headings and lists as lines, entities, an attribute with `>`, no more than one empty line together; cut before a line "Español" and not at the word inside a line; nothing left → null. **No Steam game** is ever asked about. **Refused:** a 401 naming the key → `Refused`, one notice; any other 401, and a 403 → `RateLimited`, the key's state unchanged. **The key:** in no log line, also after a 401, a 400, an unreadable answer and a timeout. **Details fail:** a search answered and details that cannot be read: nothing stored, one failure for the game. **Pacing:** starts ≥ 250 ms apart. **AC 16:** a fully fetched library sends nothing at reopen. **AC 4/5:** RAWG alone sends nothing to SteamGridDB's hosts. **R3:** a game removed while its chunk is in flight: the others are written, no row for it, no foreign-key failure. **R2 (ticket 11):** Refresh data on an automatic link during its chunk: the stale answer is not written. **Whole stamp, missing row (item 1; ticket 11):** a pass chunk is in flight for a game that has no `online` row (stamp `(0, null, null)`); the player links it meanwhile; the automatic answer is dropped and the player's link and its data stay. **K5/S3:** `OnlineDataChanged` carries exactly the written ids; a metadata-only chunk raises no `Changed` |
+| `SteamFactsTests.cs` (17) | **AC 18:** with no key and a handler that fails every host, a refresh gives Steam games their genres, developers and date. **The map (theory):** each of the ten genres; Free To Play, Early Access and an unknown id leave nothing. **Developer:** several associations in their order, not the publisher; else `extended.developer`; else none. **Date:** the original before Steam's; 2021-11-09 04:58 UTC reads as 2021-11-08; none when both are missing. **Every app:** a game no longer installed has its facts. **Kept:** a missing file, another layout and a damaged one change nothing stored, and cost no game; an entry with a surprise inside costs that app alone, tools still left out. **Writes:** the second refresh writes nothing and raises nothing; a changed genre is written alone; 250 games in transactions of at most 100, `OnlineDataChanged` with exactly the written ids and no `Changed`; the facts are there when `Refresh()` returns. **R7:** a close while they are written throws nothing |
 | `GenreTests.cs` (05) | **AC 14:** `GetGenres` lists only present genres; `GetGames(genre:)` combines with view, search, sort and not installed. **AC 15 (S8):** `EXPLAIN QUERY PLAN` of the filtered query shows `game_genres` searched by its primary key, and the unfiltered query has no `game_genres` at all. **AC 11:** `GetInfo` returns only what is known |
-| `MatchingTests.cs` (06) | **Normalisation (theory):** "DOOM"/"Doom", "Half-Life 2"/"Half Life 2", "Baldur's Gate"/"Baldurs Gate", "Portal™"/"Portal". **Most ratings** among exact names; ties keep search order. **Fallbacks:** first result; no result → `none`, not asked again. **AC 22:** never renames. **Escaping:** quotes and backslashes sent safely. **Scope:** adding a game asks IGDB for it alone; editing a name does not relink. **K6:** a priority game is searched before the next chunk |
-| `SteamGridDbTests.cs` (08) | **AC 5/7/20 without IGDB:** a hand-added game with its icon gets a 600×900 static cover by name. **AC 5 with a refused IGDB key (item 3):** both Twitch keys stored but `Refused`, and a SteamGridDB key: a hand-added game gets a cover by its own name, and nothing goes to IGDB hosts. **By app id:** a Steam game by its own app id, even when linked to another entry (C11). **Following the link:** a hand-added game by the entry's Steam app id, else the entry's name; with IGDB usable and the link undecided, nothing is asked (K6). **K7:** a game named "AC/DC Live" sends `/search/autocomplete/ac%20dc%20live`: the term holds no `%2F` and no `/`. **AC 9/S6:** every filter in the query; flagged items, other mimes and other hosts dropped before the max score; ties keep order. **AC 10:** a picture that arrives whole with a 200 and is rejected by `Pictures.Check`, or is over the cap → the next candidate, at most 3, then none. **Picture condition (3b):** a candidate that times out, answers 503, or answers 403 or 404 is not counted as failed: nothing is stored, `sgdb_cover_asked` stays 0, and the game is asked again at the next start. **AC 16:** a reopened library asks nothing. **Stand-in:** Steam's own cover replaces a SteamGridDB stand-in and clears the flag; the stand-in file goes. **Order:** a Steam game waits for its covers to settle. **AC 4:** without the key nothing goes to its hosts |
+| `MatchingTests.cs` (06, 16) | **Normalisation (theory):** "DOOM"/"Doom", "Half-Life 2"/"Half Life 2", "Baldur's Gate"/"Baldurs Gate", "Portal™"/"Portal". **The year (C15):** "DOOM" equals "DOOM (2016)" and "DOOM (1993)"; "Resident Evil 4 (2005)" equals that entry alone; "DOOM (25th anniversary)" and "Cyberpunk 2077" keep all of their names. **Most ratings** among exact names; ties keep search order. **Fallbacks:** first result; no result → `none`, not asked again. **AC 22:** never renames. **Scope:** adding a game asks RAWG for it alone; editing a name does not relink. **K6:** a priority game is searched before the next chunk |
+| `SteamGridDbTests.cs` (08) | **AC 5/7/20 without RAWG:** a hand-added game with its icon gets a 600×900 static cover by name. **AC 5 with a refused RAWG key (item 3):** the RAWG key stored but `Refused`, and a SteamGridDB key: a hand-added game gets a cover by its own name, and nothing goes to RAWG. **By app id:** a Steam game by its own app id (C11). **Following the link:** a hand-added game by its entry's name, without the year at its end; with RAWG usable and the link undecided, nothing is asked (K6). **K7:** a game named "AC/DC Live" sends `/search/autocomplete/ac%20dc%20live`: the term holds no `%2F` and no `/`. **AC 9/S6:** every filter in the query; flagged items, other mimes and other hosts dropped before the max score; ties keep order. **AC 10:** a picture that arrives whole with a 200 and is rejected by `Pictures.Check`, or is over the cap → the next candidate, at most 3, then none. **Picture condition (3b):** a candidate that times out, answers 503, or answers 403 or 404 is not counted as failed: nothing is stored, `sgdb_cover_asked` stays 0, and the game is asked again at the next start. **AC 16:** a reopened library asks nothing. **Stand-in:** Steam's own cover replaces a SteamGridDB stand-in and clears the flag; the stand-in file goes. **Order:** a Steam game waits for its covers to settle. **AC 4:** without the key nothing goes to its hosts |
 | `CoverOriginTests.cs` (08, 11) | **R1:** a cover landing between a page snapshot and a rename (`EditManualGame` with the snapshot's icon) survives; a picture given at add wins over a SteamGridDB cover that landed first, whose file goes; an icon given at add gives way to it; a changed cover written by the player clears `cover_from_sgdb`. **R2 (ticket 11):** relink during a SteamGridDB fetch with an unchanged (icon) cover: the old download is not written and its file is deleted, the new link's cover is fetched. **R3:** a removed game's cover file is not left behind. **Source rule:** every `UPDATE games SET … cover` in `Library*.cs` names `cover_from_sgdb` |
 | `HeroTests.cs` (08, 11) | **AC 8:** a hand-added game gets SteamGridDB's hero, 1920×620 preferred. **R6:** a Steam game asks SteamGridDB after a CDN 404, and not after a CDN timeout (null, asked again next start). **K6:** an undecided link returns null without a request; after the pass writes, `OnlineDataChanged` names the game and the next call fetches by the link. **C9 (ticket 11):** after Unlink, null with no request. **Remembered:** "none" survives reopen. **Clean-up:** removing a hand-added game deletes its hero file; a file still open is left for later without an exception. **Shared fetch:** concurrent calls share one fetch (extends `:40-51`) |
 | `SteamStoreTests.cs` (10) | **AC 12/16:** asked once per language with only `appids` and `l`; kept. **Decoding:** entities, tags. **Unknown app:** `success:false` → `''`. **N6:** 403 → `RateLimited`, never `KeyRefused`. **C12:** failures logged, no `OnlineFailed`, remembered for the run only. **Shared request:** concurrent opens share one. **Scope:** a hand-added game never asks |
-| `LinkTests.cs` (11) | **Search:** results with release years. **AC 21/22, relink:** IGDB data and genres replaced; a hand-added game's SteamGridDB art replaced; player art, Steam art, Steam games' SteamGridDB art (C11), the store text (C3) and the name kept. **Unlink:** link data cleared, a hand-added game's icon back, cover and hero settled to none (C9), no later pass undoes it. **AC 17/C8:** Refresh data sends only that game's requests to all three sources; a player link is kept (C5); an automatic one matched again. **Whole stamp (item 1):** Refresh data on a player's link writes the new summary, genres and date (the one-game step reads the bumped stamp); a stale automatic write that lands after a relink is dropped. **S7:** `ClearLinkData` leaves bookkeeping and store data, clears link data, clears art data for hand-added games only. **K5:** Link, Unlink and Refresh data raise `OnlineDataChanged([id])` |
-| `ResourceTests.cs` (12) | **AC 13 (N8):** both `Resources.resw` files parse and hold a non-empty `Genre_{id}` for all 23 ids; every key in one exists in the other |
+| `LinkTests.cs` (11) | **Search:** results with release years, and a `Title` that names a year once. **AC 21/22, relink:** RAWG data, genres and SteamGridDB art replaced; player art and the name kept. **Unlink:** link data cleared, the game's icon back, cover and hero settled to none (C9), no later pass undoes it. **C14:** Link and Unlink on a Steam game return false, send nothing and change nothing. **AC 17/C8:** Refresh data sends only that game's requests: RAWG and SteamGridDB for a game added by hand, SteamGridDB and the store for a Steam game, whose own facts stay; a player link is kept (C5); an automatic one matched again. **Whole stamp (item 1):** Refresh data on a player's link writes the new summary, genres and date (the one-game step reads the bumped stamp); a stale automatic write that lands after a relink is dropped. **S7:** `ClearLinkData` leaves bookkeeping, clears link data and art data. **K5:** Link, Unlink and Refresh data raise `OnlineDataChanged([id])` |
+| `ResourceTests.cs` (12) | **AC 13 (N8):** both `Resources.resw` files parse and hold a non-empty `Genre_{id}` for all 19 ids; every key in one exists in the other |
 
-Cases marked "(ticket 11)" need `LinkAsync`, `Unlink` or `RefreshDataAsync`, which land in ticket 11: tickets 05 and 08
-test their stamp checks with a stamp changed under an in-flight request through an `internal` seam (the test project
-already sees Core's internals), and ticket 11 adds these cases through the public calls.
+Cases marked "(ticket 11)" need `LinkAsync`, `Unlink` or `RefreshDataAsync`, which land in ticket 11: tickets 16 and 08
+test their stamp checks with a stamp changed in the database under an in-flight request, and ticket 11 adds these cases
+through the public calls.
 
 **Fetched-once failure classes** (each a test in the ticket named)
-- **Truncation (R4, 05):** an `external_games` answer of exactly 500 entries for 250 uids → the chunk is asked again in
-  halves; no game of it is recorded `none` from the first answer.
-- **Over the cap in a chunk (05):** an answer over 16 MB for 250 ids → halving isolates one game; the other 249 are
-  written; that game stays pending (class 2).
-- **Never final (item 2; 05, 06, 08):** one game whose answer cannot be read → skipped for the rest of the start,
+- **Over the cap (16):** an answer over 16 MB about one game: class 2; the others are written.
+- **Never final (item 2; 16, 08):** one game whose answer cannot be read → skipped for the rest of the start,
   `failed_runs = 1`, no "none" stored; the next start asks it after the others; a success then stores its data and
   puts `failed_runs` back to 0; a Refresh data (new generation) also puts it back to 0 (that last part in ticket 11).
-- **Systematic failure across starts (item 2; 05, 06):** a 400 to every IGDB request, **across 10 starts** (the
-  library opened and the pass run 10 times, 300 Steam and 20 hand-added games): **no game is settled**, every one is
-  still pending, and each start sends IGDB at most 3 data requests before the breaker stops it for that start. Ticket
-  05 writes it with the Steam games; ticket 06 adds the 20 hand-added games.
-- **IGDB's failure does not block SteamGridDB art (3b; 08):** a 400 to every IGDB request and a working SteamGridDB
+- **Systematic failure across starts (item 2; 16):** a 400 to every RAWG request, and then one to every request for
+  details alone, each **across 10 starts** (the library opened and the pass run 10 times, 30 games added by hand):
+  **no game is settled**, every one is still pending, and each start asks RAWG about at most 3 games before the breaker
+  stops it for that start.
+- **RAWG's failure does not block SteamGridDB art (3b; 08):** a 400 to every RAWG request and a working SteamGridDB
   key, across **two starts**, 20 hand-added games: in each start every hand-added game without a cover gets one by its
-  own name (`/search/autocomplete/` with its normalised name), and no game is settled in IGDB (`link_rule` stays
-  null). Its page's hero, asked while IGDB is stopped, is fetched by name, not held back.
-- **Certain none (05, 08, 10):** 404 / empty / `success:false` stored at once and never asked again.
+  own name (`/search/autocomplete/` with its normalised name), and no game is settled in RAWG (`link_rule` stays
+  null). Its page's hero, asked while RAWG is stopped, is fetched by name, not held back.
+- **Certain none (16, 08, 10):** 404 / empty / `success:false` stored at once and never asked again.
 - **Source stops (03):** timeout, unreachable, 5xx → nothing stored, everything pending at the next start.
 - **Hero fallback (R6, 08):** 404 vs timeout, as above.
 
 **Integration** (Core, real SQLite in a temp folder): `OnlineFlowTests.cs` (ticket 11). 30 Steam and 10 hand-added
 games, a fake world:
 1. **No keys (AC 4, C1, N4):** a refresh, then for one Steam and one hand-added game `GetInfo`, `GetHeroAsync` and
-   `GetSteamDescriptionAsync`, with a handler that fails any IGDB or SteamGridDB host: only Valve's hosts are asked.
+   `GetSteamDescriptionAsync`, with a handler that fails any RAWG or SteamGridDB host: only Valve's hosts are asked, and
+   the Steam game has its genres.
 2. Keys set → `StartOnlineSources` → genres filter the grid.
 3. A hand-added game gets a SteamGridDB cover and hero after its link.
 4. Relink, unlink, Refresh data.
 5. `Dispose`, reopen, refresh, every page lookup → zero requests (AC 16).
 6. A `RecordCrash` (`Library.cs:439-450`) after 401s and timeouts, then every file under the data folder is scanned for
-   the key, secret and token in UTF-8 and UTF-16LE (AC 3). Process memory and full-memory dumps are out of scope.
+   both keys in UTF-8 and UTF-16LE (AC 3). Process memory and full-memory dumps are out of scope.
 
-**End to end, by hand** (tickets 04, 12, 13, 14, 15; gates 07, 09), always on a seeded folder through `start.ps1`:
+**End to end, by hand** (tickets 04, 12–17; gate 09), always on a seeded folder through `start.ps1`:
 - **Without keys:** library, a Steam page and a hand-added page work; Settings shows the section and links; the log
-  has no SteamGridDB or IGDB line; the Portal 2 page (app 620) shows its store description (C1; from ticket 12).
+  has no SteamGridDB or RAWG line; a Steam game's page has its genres, developer and date; the Portal 2 page (app 620)
+  shows its store description (C1; from ticket 12).
 - **Fake keys:** Save → "Refused" beside each; the library still works. A key stored as refused is sent nothing at
   the next start, so no notice follows (C10); a live notice is seen in the author's offline run.
 - **Offline with keys** (the author only, ticket 15; N2): one notice per keyed source; no crash; start time unchanged.
-- **The author's real keys:** gates 07 and 09, and ticket 15.
+- **The author's real keys:** gate 09, and ticket 15.
 
 ## Tickets
 
@@ -940,16 +1033,16 @@ games, a fake world:
 - Each ticket is worked by an Opus subagent of the main session, one at a time, in the main checkout, on its own
   branch `external-sources/NN-slug` (the ticket's file name). A verified branch merges into local `main` without
   asking; pushing asks.
-- The run order is the numeric order. `Blocked by` lists real dependencies, but 02, 03, 05, 06, 08, 10 and 11 all edit
-  `Library.cs`/`Library.Online.cs`, so none runs early even where its blockers would allow. A ticket can start when
-  every ticket it lists is `Status: done`.
+- The run order is the order of the table below. `Blocked by` lists real dependencies, but 02, 03, 05, 06, 08, 10, 11,
+  16 and 17 all edit `Library.cs`/`Library.Online.cs`, so none runs early even where its blockers would allow. A ticket
+  can start when every ticket it lists is `Status: done`.
 - Verification is light (see "Light verification"). Every app run follows "Agent runs of the app".
 - The ticket's report goes under `## Comments` at the bottom of its file; a finished ticket gets `Status: done`
   (`docs/agents/issue-tracker.md`).
-- A fix ticket found at a gate takes the next free number (16, 17, …) and is added to the `Blocked by:` line of the
+- A fix ticket found at a gate takes the next free number (18, 19, …) and is added to the `Blocked by:` line of the
   ticket after the gate.
-- Gates 07 and 09, and the author part of 15, are the author's: the main session prepares the folder, the author runs
-  it with real keys and removes them afterwards, and agents read only that folder's `logs\`.
+- Gate 09, and the author part of 15, are the author's: the main session prepares the folder, the author runs it with
+  real keys and removes them afterwards, and agents read only that folder's `logs\`.
 
 | # | Ticket | Status | Blocked by |
 |---|---|---|---|
@@ -957,20 +1050,23 @@ games, a fake world:
 | 02 | Core: schema 9, the way back, keys at rest | done | 01 |
 | 03 | Core: web layer, key checks, notices, pass skeleton | done | 02 |
 | 04 | App: Settings, notices, start after first frame, `--undo-schema-9`, check scripts | done | 03 |
-| 05 | Core: IGDB for Steam games, genres in queries | done | 03 |
-| 06 | Core: matching games added by hand | done | 05 |
-| 07 | Gate: live IGDB check | ready-for-human | 04, 06 |
-| 08 | Core: SteamGridDB covers and heroes | ready-for-agent | 06, 07 |
-| 09 | Gate: live SteamGridDB check | ready-for-human | 08 |
-| 10 | Core: Steam store descriptions | ready-for-agent | 03 |
-| 11 | Core: correcting the link | ready-for-agent | 08, 10 |
-| 12 | App: the game page | ready-for-agent | 04, 09, 11 |
+| 05 | Core: IGDB for Steam games, genres in queries | done; its IGDB part replaced by 16 and 17 | 03 |
+| 06 | Core: matching games added by hand | done; its IGDB part replaced by 16 | 05 |
+| 07 | Gate: live IGDB check | wontfix: never run, replaced by gate 09 | 04, 06 |
+| 16 | RAWG in place of IGDB | ready-for-agent | 04, 06 |
+| 17 | Core: a Steam game's information from Steam's own files | ready-for-agent | 16 |
+| 08 | Core: SteamGridDB covers and heroes | ready-for-agent | 16 |
+| 10 | Core: Steam store descriptions | ready-for-agent | 03, 16 |
+| 09 | Gate: live check of both keys | ready-for-human | 08, 16, 17 |
+| 11 | Core: correcting the link | ready-for-agent | 08, 09, 10 |
+| 12 | App: the game page | ready-for-agent | 04, 11, 17 |
 | 13 | App: the link dialog | ready-for-agent | 12 |
-| 14 | App: Genre button, benchmark online world | ready-for-agent | 08, 12, 13 |
-| 15 | The check pass | ready-for-agent, then ready-for-human | 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14 |
+| 14 | App: Genre button, benchmark online world | ready-for-agent | 08, 12, 13, 17 |
+| 15 | The check pass | ready-for-agent, then ready-for-human | every other one but 07 |
 
 **Documents to update**
-- `PRODUCT.md`: `:47`, `:49-59` (`:54`, `:58`), `:64` (ticket 01).
+- `PRODUCT.md`: `:47`, `:49-59` (`:54`, `:58`), `:64` (ticket 01); RAWG and Steam's own files in `:47`, `:58`, `:59`
+  (2026-12-15).
 - Superseded notes: `.scratch/launcher-v1/spec.md:258`, `.scratch/game-page/spec.md:118`,
   `.scratch/store-ux/spec.md:55` (ticket 01).
 - Doc comments in code: `Library.Open` (`Library.cs:409-413`) and `Changed` (`:519-523`) in 03; `GetHeroAsync`
@@ -979,28 +1075,29 @@ games, a fake world:
 ## Review Items
 
 What the tags in this design and the tickets stand for. R = Architect review 1, K = Critic review 2's blocking items,
-S = suggestions, N = Critic notes, items 1–3 = Architect review 2, 3b = the Architect's check of iteration 3.
+S = suggestions, N = Critic notes, items 1–3 = Architect review 2, 3b = the Architect's check of iteration 3. The rules
+are as they stand with RAWG.
 
 | Tag | Rule | Where |
 |---|---|---|
 | R1 | Cover origin: every cover writer sets `cover_from_sgdb`, decided from the row under the same lock | "Who writes `games.cover`" |
 | R2 | `generation`; since item 1 the whole link stamp on every write | "The whole link stamp" |
 | R3 | Rows only for games that exist (`INSERT … SELECT … WHERE EXISTS`); a 0-row write deletes its file | "Data Model" |
-| R4 | ≤ 250 uids, `limit 500`, halving at the limit, no "none" from a truncated answer | "Fetched-once failure classes" |
+| R4 | Gone with IGDB's lists of app ids: their size, halving, truncated answers | Changelog |
 | R5 | The three failure classes (option b since item 2); 16 MB JSON cap; the skip set | "Fetched-once failure classes" |
 | R6 | A Steam game's SteamGridDB hero only after a CDN 404 | "Hero order" |
 | R7 | The never-throw contract; `Dispose` order; guarded page handlers | "Core API", "Disposal" |
 | R8 | Start on the second rendering tick; `StartOnlineSources` hops to the pool | "The Pass", "App Changes" |
 | R9 | `UndoSchema9`, `--undo-schema-9`, the corrected copy note | "The way back"; `spec.md` Notes |
-| R10 | A Twitch key change deletes the token; key generations | "Keys" |
-| K1 | IGDB for all pending first; `CountPending` | D5, "Order" |
+| R10 | Key generations: what failed under an old key says nothing of the new one | "Keys" |
+| K1 | RAWG for all pending first; `CountPending` | D5, "Order" |
 | K2 | Light verification | "Light verification" |
 | K3 | Benchmark budgets against named baseline lines | "The benchmark" |
 | K4 | The made-up Steam, scripts and refusals | "Agent runs of the app" |
 | K5 | `OnlineDataChanged(ids)`; the page re-asks | "Events and Notices" |
 | K6 | Hero vs link: priority set, wait for the link (with 3b's three conditions) | "Order", "Hero order" |
 | K7 | The SteamGridDB search term is the normalised name | "SteamGridDB request shapes" |
-| K8 | Link commands whenever both Twitch keys are stored; the dialog's refused/unreadable bar | "App Changes" |
+| K8 | Link commands whenever a RAWG key is stored; the dialog's refused/unreadable bar | "App Changes" |
 | S3 / N13 | Metadata writes raise no `Changed`; the grid re-queries only under a genre filter | "Events and Notices" |
 | S5 | Pacing, the priority lane, `Retry-After` ≤ 10 s | "Network Clients" |
 | S6 | Candidates filtered before the score; 1920×620 heroes first | "SteamGridDB request shapes" |
@@ -1015,13 +1112,13 @@ S = suggestions, N = Critic notes, items 1–3 = Architect review 2, 3b = the Ar
 | N4 | AC 4's test opens pages | `OnlineFlowTests` |
 | N6 | A Steam store 403 is `RateLimited`, never `KeyRefused` | "Fetched-once failure classes" |
 | N7 | `ForgetOnlineData` at each `--benchmark` open | ticket 14 |
-| N8 | `ResourceTests` for the 23 genre names | `ResourceTests` |
-| N10 | `released` read as a UTC `DateOnly` | "Data Model" |
+| N8 | `ResourceTests` for the 19 genre names | `ResourceTests` |
+| N10 | `released` is a day, kept as its midnight in UTC and read as a UTC `DateOnly` | "Data Model" |
 | N11 | Real keys removed after each gate and ticket 15 | "Agent runs of the app" |
 | N12 / N24 | The stored baselines, and what the `--benchmark-steam` one measures | "The benchmark" |
 | N14 | `EditManualGame`'s "unchanged"; `ClearLinkData` without an icon; the scan reads whole SQL strings | "Who writes `games.cover`" |
 | N15 | Four `DROP TABLE`s in the undo | "The way back" |
-| N16 | `Ask` starts a pass when it saved games; `igdb-pending-at-scroll-start`; fail on IGDB's `OnlineFailed` | "The Pass", "The benchmark" |
+| N16 | `Ask` starts a pass when it saved games; `sgdb-pending-at-scroll-start`; fail on any `OnlineFailed` | "The Pass", "The benchmark" |
 | N17 | The union of id sets when coalescing | "Events and Notices" |
 | N18 | The key check logs hero hosts and sizes; gate 09 reads them | "Logging" |
 | N19 | `seed.cs` properties | "Agent runs of the app" |
@@ -1031,14 +1128,18 @@ S = suggestions, N = Critic notes, items 1–3 = Architect review 2, 3b = the Ar
 | N23 | The undo's effect on hand-added SteamGridDB covers; the switch's future | "The way back" |
 | item 1 | The whole link stamp; a missing row is `(0, null, null)` | "The whole link stamp" |
 | item 2 | Systematic failures never settle (option b) | "Fetched-once failure classes" |
-| item 3 | One "IGDB usable" predicate | "Keys" |
-| 3b | An IGDB failure never holds back SteamGridDB art; the picture-candidate rule; link and data in one transaction; a skipped game does not rejoin the priority set | "Order", "Fetched-once failure classes", "Hero order" |
+| item 3 | One "RAWG usable" predicate | "Keys" |
+| 3b | A RAWG failure never holds back SteamGridDB art; the picture-candidate rule; link and data in one transaction; a skipped game does not rejoin the priority set | "Order", "Fetched-once failure classes", "Hero order" |
 
 ## Risks and Mitigations
 
 | Risk | Mitigation |
 |---|---|
-| IGDB's Steam source id or the quoted-uid list is wrong (UNVERIFIED) | Gate 07 after ticket 06; the log counts links; the written fallback via `external_game_sources` |
+| RAWG's answers differ from what its site and documents show (UNVERIFIED without a key) | Gate 09, before the page is built on them; the log names every link and every answer that could not be read; nothing is stored from one |
+| RAWG's key in a log, by way of an address or a `next` link | A `WebAnswer` keeps its address without the query; bodies are never logged; `RawgTests` and `KeyTests` scan the log and every file for it |
+| A month's requests used up looks like a wrong key | Only a 401 that names the key refuses it; anything else stops RAWG for the start, and the next start asks again |
+| A search for a name RAWG does not know finds something else (its search takes any word) | By spec the first result is taken (AC 19); the page names the entry and links to it (C17), with "Not this game" and Unlink beside it; gate 09 shows how often on the made-up names |
+| Steam changes `appinfo.vdf` | Stored facts stay; the log says the file could not be read, as today; the tools filter has the same weakness already |
 | SteamGridDB's edge cache answers some URLs without checking the key | The check uses `/heroes/…` with filters (not cached live); gate 09 confirms the 200; any 401 at run time sets `Refused` |
 | Scores are mostly 0, so "highest score" is mostly API order | Max client-side, ties in API order; gate 09 records it |
 | A picture larger than the cap | 16 MB; the next candidate, then none |
@@ -1046,16 +1147,16 @@ S = suggestions, N = Critic notes, items 1–3 = Architect review 2, 3b = the Ar
 | Work before the first frame | `StartOnlineSources` on the second rendering tick, on the thread pool; tested |
 | A race between a pass write and the player's relink, cover choice or edit | The cover-origin rule (R1) and the link stamp (R2); a losing download deletes its file |
 | A wrong "none" made permanent | The fetched-once failure classes: only a certain "none" is stored; the SteamGridDB term is the normalised name (K7) |
-| A systematic request failure (a launcher bug, a retired IGDB field) | Never stored; costs ≤ 3 requests per source per start through the breaker; a fixed launcher then fetches everything |
+| A systematic request failure (a launcher bug, an address RAWG retires) | Never stored; costs ≤ 3 games per source per start through the breaker, which counts games and not answers; a fixed launcher then fetches everything |
 | A Steam game's transient cover failure leaves a SteamGridDB stand-in for good | `GetCovers` keeps asking Steam for `cover_from_sgdb = 1` rows, as it asks for missing covers today; Steam's cover replaces the stand-in |
 | The player's "Use the icon" refilled by Refresh data | By spec an icon is a fillable slot; automatic passes settle the slot once. Recorded as a consequence |
-| The Steam store endpoint changes or blocks | One request per page and language, 1.5 s spacing, logged only (C12), kept texts stay, C2's fallback |
-| Twitch DSA 24-hour storage vs IGDB's FAQ | IGDB-specific permission (VERIFIED); attribution in Settings |
+| The Steam store endpoint changes or blocks | One request per page and language, 1.5 s spacing, logged only (C12), kept texts stay |
+| RAWG's terms | The player's own key, personal use; a link on every page its data is used on (C17), and in Settings |
 | SteamGridDB terms | The player's own key; 4/s; fetched once |
 | A secret in memory or a crash dump | Out of scope, documented; nothing secret in exception messages or logs; tested |
 | An agent run leaks the author's library | The scripts and rules of "Agent runs of the app" |
 | The author's real keys left in a gate folder | Removed or the folder deleted after each gate and ticket 15; agents never start the app there |
-| 1,000 hand-added games take ~5 min for IGDB, then SteamGridDB | Background, persisted per chunk, resumed after a restart; follow-ups: multiquery, D5-C |
+| 1,000 hand-added games take ~10 min for RAWG, then SteamGridDB, and a tenth of a month's free requests | Background, persisted per chunk, resumed after a restart; asked once; follow-up: D5-C |
 | Orphan SteamGridDB hero files after a library rebuild (benchmark only) | A `ponytail:` note; `online.sgdb_hero` names files |
 | Lock-order deadlock between `_gate` and `Online`'s lock | One order only: `_gate` → `Online`; no `await` under either (D6) |
 
@@ -1063,24 +1164,26 @@ S = suggestions, N = Critic notes, items 1–3 = Architect review 2, 3b = the Ar
 
 **Decision.**
 - Three online sources behind one background pass in Core:
-  - IGDB, through the player's own Twitch app: the link, description, genres, developer, release date;
+  - RAWG, with the player's own key, for games added by hand: the link, description, genres, developer, release date;
   - SteamGridDB, with the player's own key: covers (in the pass) and heroes (on page open);
   - the Steam store, with no key: Steam descriptions in the interface's language, on page open.
-- The pass asks IGDB for every pending game before SteamGridDB, starts on the second rendering tick on the thread
-  pool, and writes only while the whole link stamp `(generation, link_rule, igdb_id)` it read before asking is
+- A Steam game's genres, developer and release date come from Steam's own files with every refresh: no source, no key,
+  no link (D8).
+- The pass asks RAWG for every pending game before SteamGridDB, starts on the second rendering tick on the thread
+  pool, and writes only while the whole link stamp `(generation, link_rule, rawg_id)` it read before asking is
   unchanged (a game with no row reads `(0, null, null)`).
-- IGDB is used only while it is usable: both Twitch keys stored and the key neither refused nor unreadable; until then
-  a hand-added game's art goes by its own name.
+- RAWG is used only while it is usable: its key stored and neither refused nor unreadable; until then a hand-added
+  game's art goes by its own name.
 - Non-database state lives in an `Online` object owned by `Library`; `Library.Online.cs` holds SQL and orchestration.
 - Each service has its own host-locked, lazily created client in the manner of `SteamCdn`. Keys are DPAPI-encrypted in
   `settings` through P/Invoke.
 - Schema 9: `online` (with `generation`, `failed_runs` and one `link_rule`), `steam_descriptions`, `genres`,
   `game_genres` and `games.cover_from_sgdb`, set by every cover writer. A tested `--undo-schema-9` is the way back.
 - "Fetched once" stores "none" only when certain. Three failure classes: a certain "none" (stored); retry later (an
-  unreadable answer, a 400/422: never stored, skipped for the start, asked last at the next; `failed_runs` only orders
-  that queue); the source stops for the start (transient failures, a refused key, three class-2 failures in a row).
-  Truncated answers are halved; Steam heroes fall back only after a CDN 404; the SteamGridDB term is the normalised
-  name.
+  unreadable answer, a 400, 404 or 422 from RAWG: never stored, skipped for the start, asked last at the next;
+  `failed_runs` only orders that queue); the source stops for the start (transient failures, a refused key, three
+  class-2 failures in a row). Steam heroes fall back only after a CDN 404; the SteamGridDB term is the normalised name.
+- One list of genres, RAWG's, with Steam's mapped onto it.
 - The genre filter is an indexed `EXISTS` inside `GetGames`. No package is added.
 
 **Drivers.** 1. Containment and safety of the player's data, choices and secrets, including during agent checks.
@@ -1095,8 +1198,9 @@ without UI.
   or WinRT: rejected.
 - Genre filter: an in-memory map, a denormalised column: rejected.
 - HTTP seam: delegates per service: rejected.
-- Pass order: per-chunk IGDB-then-SteamGridDB (D5-A): rejected by `--benchmark-steam` (K1); workers per service
-  (D5-C): deferred.
+- IGDB (chosen first, dropped on 2026-12-15 because its keys could not be had), both, Wikidata, a search of the Steam
+  store (D9); for Steam games, the store or RAWG instead of Steam's own files (D8): rejected.
+- Pass order: per-chunk RAWG-then-SteamGridDB (D5-A): rejected (K1); workers per service (D5-C): deferred.
 - Online state: fields on the partial `Library` (D6-A), a class with its own database access (D6-C): rejected.
 - Rollback: the `library.v8.db` copy alone (D7-A): kept only as the fallback.
 - Failure settling: 400/422 as a certain "none" at once (Critic review 1), and settling after the third failing start
@@ -1106,25 +1210,27 @@ without UI.
   player's link and missed a relink of a game with no row.
 
 **Why chosen.** The smallest design that meets the 24 criteria and survives the reviews' failure cases: one new
-background actor with its state in one object, four new Core files (`Online.cs`, `Library.Online.cs`, `Igdb.cs`,
+background actor with its state in one object, four new Core files (`Online.cs`, `Library.Online.cs`, `Rawg.cs`,
 `SteamGridDb.cs`) and `SteamStore` beside `SteamCdn` in `Steam.cs`, one new dialog, one additive migration with a
 tested way back, no dependency. Every source fails alone; the player's art and links are protected by one cover-origin
 rule and one link stamp; everything is tested in Core with fake handlers.
 
 **Consequences.**
 - About 30 code and test files change across Core, App and tests (6 Core, 11 App including two `.resw`, ~13 test
-  files), plus ~25 documents and check scripts, in 13 tickets and 2 gates.
+  files), plus ~25 documents and check scripts, in 15 tickets and one gate.
 - `Library` becomes partial; schema 9; older launchers refuse the library until `--undo-schema-9` is run.
 - The undocumented Steam store becomes a dependency of the page; a failure costs only descriptions and is logged.
 - `heroes/` grows by one SteamGridDB picture per opened game that needs one.
+- Genres, developers, dates and the genre filter work for Steam games with no key at all.
+- A Steam game that has left the store has no description, and one whose date Steam's files lack has none (C2, C18).
 - The first pass of a large hand-added library takes minutes in the background; genres arrive first.
-- An answer that cannot be read, or a 400/422, never settles: the game stays pending and is asked once at every start,
-  after the others; a systematic failure costs up to three requests per source per start and shows as an `Error`
-  notice until the launcher is fixed.
-- An IGDB failure never holds back SteamGridDB art: a hand-added game waits for its link only while IGDB is usable,
-  not stopped in this start, and the game has not failed (`failed_runs = 0`); otherwise its cover and hero go by its
-  own name.
-- SteamGridDB art a hand-added game got by its own name (IGDB not usable, stopped, or failing for that game) stays
+- An answer that cannot be read, or a 400, 404 or 422 from RAWG, never settles: the game stays pending and is asked
+  once at every start, after the others; a systematic failure costs up to three games' requests per source per start
+  and shows as an `Error` notice until the launcher is fixed.
+- A RAWG failure never holds back SteamGridDB art: a hand-added game waits for its link only while RAWG is usable, not
+  stopped in this start, and the game has not failed (`failed_runs = 0`); otherwise its cover and hero go by its own
+  name.
+- SteamGridDB art a hand-added game got by its own name (RAWG not usable, stopped, or failing for that game) stays
   after a later link; Refresh data asks again by the link.
 - A picture candidate counts toward a certain "none" only when its whole body arrived with a 200 and was rejected by
   `Pictures.Check` or was over the cap; transport errors, other statuses and a failed WIC factory stay pending.
@@ -1133,11 +1239,12 @@ rule and one link stamp; everything is tested in Core with fake handlers.
 - The benchmark gains a made-up online world; the repository gains check scripts that make agent runs safe.
 
 **Follow-ups.**
-- IGDB multiquery (10 searches per request) and workers per service (D5-C).
+- Workers per service (D5-C).
 - `SteamCdn` behind the same `WebSource` seam.
-- Steam store `genres`/`developers` as a no-key fallback (needs a spec).
+- The release date, genres and developer of a Steam game that Steam's files lack them for (about one date in fourteen,
+  Portal 2's among them), from the store's answer that brings its description: the same request, but a date written in
+  words of the interface's language (C18).
 - Pruning orphan hero files; more grid pages for games with over 50 grids.
-- An `external_game_sources` lookup instead of the constant, if gate 07 or later runs show it drifting.
 
 ## Changelog
 
@@ -1186,3 +1293,19 @@ rule and one link stamp; everything is tested in Core with fake handlers.
   - A search result's Steam app id (its first `external_games` record with `external_game_source = 1`) is kept in
     `online.steam_app_id`, for SteamGridDB to follow (AC 20).
   - `CountPending(Igdb)` counts games added by hand.
+- 2026-12-15, RAWG in place of IGDB (the author; `spec.md`, C13–C18; D8, D9):
+  - Gate 07 was never run: the author could not have Twitch's keys. It is `wontfix`; what it was to show is asked of
+    RAWG at gate 09, one session with both keys, after tickets 16, 17, 08 and 10.
+  - Ticket 16 replaces IGDB in the code of 03–06. With IGDB go: Twitch's token, with its rows, renewal and tests; the
+    step that linked Steam games by app id, with its lists of 250, the halving of cut-short or too large answers and
+    their log lines (R4); `link_rule = 'appid'`; `online.steam_app_id`, since RAWG's search does not give a game's
+    Steam app id; C7's pick; the Twitch half of the Settings card.
+  - What stays of 05 and 06: the pass, the stamp, the failure classes, the skip and priority sets, the genre tables and
+    queries, name normalisation and the pick.
+  - New: RAWG takes two requests per game, so the breaker counts games; a 401's body is read, because RAWG's status
+    alone does not say whether the key is wrong; the key is in the address, so an answer forgets its query; a year in
+    brackets is no part of a RAWG name (C15); descriptions arrive as HTML.
+  - Ticket 17 reads a Steam game's genres, developer and release date from `appinfo.vdf`, mapped onto RAWG's genres.
+  - Migration 9 changes in place (S11): `igdb_id` is `rawg_id`, `rawg_name` is new, `steam_app_id` is gone. Folders
+    seeded before are made again.
+  - Tickets run in the order of the table in "Tickets", no longer by number; a fix ticket takes 18 or later.

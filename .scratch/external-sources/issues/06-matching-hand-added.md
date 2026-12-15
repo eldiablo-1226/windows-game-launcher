@@ -2,6 +2,10 @@
 
 Status: done
 Blocked by: 05
+
+> 2026-12-15: IGDB was replaced by RAWG (`spec.md`, C13). Ticket 16 changes what is asked; the normalisation, the pick,
+> the step and the priority set built here stay. The rest of this file says what was built then.
+
 Spec: `.scratch/external-sources/spec.md` — acceptance criteria 5 (IGDB, games added by hand), 7 (the trigger after
 the cover), 19, 22, 24; C6
 Design: `.scratch/external-sources/design.md` — The Pass (order steps 1 and 3; triggers); IGDB request shapes

@@ -1,14 +1,14 @@
 # 10 — Core: Steam store descriptions
 
 Status: ready-for-agent
-Blocked by: 03
+Blocked by: 03, 16
 Spec: `.scratch/external-sources/spec.md` — acceptance criteria 4 (C1), 6 (the store, C12), 12 (core), 16
 (descriptions), 24; C1, C3, C12
 Design: `.scratch/external-sources/design.md` — D1-C; Steam store; Network Clients (pacing, the priority lane);
 Fetched-once failure classes (N6); Events and Notices; Logging; Test Plan (`SteamStoreTests`, `PassTests`)
 
 Ticket rules: `design.md`, "Tickets" — an Opus subagent of the main session, one at a time, in the main checkout, on
-branch `external-sources/10-steam-store-descriptions`, in numeric order.
+branch `external-sources/10-steam-store-descriptions`, in the order of the design's table: after 08, before gate 09.
 
 ## What to build
 
@@ -17,7 +17,7 @@ that language, then kept. No key, no switch (C1).
 
 - `Steam.cs:281-304`: `SteamStore` beside `SteamCdn`, a `WebSource` for `store.steampowered.com`:
   - `GET /api/appdetails?appids={key}&l=english|russian`, nothing else in the request; no cookies, no User-Agent;
-  - `short_description`: `WebUtility.HtmlDecode`, tags stripped (`<[^>]+>`), whitespace trimmed;
+  - `short_description` through the plain-text helper ticket 16 made ("RAWG request shapes");
   - an unknown id (`success:false`) or an empty text is a certain none: `''`;
   - a 403 or a 429 is `RateLimited`, never `KeyRefused` (N6);
   - starts at least 1.5 s apart.

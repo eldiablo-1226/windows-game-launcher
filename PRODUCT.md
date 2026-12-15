@@ -44,7 +44,7 @@ The author's reference points are Playnite and One Game Launcher. GameLauncher s
 - Steam games are started through the Steam client, so the overlay, cloud saves and updates keep working.
 - Libraries run to thousands of games.
 - The interface is in English or Russian, chosen in settings independently of the Windows display language.
-- Everything is local: no account, no telemetry, data under the user's local application data folder. The network is used for: a missing Steam cover or hero art, and a Steam game's description, from Valve's servers, which need no key; and, only with keys the player brings, artwork from SteamGridDB and game information from IGDB, which are sent nothing without them.
+- Everything is local: no account, no telemetry, data under the user's local application data folder. The network is used for: a missing Steam cover or hero art, and a Steam game's description, from Valve's servers, which need no key; and, only with keys the player brings, artwork from SteamGridDB and, for games added by hand, information from RAWG, which are sent nothing without them.
 
 ## Capabilities and Constraints
 
@@ -56,7 +56,7 @@ Version 1, specified in `.scratch/launcher-v1/spec.md`:
 - Time played, counted for games started from the launcher.
 - A single click on a cover opens the game's page; double-click, Enter and the Play that a hovered cover shows start the game; right-click opens the actions menu.
 - A game page, specified after v1 in `.scratch/game-page/spec.md` and restyled in `.scratch/store-ux/spec.md`: a header of the game's hero art faded into the page — Steam's, or else SteamGridDB's, so that games added by hand have it too — or of its cover enlarged and blurred; the cover, the name, the time played and when it was last played, the description, genres, developer and release date when they are known, Play, favorite, hide and, for a game added by hand, remove and its details, changed in place.
-- Online sources, specified after v1 in `.scratch/external-sources/spec.md`: with keys the player brings and enters in Settings, SteamGridDB gives a cover and hero art to games that have none, and IGDB a description, genres, developer and release date; the Steam store, which needs no key, gives a Steam game's description in the interface's language. Each game is linked once to one IGDB entry, which the player can correct on the game's page. Data is fetched once and kept, and never replaces a name or cover the player chose.
+- Game information and online sources, specified after v1 in `.scratch/external-sources/spec.md`: a Steam game's genres, developer and release date come from Steam's own files, and its description, in the interface's language, from the Steam store, with no key. With keys the player brings and enters in Settings, SteamGridDB gives a cover and hero art to games that have none, and RAWG gives a game added by hand its description, genres, developer and release date: each is linked once to one RAWG entry, which the player can correct on the game's page. Data is fetched once and kept, and never replaces a name or cover the player chose.
 
 Constraints:
 

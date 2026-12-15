@@ -2,6 +2,11 @@
 
 Status: done
 Blocked by: 03
+
+> 2026-12-15: IGDB was replaced (`spec.md`, C13, C14). Ticket 16 takes its step out of the code, and ticket 17 gets a
+> Steam game's information from Steam's own files. The pass, the stamp, the failure classes, the genre tables and the
+> genre filter built here stay. The rest of this file says what was built then.
+
 Spec: `.scratch/external-sources/spec.md` — acceptance criteria 4, 5 (IGDB), 6, 11 (data), 14 (core), 15 (core), 16,
 18, 24; C7
 Design: `.scratch/external-sources/design.md` — D3, D5; The Pass (start and triggers, order step 2); Fetched-once

@@ -3,26 +3,28 @@
 Status: ready-for-agent
 Blocked by: 12
 Spec: `.scratch/external-sources/spec.md` — acceptance criteria 21 (the dialog), 22 (UI); C4
-Design: `.scratch/external-sources/design.md` — App Changes (the link dialog); Correcting the link; Keys (IGDB
+Design: `.scratch/external-sources/design.md` — App Changes (the link dialog); Correcting the link; Keys (RAWG
 usable); Events and Notices (K5); Agent Runs of the App; Light verification
 
 Ticket rules: `design.md`, "Tickets" — an Opus subagent of the main session, one at a time, in the main checkout, on
-branch `external-sources/13-link-dialog`, in numeric order.
+branch `external-sources/13-link-dialog`, in the order of the design's table.
 
 ## What to build
 
-"Not this game" and "Find this game" open a dialog that searches IGDB by name and links the chosen entry.
+"Not this game" and "Find this game", on the page of a game added by hand, open a dialog that searches RAWG by name and
+links the chosen entry.
 
 - New `LinkDialog.xaml(.cs)` (pattern `GameDialog.xaml`): a `ContentDialog` with
   - a search `TextBox` prefilled with the game's name, and a Search button;
-  - a `ListView` of "Name (Year)", each item with an accessible name;
+  - a `ListView` of the entries found, up to 40, each by its `Title` ("Name (Year)", the year named once), with an
+    accessible name;
   - Link and Cancel.
 - Link → `LinkAsync` → the page re-asks (K5). The game's name never changes (AC 22).
-- One `InfoBar` when `SearchIgdbAsync` returns null, its text from `GetKeyState(Igdb)` (K8):
-  - `Refused` → "The IGDB key was refused. Check it in Settings.";
-  - `Unreadable` → "The saved IGDB key can't be read. Enter it again in Settings.";
-  - otherwise "IGDB could not be reached."
-- `LibraryViewModel.cs`: `SearchIgdb`, `Link`, off the interface thread.
+- One `InfoBar` when `SearchRawgAsync` returns null, its text from `GetKeyState(Rawg)` (K8):
+  - `Refused` → "The RAWG key was refused. Check it in Settings.";
+  - `Unreadable` → "The saved RAWG key can't be read. Enter it again in Settings.";
+  - otherwise "RAWG could not be reached."
+- `LibraryViewModel.cs`: `SearchRawg`, `Link`, off the interface thread.
 - The page's stub of ticket 12 opens this dialog for both commands.
 - Every `await` in an `async void` path of the dialog sits in a `try` that drops `COMException` and
   `ObjectDisposedException`, as the page does (R7; the plan lists ticket 13 under R7).
@@ -34,7 +36,7 @@ branch `external-sources/13-link-dialog`, in numeric order.
 - [ ] Search lists results as "Name (Year)"; Link relinks the game, the page shows the new data, and the name stays.
       (AC 21, AC 22) With fake keys there are no results: this box is ticked from ticket 11's Core tests and the
       dialog's wiring here, and seen with real results by the author in ticket 15.
-- [ ] With IGDB not usable, Search shows the bar with the text for the key's state.
+- [ ] With RAWG not usable, Search shows the bar with the text for the key's state.
 - [ ] The dialog can be used by keyboard alone; Narrator names every control and result.
 - [ ] Every new string exists in en-US and ru-RU.
 - [ ] `dotnet test` passes.
@@ -45,8 +47,8 @@ branch `external-sources/13-link-dialog`, in numeric order.
 - One `dotnet publish GameLauncher.slnx -c Release -p:Platform=x64`.
 - Then, every start through `start.ps1` on a folder made by `seed.ps1` (design "Agent Runs of the App"; fake keys
   only; never Settings' Steam-folder Reset; never Play, Enter or double-click a Steam tile; only
-  `Character Map (test)` may be launched; `%LOCALAPPDATA%\GameLauncher` is never touched), with the fake Twitch keys
-  saved (state `Refused`):
+  `Character Map (test)` may be launched; `%LOCALAPPDATA%\GameLauncher` is never touched), with the fake RAWG key saved
+  (state `Refused`):
   - the `Portal` stand-in's page shows "Find this game";
   - the dialog opens; Search shows the refused-key bar;
   - the keyboard path through the dialog; Narrator names;

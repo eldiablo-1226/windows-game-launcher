@@ -1,7 +1,12 @@
 # 07 — Gate: the author's live IGDB check (about 5 minutes)
 
-Status: ready-for-human
+Status: wontfix
 Blocked by: 04, 06
+
+> 2026-12-15: never run. IGDB's keys come with a Twitch application, which Twitch registers only for an account with
+> two-factor sign-in, and the author could not turn that on. RAWG took IGDB's place (`spec.md`, C13); gate 09 checks its
+> key and SteamGridDB's in one session. What follows is as it was written.
+
 Spec: `.scratch/external-sources/spec.md` — acceptance criteria 2, 5 (IGDB), 18, 19, with the author's real keys
 Design: `.scratch/external-sources/design.md` — Service Facts (Twitch / IGDB: the rows checked by gate 07); Agent
 Runs of the App (gate folders, real keys); Logging; Tickets (fix tickets found at a gate)
