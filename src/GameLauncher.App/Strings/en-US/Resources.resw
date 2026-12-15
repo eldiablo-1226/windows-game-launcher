@@ -224,6 +224,8 @@ Logs: {1}</value></data>
   <data name="RemoveRawgKeyButton.Content" xml:space="preserve"><value>Remove</value></data>
   <data name="RemoveRawgKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Remove the RAWG key</value></data>
   <data name="SteamStoreHint.Text" xml:space="preserve"><value>Steam store: descriptions of Steam games, no key needed</value></data>
+  <data name="Root.Language" xml:space="preserve"><value>en-US</value><comment>Not shown: the language of these texts, for a screen reader.</comment></data>
+  <data name="AddGameDialog.Language" xml:space="preserve"><value>en-US</value><comment>Not shown: as Root.Language, for a dialog is not inside the window's content.</comment></data>
   <data name="StoreLanguage" xml:space="preserve"><value>english</value><comment>Not shown: the language the Steam store is asked for its descriptions in, one of Core's StoreLanguage.</comment></data>
   <data name="AttributionData.Text" xml:space="preserve"><value>Game data from </value></data>
   <data name="AttributionArt.Text" xml:space="preserve"><value>. Art from </value></data>

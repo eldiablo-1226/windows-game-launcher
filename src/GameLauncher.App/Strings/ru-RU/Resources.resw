@@ -224,6 +224,8 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="RemoveRawgKeyButton.Content" xml:space="preserve"><value>Удалить</value></data>
   <data name="RemoveRawgKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Удалить ключ RAWG</value></data>
   <data name="SteamStoreHint.Text" xml:space="preserve"><value>Магазин Steam: описания игр Steam, ключ не нужен</value></data>
+  <data name="Root.Language" xml:space="preserve"><value>ru-RU</value><comment>Not shown: the language of these texts, for a screen reader.</comment></data>
+  <data name="AddGameDialog.Language" xml:space="preserve"><value>ru-RU</value><comment>Not shown: as Root.Language, for a dialog is not inside the window's content.</comment></data>
   <data name="StoreLanguage" xml:space="preserve"><value>russian</value><comment>Not shown: the language the Steam store is asked for its descriptions in, one of Core's StoreLanguage.</comment></data>
   <data name="AttributionData.Text" xml:space="preserve"><value>Данные об играх: </value></data>
   <data name="AttributionArt.Text" xml:space="preserve"><value>. Изображения: </value></data>

@@ -388,6 +388,7 @@ public sealed partial class MainWindow : Window
         var question = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
+            Language = ((FrameworkElement)Content).Language, // a dialog is not inside the window's content
             Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
             Title = string.Format(_strings.GetString("RemoveGame_Title"), game.Name),
             Content = new TextBlock { Text = _strings.GetString("RemoveGame_Message"), TextWrapping = TextWrapping.Wrap },

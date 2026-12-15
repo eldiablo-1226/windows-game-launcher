@@ -51,6 +51,17 @@ public sealed class ResourceTests
         Assert.Equal(StoreLanguage.Russian, Enum.Parse<StoreLanguage>(Russian["StoreLanguage"], ignoreCase: true));
     }
 
+    // Root.Language and each dialog's own: by them a screen reader picks the voice.
+    [Fact]
+    public void The_texts_say_what_language_they_are_in()
+    {
+        Assert.All(English.Where(Says), text => Assert.Equal("en-US", text.Value));
+        Assert.All(Russian.Where(Says), text => Assert.Equal("ru-RU", text.Value));
+        Assert.Contains("Root.Language", English.Keys);
+
+        static bool Says(KeyValuePair<string, string> text) => text.Key.EndsWith(".Language");
+    }
+
     static Dictionary<string, string> Texts(string language, [CallerFilePath] string here = "") =>
         XDocument.Load(Path.Combine(
             Path.GetDirectoryName(here)!, "..", "..", "src", "GameLauncher.App", "Strings", language, "Resources.resw"))

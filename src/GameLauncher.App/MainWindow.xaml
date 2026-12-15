@@ -10,8 +10,11 @@
 
     <!-- Ctrl+F leads to the search from anywhere in the window. The shortcut lives here, on an element that is always
          shown: in a narrow window the search box is folded behind its button. Its tooltip is the search box's: on
-         this element, the whole window, every pause of the pointer on an empty spot would say "Ctrl+F". -->
-    <Grid KeyboardAcceleratorPlacementTarget="{x:Bind SearchBox}">
+         this element, the whole window, every pause of the pointer on an empty spot would say "Ctrl+F".
+         The language of the texts is set here too (Root.Language) and goes down to everything in the window: an element
+         that is told none says that it is in the first language of Windows, whatever the launcher is shown in, and a
+         screen reader would read it as that. -->
+    <Grid x:Uid="Root" KeyboardAcceleratorPlacementTarget="{x:Bind SearchBox}">
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Modifiers="Control" Key="F" Invoked="SearchShortcut_Invoked" />
         </Grid.KeyboardAccelerators>

@@ -259,9 +259,9 @@ public sealed partial class GamePage : UserControl
     async void ShowHero(Game game, bool again = false)
     {
         var asked = ++_heroAsked;
-        _plain = Contrast.HighContrast;
         if (!again)
         {
+            _plain = Contrast.HighContrast;
             (_heroFile, _heroShown) = (null, false);
             Let(HeroHost, ref _hero);
         }
