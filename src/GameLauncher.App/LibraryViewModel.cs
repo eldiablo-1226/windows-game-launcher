@@ -165,7 +165,7 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     /// <summary>
     /// Which online sources stopped for this run, and why, one line per source: the ones that stopped since the
-    /// player last closed the notice.
+    /// player last closed the notice, or saved or removed the key of theirs.
     /// </summary>
     [ObservableProperty]
     public partial string OnlineFailures { get; private set; } = "";
@@ -508,10 +508,15 @@ public sealed partial class LibraryViewModel : ObservableObject
         if (_closed) return;
         _onlineFailures.RemoveAll(each => each.Source == source);
         _onlineFailures.Add((source, failure));
+        ShowOnlineFailures();
+    }
+
+    void ShowOnlineFailures()
+    {
         OnlineFailures = string.Join(Environment.NewLine,
             from each in _onlineFailures
             select string.Format(Strings.GetString($"OnlineFailed_{each.Failure}"), SourceName(each.Source)));
-        OnlineFailed = true;
+        OnlineFailed = _onlineFailures.Count > 0;
     }
 
     partial void OnOnlineFailedChanged(bool value)
@@ -541,6 +546,9 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         var given = !string.IsNullOrWhiteSpace(typed);
         if (given) SetKeyText(source, Strings.GetString("KeyState_Checking"));
+        // What the notice says of the source holds no longer: with another key it may be asked again in this run.
+        _onlineFailures.RemoveAll(each => each.Source == source);
+        ShowOnlineFailures();
         var read = await Task.Run(async () =>
         {
             _library.SetKey(source == OnlineSource.SteamGridDb ? OnlineKey.SteamGridDb : OnlineKey.Rawg, typed);
