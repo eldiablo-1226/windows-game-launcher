@@ -7,8 +7,8 @@ using Microsoft.Win32;
 namespace GameLauncher.Core;
 
 /// <summary>
-/// Finds the installed Steam games by reading Steam's own files. Local files only: no account, no network, and
-/// nothing is ever written.
+/// Finds the installed Steam games, and what Steam has on its games, by reading Steam's own files. Local files only:
+/// no account, no network, and nothing is ever written.
 /// </summary>
 /// <param name="folder">Says, each time it is asked, where Steam is installed; null when it is nowhere.</param>
 sealed class SteamIntegration(Func<string?> folder) : IIntegration
@@ -25,6 +25,24 @@ sealed class SteamIntegration(Func<string?> folder) : IIntegration
     // compatibility tools, SDKs, dedicated servers), soundtracks, videos and the like. Games, demos and software
     // are listed, as Steam's own library lists them.
     static readonly HashSet<string> NotPlayed = new(StringComparer.OrdinalIgnoreCase) { "tool", "config", "music", "video", "dlc" };
+
+    // The genres a game can have from Steam, by Steam's number for each: as RAWG has them, whose list is the library's
+    // one list of genres (C16). What else Steam files under genres is left out: free to play and early access, which
+    // are none, and the kinds of software. A number of Steam's is never kept as it is: RAWG may have the same one for
+    // something else, as it has 59, which is web publishing at Steam, for massively multiplayer games.
+    static readonly Dictionary<int, Genre> Genres = new()
+    {
+        [1] = new(4, "Action"),
+        [2] = new(10, "Strategy"),
+        [3] = new(5, "RPG"),
+        [4] = new(40, "Casual"),
+        [9] = new(1, "Racing"),
+        [18] = new(15, "Sports"),
+        [23] = new(51, "Indie"),
+        [25] = new(3, "Adventure"),
+        [28] = new(14, "Simulation"),
+        [29] = new(59, "Massively Multiplayer"),
+    };
 
     public string Source => "Steam";
 
@@ -92,11 +110,12 @@ sealed class SteamIntegration(Func<string?> folder) : IIntegration
         // marked not installed: out of sight, with whatever it had.
         return new(
             [.. from app in installed.Values
-                let about = known.GetValueOrDefault(app.Key)
-                where app.Key != CommonRedistributables && !(about.Kind is { } kind && NotPlayed.Contains(kind))
-                select WithCover(app, steam, about.Cover)],
+                let about = known?.GetValueOrDefault(app.Key)
+                where app.Key != CommonRedistributables && !(about?.Type is { } type && NotPlayed.Contains(type))
+                select WithCover(app, steam, about?.Cover)],
             unsure,
-            Played(steam, note));
+            Played(steam, note),
+            known?.ToDictionary(app => app.Key, app => app.Value.Facts));
     }
 
     // What Steam recorded as played by the account that signed in to it last on this machine. Each account that
@@ -196,17 +215,21 @@ sealed class SteamIntegration(Func<string?> folder) : IIntegration
         return reader.ReadToEnd();
     }
 
-    // What Steam's app cache says of each of these apps: what kind of thing it is ("Game", "Tool", "Application",
-    // ...) and where its vertical cover is. A manifest says neither; the only local record is the app cache, a
-    // binary file with no published format.
-    // ponytail: reads the one layout Steam has written since 2024. With any other layout, or any surprise inside
-    // it, nothing is known: every installed app is then listed, tools included, covers go by their plain name, and
-    // the log says so. Teach it the new layout when Steam changes it.
-    static Dictionary<string, (string? Kind, string? Cover)> AppCache(string steam, ICollection<string> ids, Action<string> note)
+    // An app as Steam's app cache has it: what kind of thing it is ("Game", "Tool", "Application", ...), where its
+    // vertical cover is, and what the library takes over of it.
+    sealed record CachedApp(string? Type, string? Cover, GameFacts Facts);
+
+    // What Steam's app cache says, by the app's id, of every app Steam knows of here, installed or not. A manifest says
+    // none of it; the only local record is the app cache, a binary file with no published format. An app with a surprise
+    // inside its entry is left out, and no other: the entry's size leads to the next one. Null when there is no app
+    // cache, or it cannot be read.
+    // ponytail: reads the one layout Steam has written since 2024. With any other layout nothing is known: every
+    // installed app is then listed, tools included, covers go by their plain name, what the library has of the facts
+    // stays, and the log says so. Teach it the new layout when Steam changes it.
+    static Dictionary<string, CachedApp>? AppCache(string steam, ICollection<string> installed, Action<string> note)
     {
-        var known = new Dictionary<string, (string? Kind, string? Cover)>();
         var file = Path.Combine(steam, "appcache", "appinfo.vdf");
-        if (!File.Exists(file)) return known;
+        if (!File.Exists(file)) return null;
         try
         {
             byte[] data;
@@ -217,64 +240,130 @@ sealed class SteamIntegration(Func<string?> folder) : IIntegration
             }
             if (BitConverter.ToUInt32(data, 0) != 0x07564429) throw new InvalidDataException("a layout this launcher does not know.");
 
-            // After the 16-byte header come the apps, and after them one table of strings: every key in an app's
-            // data is a number into it.
-            var keys = Encoding.UTF8.GetString(data.AsSpan(checked((int)BitConverter.ToInt64(data, 8) + 4))).Split('\0');
+            // After the 16-byte header come the apps, and after them one table of strings, how many there are and then
+            // each with a zero byte at its end: every key in an app's data is a number into it.
+            var strings = checked((int)BitConverter.ToInt64(data, 8));
+            var keys = Encoding.UTF8.GetString(data.AsSpan(strings + 4)).Split('\0');
+            if (keys.Length <= BitConverter.ToUInt32(data, strings))
+                throw new InvalidDataException("a table of strings that is cut short.");
+
+            var known = new Dictionary<string, CachedApp>();
             // Per app: its id, the size of the rest, 60 bytes of bookkeeping, then its key-value data. Id 0 ends.
             for (var at = 16; BitConverter.ToUInt32(data, at) is var id and not 0;)
             {
                 var size = BitConverter.ToInt32(data, at + 4);
-                if (size < 60) throw new InvalidDataException("an app entry of an impossible size.");
-                if (ids.Contains(id.ToString()))
+                if (size < 60 || size > strings - at - 8) throw new InvalidDataException("an app entry of an impossible size.");
+                var key = id.ToString();
+                try
                 {
-                    int kind = at + 68, cover = at + 68; // the app's data is walked once for each
-                    known[id.ToString()] = (
-                        Find(data, ref kind, keys, ["appinfo", "common", "type"]),
-                        Find(data, ref cover, keys, ["appinfo", "common", "library_assets_full", "library_capsule", "image", "english"]));
+                    known[key] = ReadApp(data.AsSpan(at + 68, size - 60), keys);
+                }
+                catch (Exception e)
+                {
+                    // Told of an installed app only: the file has many that nobody here misses.
+                    if (installed.Contains(key))
+                        note($"Steam's app cache could not be read for app {key}, which may be a tool listed as a game: {e.Message}");
                 }
                 at += 8 + size;
             }
+            return known;
         }
         // Whatever goes wrong in a file nobody documents, the answer is the same: carry on without it.
         catch (Exception e)
         {
             note($"Steam's app cache could not be read, so tools may be listed as games: {e.Message}");
+            return null;
         }
-        return known;
     }
 
-    // Walks one block of the app cache's binary key-value data, from `at` to the block's end, and returns the text
-    // found at `path` when the block has it.
-    static string? Find(ReadOnlySpan<byte> data, ref int at, string[] keys, ReadOnlySpan<string> path)
+    // Walks an app's data once, for everything wanted of it. The data is one value after another: a byte for its kind,
+    // its key, and what it holds, which for a block is more of them up to a byte 8; another 8 ends the data. A wanted
+    // value of a kind it should not be is as good as missing. Throws at anything there is no way past, and never reads
+    // outside the app's own data.
+    static CachedApp ReadApp(ReadOnlySpan<byte> data, string[] keys)
     {
-        string? found = null;
-        while (data[at++] is var kind and not 8) // 8 ends a block
+        string? type = null, cover = null, developer = null;
+        string? role = null, name = null; // of the associated company whose block the walk is in
+        int original = 0, onSteam = 0; // when it was first released anywhere, and when on Steam
+        var developers = new List<string>();
+        var genres = new List<Genre>();
+        // The blocks the walk is in, the outermost first, and then the key it is at. A list, not a call per block: the
+        // zeros that a power loss leaves in a file read as blocks inside blocks, deeper than a stack goes.
+        var path = new List<string>();
+        var at = 0;
+        while (true)
         {
-            var wanted = path.Length > 0 && keys[BitConverter.ToInt32(data[at..])] == path[0];
-            at += 4;
-            switch (kind)
+            var kind = data[at++];
+            if (kind == 8) // the end of a block, or of the data
             {
-                case 0: // a block inside this one
-                    var inside = Find(data, ref at, keys, wanted ? path[1..] : []);
-                    found ??= inside;
-                    break;
-                case 1: // text, ended by a zero byte
-                    var length = data[at..].IndexOf((byte)0);
-                    if (length < 0) throw new InvalidDataException("text that never ends.");
-                    if (wanted && path.Length == 1) found = Encoding.UTF8.GetString(data.Slice(at, length));
-                    at += length + 1;
-                    break;
-                case 2: // a 32-bit number
-                    at += 4;
-                    break;
-                case 7: // a 64-bit number
-                    at += 8;
-                    break;
-                default:
-                    throw new InvalidDataException($"a value of unknown kind {kind}.");
+                if (path.Count == 0) break;
+                if (path is ["appinfo", "common", "associations", _])
+                {
+                    if (role == "developer" && name is not null) developers.Add(name);
+                    (role, name) = (null, null);
+                }
             }
+            else
+            {
+                path.Add(keys[BitConverter.ToInt32(data[at..])]);
+                at += 4;
+                switch (kind)
+                {
+                    case 0: // a block: the values that follow are inside it
+                        continue;
+                    case 1: // text, ended by a zero byte
+                        var length = data[at..].IndexOf((byte)0);
+                        if (length < 0) throw new InvalidDataException("text that never ends.");
+                        var text = data.Slice(at, length);
+                        switch (path)
+                        {
+                            case ["appinfo", "common", "type"]: type = Text(text); break;
+                            case ["appinfo", "common", "library_assets_full", "library_capsule", "image", "english"]:
+                                cover = Text(text);
+                                break;
+                            case ["appinfo", "common", "associations", _, "type"]: role = Text(text); break;
+                            case ["appinfo", "common", "associations", _, "name"]: name = Text(text); break;
+                            case ["appinfo", "extended", "developer"]: developer = Text(text); break;
+                        }
+                        at += length + 1;
+                        break;
+                    case 2: // a 32-bit number
+                        var number = BitConverter.ToInt32(data[at..]);
+                        switch (path)
+                        {
+                            case ["appinfo", "common", "genres", _] when Genres.TryGetValue(number, out var genre):
+                                genres.Add(genre);
+                                break;
+                            case ["appinfo", "common", "original_release_date"]: original = number; break;
+                            case ["appinfo", "common", "steam_release_date"]: onSteam = number; break;
+                        }
+                        at += 4;
+                        break;
+                    case 3 or 4 or 6: // a fraction, a pointer, a colour: 32 bits too
+                        at += 4;
+                        break;
+                    case 7 or 10: // a 64-bit number, without a sign or with one
+                        at += 8;
+                        break;
+                    default:
+                        throw new InvalidDataException($"a value of unknown kind {kind}.");
+                }
+            }
+            path.RemoveAt(path.Count - 1);
         }
-        return found;
+        if (developers.Count > 0) developer = string.Join(", ", developers.Distinct());
+        return new(type, cover, new(developer, Day(original) ?? Day(onSteam), genres));
+
+        // A text with something in it, without the spaces around it; null for any other.
+        static string? Text(ReadOnlySpan<byte> text) =>
+            Encoding.UTF8.GetString(text).Trim() is { Length: > 0 } said ? said : null;
+
+        // The day it was in Pacific time at a moment in Unix seconds: that is how the Steam store dates its games. Read
+        // in UTC, a release in the evening there would be a day late. Null for a number that is no date.
+        static DateOnly? Day(int seconds) => seconds <= 0
+            ? null
+            : DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeBySystemTimeZoneId(
+                DateTimeOffset.FromUnixTimeSeconds(seconds), "Pacific Standard Time").DateTime);
     }
 }
 

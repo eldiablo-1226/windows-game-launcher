@@ -26,8 +26,9 @@ public sealed partial class Library
 
     /// <summary>
     /// Raised after what the online sources found about games was written (a description, genres, a developer, a
-    /// release date, a link, hero art or a cover), with the ids of those games. A <see cref="Game"/> carries none of
-    /// it but the cover, so a page that shows one of these games asks again. May come from any thread.
+    /// release date, a link, hero art or a cover), or what a store's own files say of its games (genres, a developer, a
+    /// release date), with the ids of those games. A <see cref="Game"/> carries none of it but the cover, so a page
+    /// that shows one of these games asks again. May come from any thread.
     /// </summary>
     public event Action<IReadOnlyCollection<long>>? OnlineDataChanged;
 
@@ -648,9 +649,8 @@ public sealed partial class Library
     }
 
     // Callers hold _gate, in a transaction. The game's link by the rule that found it and what RAWG has on it, or none:
-    // what it had before goes, its genres too, and its failed starts are forgotten. Its name stays its own (AC 22). The
-    // day of the release is kept as its midnight in UTC, so that no time zone moves it (N10). 0 when the game is no
-    // longer in the library.
+    // what it had before goes, its genres too, and its failed starts are forgotten. Its name stays its own (AC 22). 0
+    // when the game is no longer in the library.
     int WriteLink(long game, RawgGame? entry, string rule)
     {
         var rows = Execute(
@@ -664,12 +664,16 @@ public sealed partial class Library
             ("$id", game), ("$rule", rule), ("$rawg", (object?)entry?.Id ?? DBNull.Value),
             ("$name", (object?)entry?.Name ?? DBNull.Value), ("$summary", (object?)entry?.Summary ?? DBNull.Value),
             ("$developer", (object?)entry?.Developer ?? DBNull.Value),
-            ("$released", entry?.Released is { } day
-                ? new DateTimeOffset(day, TimeOnly.MinValue, TimeSpan.Zero).ToUnixTimeSeconds()
-                : DBNull.Value));
-        if (rows == 0) return 0;
+            ("$released", (object?)SecondsOf(entry?.Released) ?? DBNull.Value));
+        if (rows > 0) WriteGenres(game, entry?.Genres ?? []);
+        return rows;
+    }
+
+    // Callers hold _gate, in a transaction. The genres the game has from now on, in place of any it had.
+    void WriteGenres(long game, IReadOnlyList<Genre> genres)
+    {
         Execute("DELETE FROM game_genres WHERE game_id = $id", ("$id", game));
-        foreach (var genre in entry?.Genres ?? [])
+        foreach (var genre in genres)
         {
             Execute("INSERT INTO genres (id, name) VALUES ($id, $name) ON CONFLICT (id) DO UPDATE SET name = excluded.name",
                 ("$id", genre.Id), ("$name", genre.Name));
@@ -680,8 +684,11 @@ public sealed partial class Library
                 """,
                 ("$genre", genre.Id), ("$id", game));
         }
-        return rows;
     }
+
+    // The day of a release as it is kept: its midnight in UTC, in Unix seconds, so that no time zone moves it (N10).
+    static long? SecondsOf(DateOnly? released) =>
+        released is { } day ? new DateTimeOffset(day, TimeOnly.MinValue, TimeSpan.Zero).ToUnixTimeSeconds() : null;
 
     // Callers hold _gate. A game with no row has the stamp (0, null, null).
     LinkStamp StampOf(long game)
@@ -703,12 +710,14 @@ public sealed partial class Library
         }
     }
 
-    // --- What the online sources found.
+    // --- What is known of the games: what the online sources found, and what a store's own files say.
 
     /// <summary>
-    /// What the online sources found about <paramref name="game"/>: RAWG's description, in English, its developers, the
-    /// day of its release, its genres, and how and to what it is linked at RAWG. Only what is known: what RAWG did not
-    /// say is null. Nothing is asked of any source. Once the library is closed, nothing is known.
+    /// What is known of <paramref name="game"/>. Of a game added by hand, from RAWG: its description, in English, its
+    /// developers, the day of its release, its genres, and how and to what it is linked there. Of a Steam game, from
+    /// Steam's own files as of the last refresh: its developers, the day of its release and its genres. Only what is
+    /// known: what they did not say is null. Nothing is asked of any source. Once the library is closed, nothing is
+    /// known.
     /// </summary>
     public GameInfo GetInfo(Game game)
     {
