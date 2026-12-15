@@ -428,8 +428,11 @@ as it was.
   games are not pending.
 
 **Order** (D5-B, K1)
-1. **Priority games** (K6): games a page is waiting for, one at a time, before each next chunk. A game skipped for this
-   start does not rejoin the priority set when its page is opened again in the same start (3b).
+1. **Priority games** (K6): games a page is waiting for, one at a time, before each next chunk of step 2 and before each
+   next cover of step 3. A game that gets no link there, because RAWG stopped, or failed at it, or is not usable any
+   more, is named by `OnlineDataChanged` all the same: its page asks again, and its art then goes by the game's own
+   name. A game skipped for this start does not rejoin the priority set when its page is opened again in the same start
+   (3b).
 2. **RAWG step** (RAWG usable; not stopped): the pending games added by hand, ordered by `failed_runs, game_id`, 20 per
    chunk; for each one search and, when it found a game, that game's details ("RAWG request shapes"). A chunk is written
    in one transaction, each game only if its **whole link stamp** is unchanged since it was read (R2), via
@@ -444,7 +447,9 @@ as it was.
      **only while all three hold: RAWG is usable, RAWG is not stopped in this start, and the game's
      `failed_runs = 0`**. Otherwise its art goes by its own name (AC 5), the same path as when RAWG is not usable, so
      a RAWG failure never holds back SteamGridDB art (3b; AC 6);
-   - games with a cover they keep are settled in one `UPDATE` with no request.
+   - games with a cover they keep are settled in one statement with no request (an upsert: a game added by hand may have
+     no `online` row yet). A cover that is settled stays so when the player puts the icon in its place: their choice;
+   - the pending games are read again before each cover, so a link, a cover or a removal that came meanwhile counts.
 4. Repeat only if the again-flag was set during the pass (N1).
 
 `CountPending(source)` counts what steps 2–3 would ask now, and 0 for a stopped source (the benchmark reads it, K1).
@@ -455,13 +460,20 @@ as it was.
 
 | Class | Examples | What happens | Stored |
 |---|---|---|---|
-| 1. Certain none | a RAWG search with 0 results, or a name with nothing to search by; SteamGridDB 404 (the search term is the normalised name, K7) or an empty list; store `success:false` or empty text; every candidate picture (at most 3) **failed** as defined below | Final | `link_rule = 'none'`, `sgdb_cover_asked = 1`, `sgdb_hero = ''`, text `''` |
-| 2. Retry later | an API answer that cannot be read, one over the 16 MB JSON cap, any status of RAWG's that is not in class 3, such as a 400, 404 or 422; any failure of a page-open request (hero, description) | **Never stored as "none".** The games stay pending and are skipped for the rest of this start (the per-run skip set, N1), so each is asked at most once per start; at the next start they are asked after the others (`ORDER BY failed_runs, game_id`). `failed_runs + 1` once per start; it only orders the queue and goes back to 0 on a success and when `generation` is bumped | `failed_runs` |
-| 3. Source stops for this start | timeout, unreachable, 5xx, 3xx, 429 after retries; a refused key (SteamGridDB 401/403; RAWG as "Keys" says; **a Steam store 403 is `RateLimited`, never `KeyRefused`**, N6); **three class-2 failures in a row** (the breaker, `Error`) | One `OnlineFailed` (the Steam store only logs, C12); pending games stay pending for the next start. A refused key also sets `KeyState = Refused` (see "Keys"), and nothing is sent until the key is saved again (C10) | nothing, or the key state |
+| 1. Certain none | a RAWG search with 0 results, or a name with nothing to search by; SteamGridDB 404 (the search term is the normalised name, K7), an empty list, or one of nothing but flagged pictures and other formats; store `success:false` or empty text; every candidate picture (at most 3) **failed** as defined below | Final | `link_rule = 'none'`, `sgdb_cover_asked = 1`, `sgdb_hero = ''`, text `''` |
+| 2. Retry later | an API answer that cannot be read, one over the 16 MB JSON cap, any status of an API that is not in class 3, such as a 400 or 422 (RAWG's 404 too); a SteamGridDB list whose pictures are all on other hosts or cannot be read; a cover that could not be written to the disk; any failure of a page-open request (hero, description) | **Never stored as "none".** The games stay pending and are skipped for the rest of this start (the per-run skip set, N1), so each is asked at most once per start; at the next start they are asked after the others (`ORDER BY failed_runs, game_id`). `failed_runs + 1` once per start; it only orders the queue and goes back to 0 on a success and when `generation` is bumped | `failed_runs` |
+| 3. Source stops for this start | timeout, unreachable, 5xx, 3xx of an API, 429 after retries; a refused key (SteamGridDB 401/403; RAWG as "Keys" says; **a Steam store 403 is `RateLimited`, never `KeyRefused`**, N6); **three class-2 failures in a row** (the breaker, `Error`) | One `OnlineFailed` (the Steam store only logs, C12); pending games stay pending for the next start. A refused key also sets `KeyState = Refused` (see "Keys"), and nothing is sent until the key is saved again (C10) | nothing, or the key state |
 
 - **The breaker counts games, not answers.** RAWG takes two requests per game. A search that was answered does not
   clear the failure of the details before it: only a game with all its answers does. Otherwise a fault in the details
   alone would never trip it, and would cost two requests per game at every start.
+- **Both sources count in one `failed_runs`.** A game at which both failed in a start has one more, not two. A success
+  of SteamGridDB's puts it back to 0, except for a game RAWG has still to be asked about: the count is RAWG's then, and
+  the game keeps its place after the others there.
+- **A hero that failed is its page's alone.** It is remembered for the run (`_heroFailures`), and nothing else is done
+  for it: the game's cover is asked for all the same, `failed_runs` and the breaker do not count it, and only a refused
+  key or a rate limit stops the source. A source that is stopped is no failure of the game: with another key its page
+  asks again.
 - **A picture candidate counts as failed** (3b) only when its whole body arrived with a 200 and either
   `Pictures.Check` rejected those bytes or the body went over the picture cap. Anything else is not the picture's
   fault and never counts toward the certain "none": a transport error, a timeout or a 5xx is class 3; any other
@@ -496,15 +508,23 @@ them, and no link. So:
 
 There is no rule "RAWG writes require `link_rule IS NULL`": it would refuse those one-game steps.
 
+A SteamGridDB write also needs the game's `source_key` to be the one read with the stamp (ticket 08): SQLite gives the
+id of the last game, once that is removed, to the next one added, and both may read `(0, null, null)`.
+`RemoveManualGame` takes the id out of the skip sets, the priority set and `_heroFailures` for the same reason.
+
+The pass's link write also clears `sgdb_id`, which was found by the game's own name. A cover, a hero or a "none" that
+was settled by that name stays: fetched once. Refresh data asks again (ticket 11).
+
 ### Who writes `games.cover` (R1)
 
 Every writer sets `cover_is_icon` and `cover_from_sgdb` in the same `UPDATE` and decides from the row under the same
-`_gate` hold:
+`_gate` hold. All of them go through one method, `PutCover(game, file, isIcon, fromSgdb, when, seen)`, whose `when` is
+the condition below; it returns the file no game has afterwards, for the caller to delete after the lock:
 
 | Writer | Statement and rule |
 |---|---|
 | `AddManualGame` (`Library.cs:648-657`) | `SET cover, cover_is_icon, cover_from_sgdb = 0 WHERE id = $id AND cover IS NULL`. If 0 rows (a SteamGridDB cover landed first): a picture the player gave wins (second, unconditional `UPDATE`; the SteamGridDB file is deleted); an icon gives way (the icon file is deleted). The pass is triggered **after** `:657` |
-| `EditManualGame` (`Library.cs:696-713`) | "Did the caller change the cover?" is decided from the caller's own snapshot (`game.Cover`, `game.CoverIsIcon`) against `coverImage`, not from the row read at `:683`. Unchanged means `coverImage == null` with a snapshot that was the icon **or had no cover** (`MainWindow.xaml.cs:309` passes null for both, N14), or `coverImage` equal to a snapshot picture that was not the icon. Unchanged: the cover columns are not written, so a cover that arrived since the page's snapshot (`MainWindow.xaml.cs:309`) survives; only an icon whose executable changed is read again, written `WHERE cover IS $coverWas`. Changed: written with `cover_from_sgdb = 0`, and the file the row held at that moment is deleted after the lock |
+| `EditManualGame` (`Library.cs:696-713`) | "Did the caller change the cover?" is decided from the caller's own snapshot (`game.Cover`, `game.CoverIsIcon`) against `coverImage`, not from the row read at `:683`. Unchanged means `coverImage == null` with a snapshot that was the icon **or had no cover** (`MainWindow.xaml.cs:309` passes null for both, N14), or `coverImage` equal to a snapshot picture that was not the icon. Unchanged: the cover columns are not written, so a cover that arrived since the page's snapshot (`MainWindow.xaml.cs:309`) survives; only the icon of an executable that changed is read again, for a game that had the icon or no cover, written `WHERE cover IS $coverWas`. Changed: written with `cover_from_sgdb = 0`, and the file the row held at that moment is deleted after the lock |
 | `GetCover` (`Library.cs:939`) | `SET cover, cover_from_sgdb = 0 WHERE id = $id AND (cover IS NULL OR cover_from_sgdb = 1)`; a replaced stand-in's file is deleted after the lock; 0 rows deletes its own file |
 | `GetCovers` selection (`Library.cs:903`) | `source = $source AND (cover IS NULL OR cover_from_sgdb = 1)` — parenthesised |
 | SteamGridDB cover step | `SET cover, cover_is_icon = 0, cover_from_sgdb = 1 WHERE id = $id AND cover IS $seen`, only with the whole link stamp unchanged; 0 rows deletes the file; a replaced icon or stand-in file is deleted after the lock |
@@ -613,6 +633,9 @@ kinds of software. A Steam id is never used as it is: Steam's 59 is Web Publishi
 - Candidates (S6): drop items flagged `nsfw`, `humor` or `epilepsy`, mimes other than png/jpeg, and **URLs not https
   on an allowed host — before choosing**; then the highest `score` (heroes: 1920×620 first), ties in API order. At
   most 3 candidates are tried.
+- When nothing is left of a list that had pictures: flagged ones and other formats alone make a certain none; if any was
+  dropped for its host, or could not be read, the answer is class 2. A CDN that moves to another host must not settle a
+  whole library as having no covers.
 - Download, `Pictures.Check`, then the conditional write in "Who writes `games.cover`".
 
 ### Hero order
@@ -622,11 +645,14 @@ kinds of software. A Steam id is never used as it is: Steam's 59 is Web Publishi
 | Game | Order |
 |---|---|
 | Steam game | 1. `heroes/steam-{key}.jpg` 2. Steam's cache (`Library.cs:1033-1050`) 3. a saved SteamGridDB hero (only ever saved after a CDN 404) 4. Steam's CDN, unless it failed this run 5. **only if the CDN answered 404** (R6): SteamGridDB `/heroes/steam/{key}` (key usable, `sgdb_hero IS NULL`). A timeout or any other CDN failure returns null for this run and asks SteamGridDB nothing 6. null |
-| Game added by hand | 1. a saved SteamGridDB hero (`''` → null) 2. **`link_rule IS NULL`, RAWG usable, RAWG not stopped in this start, and `failed_runs = 0`: the game joins the priority set, a pass is started, and null is returned** (K6; 3b); the page asks again on `OnlineDataChanged` 3. SteamGridDB by the link, or by the game's own name while the link is undecided, written under the stamp 4. null |
+| Game added by hand | 1. a saved SteamGridDB hero (`''` → null) 2. **`link_rule IS NULL`, RAWG usable, RAWG not stopped in this start, and `failed_runs = 0`: the game joins the priority set, a pass is started, and null is returned** (K6; 3b); the page asks again on `OnlineDataChanged`, which names the game also when no link will come in this run 3. SteamGridDB by the link, or by the game's own name while the link is undecided, written under the stamp; when the stamp changed meanwhile, this starts again from 1 4. null |
 
 - `DownloadHero` (`Library.cs:1081-1095`) tells a 404 (`HttpRequestException { StatusCode: NotFound }`, "Steam has
   none") from other failures; both stay in `_heroFailures` for the run, and only the 404 opens step 5.
 - One fetch per game at a time through `_heroDownloads` (`Library.cs:309`), keyed `game-{id}` for SteamGridDB.
+- A saved SteamGridDB hero whose file is gone counts as not asked yet. One that SteamGridDB does not have raises no
+  event: the page that asked has its answer.
+- Steam's folder is looked up for a Steam game alone: without a folder in the settings that is a look into the registry.
 - `RemoveManualGame` (`Library.cs:726-744`) deletes the game's SteamGridDB hero file.
 
 ### Steam store
@@ -705,8 +731,25 @@ paths, and single values read from an answer. Every line below is asserted by su
 - `Online: RAWG stopped for this run: 3 games in a row could not be read (404 from api.rawg.io /api/games/2454).`
 - `Online: RAWG stopped for this run: it asked for fewer requests (401 from api.rawg.io /api/games, which does not say
   that the key is wrong).`
-- `Online: SteamGridDB gave 37 cover(s) from cdn2.steamgriddb.com; 4 game(s) have none.`
+- `Online: "Doom" has a cover from SteamGridDB (/api/v2/grids/game/5247): score 12, the highest of its 3 candidate(s) of
+  600x900 is 12.` — one for each cover kept. The candidates are the pictures left to choose from (S6) that have the
+  picked one's size. The two scores differ only when a better one could not be shown, which has a line of its own.
+- `Online: "Doom" has hero art from SteamGridDB (/api/v2/heroes/game/5247): score 3, the highest of its 2 candidate(s)
+  of 1920x620 is 3.`
+- `Online: SteamGridDB gave 37 cover(s) from cdn2.steamgriddb.com; 4 game(s) have none.` — once a pass, with the hosts
+  the covers came from; without `from …` when it gave none, and no line when it settled nothing.
+- `Online: SteamGridDB has no cover for "Made-up Game".` / `Online: SteamGridDB has no hero art for "Made-up Game".`
+- `Online: a picture SteamGridDB has for "Doom" cannot be shown (200 from cdn2.steamgriddb.com /grid/a.png): …`, with
+  what is wrong with it, or `… (an answer over 16 MB from cdn2.steamgriddb.com /grid/a.png).`
+- `Online: some of SteamGridDB's pictures for "Doom" were refused, as not on its own hosts: https://images.example.com.`
+  — scheme and host only; when all of them are, the next line says so in its brackets.
+- `Online: a SteamGridDB answer about "Doom" could not be read (403 from cdn2.steamgriddb.com /grid/a.png); asked again
+  at the next start, after the others.`
 - `Online: SteamGridDB stopped for this run: the key was refused (401 from www.steamgriddb.com /api/v2/grids/steam/570).`
+- `Steam has no hero art for "Portal 2" (https://shared.steamstatic.com/…/library_hero.jpg).` — its CDN's 404. After any
+  other failure, and after one of SteamGridDB's: `"Portal 2" has no hero art; it is not asked for again until the
+  launcher is next started (…)`.
+- `The picture 12-….png is no longer used and could not be deleted: …` — a cover or hero art still open somewhere.
 - `Online: Steam store description of "Portal 2" (russian): kept.`
 - `Setting: the SteamGridDB key was saved; check: Working (heroes of 220 on cdn2.steamgriddb.com: 1920x620 ×12,
   3840x1240 ×3).` — the hosts and sizes in the check's own answer, counted, never its body (N18).
@@ -716,7 +759,7 @@ paths, and single values read from an answer. Every line below is asserted by su
 - `Setting: the RAWG key was saved; check: CouldNotCheck (403 from api.rawg.io /api/genres, which does not say that the
   key is wrong).` — and the same for a 401 that does not.
 
-Two lines that the gates read are not worded in the plan; tickets 03 and 08 word them in the same style:
+Two lines that the gates read were not worded in the plan; tickets 03 and 08 worded them in the same style, as above:
 - each key check's line carries, for a failed check, the status, host and path;
 - each SteamGridDB pick's line names the picked candidate's score and the highest score among its candidates (gate 09
   checks the ordering from it).
@@ -1075,7 +1118,7 @@ games, a fake world:
 | 07 | Gate: live IGDB check | wontfix: never run, replaced by gate 09 | 04, 06 |
 | 16 | RAWG in place of IGDB | done | 04, 06 |
 | 17 | Core: a Steam game's information from Steam's own files | done | 16 |
-| 08 | Core: SteamGridDB covers and heroes | ready-for-agent | 16 |
+| 08 | Core: SteamGridDB covers and heroes | done | 16 |
 | 10 | Core: Steam store descriptions | ready-for-agent | 03, 16 |
 | 09 | Gate: live check of both keys | ready-for-human | 08, 16, 17 |
 | 11 | Core: correcting the link | ready-for-agent | 08, 09, 10 |
@@ -1349,3 +1392,20 @@ rule and one link stamp; everything is tested in Core with fake handlers.
     RAWG's is; a number of 0 or less is no date, and an original one that is none gives way to Steam's.
   - "Logging": the line of an installed app whose entry could not be read, and the one of facts that could not be
     written.
+- 2026-12-15, ticket 08:
+  - "The Pass": games a page waits for are served between covers too, and `OnlineDataChanged` names one that gets no
+    link, so that its page does not wait for the rest of the run. Covers that stay are settled by an upsert: a game
+    added by hand may have no `online` row.
+  - "Fetched-once failure classes": a list of nothing but flagged pictures and other formats is a certain none; one
+    whose pictures are all on other hosts, or cannot be read, is class 2, and so is a cover the disk does not take. A
+    3xx stops a source only as an answer of its API. How `failed_runs` is counted for two sources, and what a failed
+    hero costs.
+  - "The whole link stamp": SteamGridDB's writes check `source_key` too, since SQLite gives the id of a removed game to
+    the next one added. A link clears `sgdb_id`.
+  - "Who writes `games.cover`": one method, `PutCover`. A game with no cover takes the icon of its new executable, as
+    one with an icon does.
+  - "SteamGridDB request shapes": what is left of a list, and what it means when nothing is.
+  - "Hero order": a changed stamp starts the search again; a saved file that is gone is looked for again; Steam's folder
+    is looked up for Steam games alone.
+  - "Logging": the lines of the picks, of what SteamGridDB does not have, of refused and unusable pictures, of hero art,
+    and of a file that could not be deleted.
