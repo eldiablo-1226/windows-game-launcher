@@ -28,10 +28,15 @@ static partial class Pictures
     /// Throws unless Windows can decode the whole picture. The decoders asked are the ones the interface shows
     /// covers with, so what passes here can be shown, in whatever format it is.
     /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// Windows gave no decoder to ask: a fault of the machine, which says nothing of the picture. Whatever else is
+    /// thrown is about the picture.
+    /// </exception>
     public static void Check(byte[] picture)
     {
-        Marshal.ThrowExceptionForHR(
-            CoCreateInstance(ImagingFactory, 0, 1 /* in this process */, typeof(IImagingFactory).GUID, out var factory));
+        var made = CoCreateInstance(
+            ImagingFactory, 0, 1 /* in this process */, typeof(IImagingFactory).GUID, out var factory);
+        if (made < 0) throw new InvalidOperationException($"Windows' imaging component could not be started (0x{made:X8}).");
         var stream = SHCreateMemStream(picture, picture.Length);
         IDecoder? decoder = null;
         IFrame? frame = null;

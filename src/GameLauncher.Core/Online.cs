@@ -2,6 +2,7 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace GameLauncher.Core;
 
@@ -304,6 +305,45 @@ static class Html
         }
         return at;
     }
+}
+
+/// <summary>The JSON that services answer in, read without trusting it: what is not as it should be is null.</summary>
+static class Json
+{
+    /// <summary>What an answer's JSON object says; null when there is no such thing to read.</summary>
+    public static T? Read<T>(byte[] body, Func<JsonElement, T?> read) where T : class
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            return json.RootElement.ValueKind == JsonValueKind.Object ? read(json.RootElement) : null;
+        }
+        // GetString throws the second at what is no text: half of a surrogate pair, or bytes that are not UTF-8.
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The objects in a list; null without the list.</summary>
+    public static IEnumerable<JsonElement>? Items(JsonElement item, string list) =>
+        item.TryGetProperty(list, out var items) && items.ValueKind == JsonValueKind.Array
+            ? items.EnumerateArray().Where(each => each.ValueKind == JsonValueKind.Object)
+            : null;
+
+    /// <summary>A whole number, if that is what is there.</summary>
+    public static long? Number(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
+        value.TryGetInt64(out var number)
+            ? number
+            : null;
+
+    /// <summary>A text with something in it, without the spaces around it; null for anything else.</summary>
+    public static string? Text(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String &&
+        value.GetString()!.Trim() is { Length: > 0 } text
+            ? text
+            : null;
 }
 
 /// <summary>What one request to an online source came to (<see cref="WebSource.SendAsync"/>).</summary>
