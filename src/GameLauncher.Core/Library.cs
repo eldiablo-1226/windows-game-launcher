@@ -162,13 +162,25 @@ sealed record FoundGame(string Key, string Name, string InstallFolder, CoverSour
 /// changes state. Anywhere else, a known game that was not found is no longer installed.
 /// </param>
 /// <param name="Played">What the store recorded as played; null when that could not be read this time.</param>
-sealed record Findings(IReadOnlyList<FoundGame> Installed, IReadOnlyList<string>? Unsure, PlayRecord? Played = null);
+/// <param name="Facts">
+/// What the store's own files say of its games, by the store's key: of every game they speak of, installed or not.
+/// Null when they could not be read this time.
+/// </param>
+sealed record Findings(
+    IReadOnlyList<FoundGame> Installed, IReadOnlyList<string>? Unsure, PlayRecord? Played = null,
+    IReadOnlyDictionary<string, GameFacts>? Facts = null);
 
 /// <summary>
 /// What a store recorded as played by its player, as of when it last wrote that down: per game, by the store's key,
 /// the minutes and when it was last played. A game it has no entry for was never played there.
 /// </summary>
 sealed record PlayRecord(IReadOnlyDictionary<string, (uint Minutes, DateTimeOffset? LastPlayed)> Games, DateTimeOffset AsOf);
+
+/// <summary>
+/// What a store's own files say of a game (D8): the names of its developers, ", "-joined, the day of its release as the
+/// store shows it, and its genres, as RAWG has them. What they do not say is null, or no genres.
+/// </summary>
+sealed record GameFacts(string? Developer, DateOnly? Released, IReadOnlyList<Genre> Genres);
 
 /// <summary>
 /// Where a store has the cover of a game: a file the store keeps on this machine, which need not be there, and the
@@ -569,9 +581,10 @@ public sealed partial class Library : IDisposable
 
     /// <summary>
     /// Raised after a session ends and the times of its game have changed, after a refresh that added or changed
-    /// games, and each time the cover of a game a refresh found has arrived. What the online sources find that no
-    /// tile shows (a description, genres, a developer, a release date, a link, hero art) does not raise it, so that it
-    /// costs the library no new look: <see cref="OnlineDataChanged"/> tells of that. May come from any thread.
+    /// games, and each time the cover of a game a refresh found has arrived. What the online sources find, or a store's
+    /// own files say, that no tile shows (a description, genres, a developer, a release date, a link, hero art) does not
+    /// raise it, so that it costs the library no new look: <see cref="OnlineDataChanged"/> tells of that. May come from
+    /// any thread.
     /// </summary>
     public event Action? Changed;
 
@@ -922,9 +935,10 @@ public sealed partial class Library : IDisposable
     /// Asks every integration which games it has installed now, and adds them to the library or brings them up to
     /// date. A game of the source that it no longer has installed is marked not installed; nothing is ever removed.
     /// Once in each game's life, at the first refresh that can read it, what the store recorded as played becomes
-    /// the game's starting value. The asking happens in the background. An integration that fails or takes too long
-    /// never makes this throw: it is reported for its source and logged, and everything already in the library stays
-    /// as it was.
+    /// the game's starting value. The genres, developer and release date that the store's own files have for its games,
+    /// installed or not, are taken over every time. The asking happens in the background. An integration that fails or
+    /// takes too long never makes this throw: it is reported for its source and logged, and everything already in the
+    /// library stays as it was.
     /// </summary>
     public async Task<IReadOnlyList<RefreshResult>> Refresh() =>
         // Every integration is started, and its time limit set, before the first one is waited for.
@@ -964,7 +978,77 @@ public sealed partial class Library : IDisposable
         if (changed + gone + recorded > 0) Changed?.Invoke();
         if (changed > 0) AskOnlineAgain(); // new games, which the online sources have not been asked about (N16)
         _ = GetCovers(integration.Source, found.Installed); // not waited for: the games are there, their covers follow
+        SaveFacts(integration.Source, found.Facts);
         return new(integration.Source, null);
+    }
+
+    // How many games' facts are written at a time, at most: between two such writes the interface gets its turn.
+    const int FactsAtOnce = 100;
+
+    // Takes over what a store's own files say of its games, installed or not (D8). What the library has of it is read
+    // once, and only the games it has something else for are written. A game the files do not speak of keeps what it has,
+    // as every game does when they could not be read. The rest of a game's online row, its link and its art, is not the
+    // files' to say. Whatever goes wrong here costs these facts and nothing else: the next refresh tries again.
+    void SaveFacts(string source, IReadOnlyDictionary<string, GameFacts>? facts)
+    {
+        if (facts is null) return;
+        var count = 0;
+        try
+        {
+            var differing = new List<(long Id, GameFacts Facts)>();
+            lock (_gate)
+            {
+                if (_disposed) return;
+                using var command = Command(
+                    """
+                    SELECT g.id, g.source_key, o.developer, o.released,
+                        (SELECT group_concat(genre_id, ',' ORDER BY genre_id) FROM game_genres WHERE game_id = g.id)
+                    FROM games g LEFT JOIN online o ON o.game_id = g.id WHERE g.source = $source
+                    """,
+                    ("$source", source));
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
+                {
+                    if (facts.GetValueOrDefault(reader.GetString(1)) is not { } said) continue;
+                    var genres = string.Join(',', said.Genres.Select(genre => genre.Id).Distinct().Order());
+                    if ((said.Developer, SecondsOf(said.Released), genres) !=
+                        (reader[2] as string, reader[3] as long?, reader[4] as string ?? ""))
+                        differing.Add((reader.GetInt64(0), said));
+                }
+            }
+
+            foreach (var games in differing.Chunk(FactsAtOnce))
+            {
+                var written = new List<long>();
+                lock (_gate)
+                {
+                    if (_disposed) return;
+                    using var transaction = _db.BeginTransaction();
+                    foreach (var (id, said) in games)
+                    {
+                        var rows = Execute(
+                            """
+                            INSERT INTO online (game_id, developer, released)
+                            SELECT $id, $developer, $released WHERE EXISTS (SELECT 1 FROM games WHERE id = $id)
+                            ON CONFLICT (game_id) DO UPDATE SET developer = excluded.developer, released = excluded.released
+                            """,
+                            ("$id", id), ("$developer", (object?)said.Developer ?? DBNull.Value),
+                            ("$released", (object?)SecondsOf(said.Released) ?? DBNull.Value));
+                        if (rows == 0) continue; // no longer in the library (R3)
+                        WriteGenres(id, said.Genres);
+                        written.Add(id);
+                    }
+                    transaction.Commit();
+                }
+                count += written.Count;
+                if (written.Count > 0) OnlineDataChanged?.Invoke(written);
+            }
+        }
+        catch (Exception e)
+        {
+            NoteIfOpen($"Refresh: what {source}'s files say of its games could not all be kept; the next refresh tries again: {e}");
+        }
+        if (count > 0) NoteIfOpen($"Refresh: {source}'s files gave the genres, developer or release date of {count} game(s) anew.");
     }
 
     // Gets the covers that the games an integration found still lack, a few at a time. Nobody waits for it: each

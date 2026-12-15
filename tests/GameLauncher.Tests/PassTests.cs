@@ -440,6 +440,29 @@ public sealed class PassTests : IDisposable
     }
 
     [Fact]
+    public async Task What_Steams_own_files_say_of_its_games_starts_no_pass()
+    {
+        _library.StartOnlineSources();
+        await _time.RunWithClock(_library.Online.Pass);
+        var portal = new FoundGame("620", "Portal 2", @"C:\Steam\steamapps\common\Portal 2");
+        _library.Integrations[0] = new FoundSteam(portal);
+        await _library.Refresh();
+        await _time.RunWithClock(Until(() => _library.Online.PassesBegun == 3 && _library.Online.Pass.IsCompleted));
+
+        _library.Integrations[0] = new FoundSteam(portal)
+        {
+            Facts = new Dictionary<string, GameFacts> { ["620"] = new("Valve", null, []) },
+        };
+        await _library.Refresh();
+
+        Assert.Equal("Valve", _library.GetInfo(_library.GetGames().Single()).Developer);
+        // One pass, for the covers, as after every refresh.
+        await _time.RunWithClock(Until(() => _library.Online.PassesBegun == 4 && _library.Online.Pass.IsCompleted));
+        await Task.Delay(100);
+        Assert.Equal(4, _library.Online.PassesBegun);
+    }
+
+    [Fact]
     public async Task A_key_that_checks_as_working_starts_a_pass_and_one_that_is_refused_does_not()
     {
         AddGames(1);
@@ -464,7 +487,9 @@ public sealed class PassTests : IDisposable
     {
         public string Source => "Steam";
 
-        public Findings FindGames(Action<string> note) => new(games, Unsure: []);
+        public IReadOnlyDictionary<string, GameFacts>? Facts { get; init; }
+
+        public Findings FindGames(Action<string> note) => new(games, Unsure: [], Facts: Facts);
     }
 
     // Done once the condition holds; with the clock helper, fails the test after 10 s of real time.

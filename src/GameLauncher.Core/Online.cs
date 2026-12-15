@@ -108,8 +108,8 @@ public enum LinkState
 public sealed record Genre(long Id, string Name);
 
 /// <summary>
-/// What the online sources found about a game (<see cref="Library.GetInfo"/>). Only what is known: anything not known is
-/// null, and a game with no genres known has none.
+/// What is known of a game, from RAWG or, for a Steam game, from Steam's own files (<see cref="Library.GetInfo"/>). Only
+/// what is known: anything not known is null, and a game with no genres known has none.
 /// </summary>
 /// <param name="Summary">RAWG's description, in English.</param>
 /// <param name="Developer">The names of its developers, ", "-joined.</param>

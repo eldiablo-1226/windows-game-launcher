@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using GameLauncher.Core;
 using Microsoft.Extensions.Time.Testing;
+using Pair = (string Key, object Value);
 
 namespace GameLauncher.Tests;
 
@@ -624,7 +625,7 @@ public sealed class SteamTests : IDisposable
 
     // Covers arrive after the refresh that found their games has returned. Waits, in real time, for something
     // that is on its way.
-    static async Task Eventually(Func<bool> there)
+    internal static async Task Eventually(Func<bool> there)
     {
         for (var waited = Stopwatch.StartNew(); !there(); await Task.Delay(10))
             Assert.True(waited.Elapsed < TimeSpan.FromSeconds(15), "What the test waited for never came.");
@@ -1250,69 +1251,79 @@ public sealed class SteamTests : IDisposable
     void WriteAppCache(params (int Id, string Type)[] apps) =>
         WriteAppCache([.. apps.Select(app => (app.Id, app.Type, (string?)null))]);
 
-    // Steam's app cache, a binary file: per app an id, the size of the rest, 60 bytes of bookkeeping and then
-    // key-value data whose keys are numbers into one table of strings at the end of the file. An app that has a
-    // vertical cover has the path of its picture there, per language.
-    void WriteAppCache(params (int Id, string Type, string? Cover)[] apps)
-    {
-        string[] keys =
-        [
-            "appinfo", "appid", "common", "name", "type", "gameid",
-            "library_assets_full", "library_capsule", "image", "english", "image2x", "library_hero",
-        ];
-        static byte[] Text(string text) => Encoding.UTF8.GetBytes(text + "\0");
+    // An app that has a vertical cover has the path of its picture there, per language.
+    void WriteAppCache(params (int Id, string Type, string? Cover)[] apps) => WriteAppCacheOf(Steam,
+        [.. apps.Select(app => App(app.Id, app.Type, app.Cover is null ? [] : [CoverAt(app.Cover)]))]);
 
+    internal static Pair CoverAt(string path) => Block("library_assets_full",
+        Block("library_hero", Block("image", ("english", "library_hero.jpg"))),
+        Block("library_capsule", Block("image", ("english", path)), Block("image2x", ("english", "twice_the_size.jpg"))));
+
+    // An app as the app cache has it, with what the test gives of its "common" block and of its "extended" one.
+    internal static (int Id, Pair[] Data) App(int id, string type, Pair[] common, params Pair[] extended) => (id,
+    [
+        Block("appinfo",
+            ("appid", id),
+            Block("common", [("name", "What the store calls it"), ("type", type), ("gameid", (ulong)id), .. common]),
+            Block("extended", extended)),
+    ]);
+
+    internal static Pair Block(string key, params Pair[] values) => (key, values);
+
+    internal static string AppCacheOf(string steam) => Path.Combine(steam, "appcache", "appinfo.vdf");
+
+    // Steam's app cache, a binary file: per app an id, the size of the rest, 60 bytes of bookkeeping and then
+    // key-value data whose keys are numbers into one table of strings at the end of the file. A value is a block of
+    // more values, a text, a 32-bit or a 64-bit number, or bytes: those are its kind and what follows its key, just as
+    // the file is to have them.
+    internal static void WriteAppCacheOf(string steam, params (int Id, Pair[] Data)[] apps)
+    {
+        var keys = new List<string>();
         var entries = new MemoryStream();
         using (var writer = new BinaryWriter(entries, Encoding.UTF8, leaveOpen: true))
         {
-            foreach (var (id, type, cover) in apps)
+            foreach (var (id, data) in apps)
             {
-                var entry = new MemoryStream();
-                using (var data = new BinaryWriter(entry, Encoding.UTF8, leaveOpen: true))
-                {
-                    data.Write(new byte[60]);
-                    data.Write((byte)0); data.Write(0); // "appinfo" {
-                    data.Write((byte)2); data.Write(1); data.Write(id); // "appid" <number>
-                    data.Write((byte)0); data.Write(2); // "common" {
-                    data.Write((byte)1); data.Write(3); data.Write(Text("What the store calls it")); // "name" "..."
-                    data.Write((byte)1); data.Write(4); data.Write(Text(type)); // "type" "..."
-                    data.Write((byte)7); data.Write(5); data.Write((ulong)id); // "gameid" <64-bit number>
-                    if (cover is not null)
-                    {
-                        data.Write((byte)0); data.Write(6); // "library_assets_full" {
-                        data.Write((byte)0); data.Write(11); // "library_hero" {
-                        data.Write((byte)0); data.Write(8); // "image" {
-                        data.Write((byte)1); data.Write(9); data.Write(Text("library_hero.jpg")); // "english" "..."
-                        data.Write((byte)8); // }
-                        data.Write((byte)8); // }
-                        data.Write((byte)0); data.Write(7); // "library_capsule" {
-                        data.Write((byte)0); data.Write(8); // "image" {
-                        data.Write((byte)1); data.Write(9); data.Write(Text(cover)); // "english" "..."
-                        data.Write((byte)8); // }
-                        data.Write((byte)0); data.Write(10); // "image2x" {
-                        data.Write((byte)1); data.Write(9); data.Write(Text("twice_the_size.jpg")); // "english" "..."
-                        data.Write((byte)8); // }
-                        data.Write((byte)8); // }
-                        data.Write((byte)8); // }
-                    }
-                    data.Write((byte)8); // }
-                    data.Write((byte)8); // }
-                    data.Write((byte)8); // the end of the app's data
-                }
+                byte[] entry = [.. new byte[60], .. Values(data)];
                 writer.Write(id);
-                writer.Write((int)entry.Length);
-                writer.Write(entry.ToArray());
+                writer.Write(entry.Length);
+                writer.Write(entry);
             }
             writer.Write(0); // no more apps
         }
 
-        Directory.CreateDirectory(Path.Combine(Steam, "appcache"));
-        using var file = new BinaryWriter(File.Create(Path.Combine(Steam, "appcache", "appinfo.vdf")));
+        Directory.CreateDirectory(Path.Combine(steam, "appcache"));
+        using var file = new BinaryWriter(File.Create(AppCacheOf(steam)));
         file.Write(0x07564429); // the layout Steam has written since 2024
         file.Write(1); // universe: public
         file.Write(16L + entries.Length); // where the table of strings starts
         file.Write(entries.ToArray());
-        file.Write(keys.Length);
+        file.Write(keys.Count);
         foreach (var key in keys) file.Write(Text(key));
+
+        // The values of a block, or of an app, and the byte that ends them.
+        byte[] Values(Pair[] values)
+        {
+            var bytes = new MemoryStream();
+            foreach (var (key, value) in values)
+            {
+                if (!keys.Contains(key)) keys.Add(key);
+                byte[] kindAndRest = value switch
+                {
+                    Pair[] block => [0, .. Values(block)],
+                    string text => [1, .. Text(text)],
+                    int number => [2, .. BitConverter.GetBytes(number)],
+                    ulong number => [7, .. BitConverter.GetBytes(number)],
+                    _ => (byte[])value,
+                };
+                bytes.WriteByte(kindAndRest[0]);
+                bytes.Write(BitConverter.GetBytes(keys.IndexOf(key)));
+                bytes.Write(kindAndRest.AsSpan(1));
+            }
+            bytes.WriteByte(8);
+            return bytes.ToArray();
+        }
+
+        static byte[] Text(string text) => Encoding.UTF8.GetBytes(text + "\0");
     }
 }
