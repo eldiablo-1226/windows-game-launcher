@@ -911,17 +911,30 @@ beside the benchmark switches. Texts `UndoSchema9_{Done|NothingToUndo|TooNew|Fai
   language (`App.xaml.cs:53-65`).
 
 **The language of the texts** (ticket 12): `Root.Language` in both `Resources.resw`, on the window's content, and the
-same for each dialog, which is not inside it (`AddGameDialog.Language`). An element that is told none says that it is
-in the first language of Windows, whatever the launcher is shown in, and a screen reader goes by that. RAWG's texts are
-marked English.
+same for each dialog, which is not inside it (`AddGameDialog.Language`, `LinkDialog.Language`). An element that is told
+none says that it is in the first language of Windows, whatever the launcher is shown in, and a screen reader goes by
+that. RAWG's texts are marked English.
 
 **The link dialog** (ticket 13): `LinkDialog.xaml(.cs)` (pattern `GameDialog.xaml`), a `ContentDialog` with a search
 `TextBox` prefilled with the name and a Search button; a `ListView` of the entries' `Title`s with accessible names; Link
-and Cancel. Link closes the dialog → `LinkAsync` → the page re-asks (K5), or says that it did not work (C21). One
-`InfoBar` when `SearchRawgAsync` returns null, its text from `GetKeyState(Rawg)` (K8): `Refused` → "The RAWG key was
-refused. Check it in Settings."; `Unreadable` → "The saved RAWG key can't be read. Enter it again in Settings.";
-otherwise "RAWG could not be reached." An empty list is no failure: a line in its place says that RAWG found nothing, and
-to try the game's English name.
+and Cancel. Link closes the dialog → `LinkAsync` → the page re-asks (K5), or says that it did not work (C21).
+- **Nothing is sent until the player searches**, with the button or with Enter in the box: RAWG counts the requests of a
+  key. One search at a time: Search is disabled until the answer is there, and an answer that comes once the dialog has
+  closed is dropped.
+- **Under the box is one thing at a time.** Before the first search it is nothing; while one is on its way, a line that
+  says so; then what it brought. The next search takes that away, and the choice with it. All of it is said aloud, since
+  the keyboard stays where it is.
+  - The games found. How many there are is only said aloud.
+  - An empty list is no failure: a line says that RAWG found nothing, and to try the game's English name.
+  - `SearchRawgAsync` returned null: an `InfoBar`, its text from `GetKeyState(Rawg)` (K8): `Refused` → "The RAWG key was
+    refused. Check it in Settings."; `Unreadable` → "The saved RAWG key can't be read. Enter it again in Settings.";
+    otherwise "RAWG could not be reached."
+- **One size from the start**, so that it does not jump when the games come: 520 high, or as high as the window where
+  that is less. The list alone gets shorter then, and scrolls by itself; the buttons stay in sight.
+- **Enter in the box searches and goes no further, and one held down counts once in the whole dialog.** A button of
+  WinUI's takes the first press and leaves the rest to the dialog, which presses its default button, Link.
+- **It links the game it was opened for.** Nothing behind an open dialog hears a key, a click or the mouse's back
+  button, so the page shows that game until the dialog has closed.
 
 **The Genre button** (ticket 14): `GenreButton` after `SortButton` (`MainWindow.xaml:162-173`), its `MenuFlyout` built
 on `Opening`: "All genres", then one `RadioMenuFlyoutItem` per present genre sorted by display name in the current
@@ -1150,7 +1163,7 @@ design.md`, "Service Facts").
 | `HeroTests.cs` (08, 11) | **AC 8:** a hand-added game gets SteamGridDB's hero, 1920×620 preferred. **R6:** a Steam game asks SteamGridDB after a CDN 404, and not after a CDN timeout (null, asked again next start). **K6:** an undecided link returns null without a request; after the pass writes, `OnlineDataChanged` names the game and the next call fetches by the link. **C9 (ticket 11):** after Unlink, null with no request. **Remembered:** "none" survives reopen. **Clean-up:** removing a hand-added game deletes its hero file; a file still open is left for later without an exception. **Shared fetch:** concurrent calls share one fetch (extends `:40-51`) |
 | `SteamStoreTests.cs` (10) | **AC 12/16:** asked once per language with only `appids` and `l`; kept. **Decoding:** entities, tags. **Unknown app:** `success:false` → `''`, and so an empty text. **Never none:** an answer that cannot be read stores nothing. **N6:** 403 → `RateLimited`, never `KeyRefused`. **C12:** failures logged, no `OnlineFailed`, remembered for the run only. **Shared request:** concurrent opens share one. **Scope:** a hand-added game never asks; no row for a game that went meanwhile. **C1:** without keys the store and Steam's picture CDN are all that is asked |
 | `LinkTests.cs` (11) | **Search:** results with release years, and a `Title` that names a year once. **AC 21/22, relink:** RAWG data, genres and SteamGridDB art replaced; player art and the name kept; the same entry again keeps the art. **All or nothing (C21):** RAWG's details not had, or a write that fails halfway: link, data, art and files as they were; a link the pass wrote meanwhile gives way. **A stopped source (C21):** the commands are sent, a page's own request is not; failed commands stop nothing and count nowhere. **Unlink:** link data cleared, the game's icon back, cover and hero settled to none (C9), no later pass undoes it. **C14:** Link and Unlink on a Steam game return false, send nothing and change nothing. **AC 17/C8:** Refresh data sends only that game's requests: RAWG and SteamGridDB for a game added by hand, SteamGridDB and the store for a Steam game, whose own facts stay; a player link is kept (C5); an automatic one matched again; nothing for a game the player unlinked (C20). **No less than there was:** every source failing, and every source answering "none". **Whole stamp (item 1):** Refresh data on a player's link writes the new summary, genres and date (the one-game step reads the bumped stamp); a stale automatic write that lands after a relink is dropped. **S7:** `ClearLinkData` leaves bookkeeping, clears link data and art data. **K5:** Link, Unlink and Refresh data raise `OnlineDataChanged([id])` |
-| `ResourceTests.cs` (12) | **AC 13 (N8):** both `Resources.resw` files parse and hold a non-empty `Genre_{id}` for all 19 ids; every key in one exists in the other |
+| `ResourceTests.cs` (12) | **AC 13 (N8):** both `Resources.resw` files parse and hold a non-empty `Genre_{id}` for all 19 ids; every key in one exists in the other; every dialog with a title says its language (13) |
 
 Cases marked "(ticket 11)" need `LinkAsync`, `Unlink` or `RefreshDataAsync`, which land in ticket 11: tickets 16 and 08
 test their stamp checks with a stamp changed in the database under an in-flight request, and ticket 11 adds these cases
@@ -1562,3 +1575,6 @@ rule and one link stamp; everything is tested in Core with fake handlers.
     where the text said that it cannot.
 - 2026-12-15, ticket 19 (the main session): "Keys", "Logging", "Service Facts", "Risks": what the check of a SteamGridDB
   key asks for, and why it is another address each time.
+- 2026-12-15, ticket 13: "App Changes", the link dialog: what is under the box before, during and after a search, and
+  what is only said aloud; its one size; what Enter does, also held down; which game it links. "Test Plan": each dialog
+  is asked for its language.
