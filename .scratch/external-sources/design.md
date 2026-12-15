@@ -906,7 +906,9 @@ beside the benchmark switches. Texts `UndoSchema9_{Done|NothingToUndo|TooNew|Fai
 - The page re-asks all three when the shown game is in an `OnlineDataChanged` set (K5), and explicitly after a command
   returns: the hero of a Steam game too, since Refresh data may bring other art of SteamGridDB's for it. What the page
   shows stays until an answer differs from it: a hero that takes the place of another does not fade in, and one that
-  went fades out over the fallback.
+  went fades out over the fallback. A cover that takes the place of another goes into the bitmap that shows
+  (`UriSource`), which keeps its picture until the new one is decoded; an `Image` given a new bitmap is empty until then
+  (Windows App SDK 2.7.2).
 - The page opens at its top. Folded away, it keeps the place it was scrolled to, and the texts make it long.
 - `StoreLanguage` comes from a resource string `StoreLanguage` (`english`/`russian`), so it follows the resolved
   language (`App.xaml.cs:53-65`).
@@ -914,7 +916,10 @@ beside the benchmark switches. Texts `UndoSchema9_{Done|NothingToUndo|TooNew|Fai
 **The language of the texts** (ticket 12): `Root.Language` in both `Resources.resw`, on the window's content, and the
 same for each dialog, which is not inside it (`AddGameDialog.Language`, `LinkDialog.Language`). An element that is told
 none says that it is in the first language of Windows, whatever the launcher is shown in, and a screen reader goes by
-that. RAWG's texts are marked English.
+that. RAWG's texts are marked English. Three kinds of element take no language from what they are in, and are told
+theirs: a picture with a name (`CoverPreview.Language`), a link within a text (`AutomationProperties.Culture`, the
+language's number), and the popup that a dialog is in, which has the dialog's title for its name: `MainWindow.Ask`
+tells it, so every dialog is shown through that.
 
 **The link dialog** (ticket 13): `LinkDialog.xaml(.cs)` (pattern `GameDialog.xaml`), a `ContentDialog` with a search
 `TextBox` prefilled with the name and a Search button; a `ListView` of the entries' `Title`s with accessible names; Link
@@ -1244,7 +1249,7 @@ games, a fake world:
 | 09 | Gate: live check of both keys | done | 08, 16, 17 |
 | 18 | Core: only a result whose name is alike | done | 09 |
 | 11 | Core: correcting the link | done | 08, 09, 10, 18 |
-| 12 | App: the game page | ready-for-agent | 04, 11, 17 |
+| 12 | App: the game page | done | 04, 11, 17 |
 | 19 | Core: a wrong SteamGridDB key is never called working | done | 12 |
 | 13 | App: the link dialog | ready-for-agent | 12, 19 |
 | 14 | App: Genre button, benchmark online world | ready-for-agent | 08, 12, 13, 17 |
@@ -1572,6 +1577,7 @@ rule and one link stamp; everything is tested in Core with fake handlers.
 - 2026-12-15, ticket 12:
   - "App Changes": `Info` says which keys are saved, too; the page asks again for the hero of every game, not only of
     one added by hand; what stays while it asks; it opens at its top. After the review: the language of the texts.
+    After the check in the app: how a cover takes the place of another, and what takes no language from what it is in.
   - "Keys" and "Service Facts": the check of a SteamGridDB key can be answered from Cloudflare's cache, whatever the key,
     where the text said that it cannot.
 - 2026-12-15, ticket 19 (the main session): "Keys", "Logging", "Service Facts", "Risks": what the check of a SteamGridDB

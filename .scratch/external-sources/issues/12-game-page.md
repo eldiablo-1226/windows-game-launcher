@@ -1,6 +1,6 @@
 # 12 — App: the game page
 
-Status: ready-for-agent
+Status: done
 Blocked by: 04, 11, 17
 Spec: `.scratch/external-sources/spec.md` — acceptance criteria 6 (the page's notice), 8, 11, 12, 13, 17, 21 (page
 commands); C2, C4, C14, C17, C18, C20, C21
@@ -63,27 +63,38 @@ The game page shows what is known about the game, offers the link commands, and 
 
 ## Acceptance criteria
 
-- [ ] The page shows description, genres, developer and release date when known, and nothing for what is unknown.
+- [x] The page shows description, genres, developer and release date when known, and nothing for what is unknown.
       (AC 11)
-- [ ] A Steam game shows the store text in the interface's language, and no description when there is none; a game
+      "Looked at in the app", 1.
+- [x] A Steam game shows the store text in the interface's language, and no description when there is none; a game
       added by hand shows RAWG's marked English. (AC 12, C2)
-- [ ] The page of a game linked to RAWG links to the entry's page there and names the entry; no other page does. (C17)
-- [ ] Genre names show in the interface's language. (AC 13)
-- [ ] A game added by hand asks for its hero and shows it when there is one; otherwise the blurred fallback. (AC 8)
-- [ ] The commands show by the rules above; "Find this game" for a game added by hand without a link (C4), and no link
+      "Looked at in the app", 1, 8 and 9. Portal 2's came in English, and in Russian once the language was switched and
+      the launcher started again.
+- [x] The page of a game linked to RAWG links to the entry's page there and names the entry; no other page does. (C17)
+      "Looked at in the app", 1.
+- [x] Genre names show in the interface's language. (AC 13)
+      "Looked at in the app", 1; in Russian «Шутер, Экшен, Массовая многопользовательская, Time Travel».
+- [x] A game added by hand asks for its hero and shows it when there is one; otherwise the blurred fallback. (AC 8)
+      "Looked at in the app", 1, 4 and 6, with made-up art.
+- [x] The commands show by the rules above; "Find this game" for a game added by hand without a link (C4), and no link
       commands on a Steam game's page (C14); Refresh data asks again and the page re-asks after it. (AC 17, AC 21 page
       commands)
-- [ ] The page's notice bar shares the library's state. (AC 6)
-- [ ] Refresh data that could not be had says so on the page, naming a refused or unreadable key, SteamGridDB's too,
+      "Looked at in the app", 1, 4 and 6.
+- [x] The page's notice bar shares the library's state. (AC 6)
+      "Looked at in the app", 1.
+- [x] Refresh data that could not be had says so on the page, naming a refused or unreadable key, SteamGridDB's too,
       and what the page showed stays. (C21)
-- [ ] While a command is on its way no other can be given, and the keyboard keeps its place.
+      "Looked at in the app", 1, 3 and 7.
+- [x] While a command is on its way no other can be given, and the keyboard keeps its place.
+      "Looked at in the app", 1, 4, 6 and 7.
 - [x] `ResourceTests.cs` (N8): both `Resources.resw` files parse and hold a non-empty `Genre_{id}` for all 19 ids;
       every key in one exists in the other.
       Its 21 cases pass. The 19 names were compared with the design's table by a script, too: no difference.
 - [x] Every new string exists in en-US and ru-RU.
       31 in each; `Every_text_is_there_in_both_languages` would name one that is missing.
 - [x] `dotnet test` passes.
-      843 of 843 on the code of `7f1c4cc`. An earlier run had one failure, in a test of another ticket: see Comments.
+      843 of 843 on the code of `7f1c4cc`, and 849 of 849 with what the check in the app has had mended. An earlier run
+      had one failure, in a test of another ticket: see Comments.
 
 ## Verification
 
@@ -109,9 +120,8 @@ The game page shows what is known about the game, offers the link commands, and 
 
 ## Comments
 
-2026-12-15. **Not done yet.** The code, the strings, the tests and the docs are there. The check in the app was cut
-short, since the author was playing on the machine: what is left of it is under "Still to be looked at in the app". The
-boxes above that need the app stay open, though much of it has been seen, for what was seen was not the final code.
+2026-12-15. Done. The check in the app was cut short at first, since the author was playing on the machine, and was made
+in the evening: "Looked at in the app". High contrast, Narrator and the real art are the author's, in ticket 15.
 
 ### What was done
 
@@ -167,36 +177,109 @@ boxes above that need the app stay open, though much of it has been seen, for wh
 - **The window says what language its texts are in**: `Root.Language` in both strings files, on the window's content,
   from where it goes down to everything inside. A dialog is not inside it, so the dialog that adds a game has its own
   (`AddGameDialog.Language`), and the question before one is removed takes the window's. `ResourceTests` holds every such
-  text to the language of its file. Compiled, not seen running: 9 below.
+  text to the language of its file. Seen running: 9 below.
 - **`_plain` is set only when the page asks anew.** Set by an ask that came again between the switch to high contrast and
   `ActualThemeChanged`, it would have made the page take the switch for seen, and keep the blurred cover.
 
-### Still to be looked at in the app
+### Looked at in the app
 
-Seen so far, on builds before the last changes: the section of Portal 2, without keys and in both languages; DOOM
-without a section, with the fake keys, and with a made-up link (three paragraphs, a genre the strings do not have, the
-date, the hero art); the bar with both keys' lines; the notice closed here and gone there, both ways; the keyboard that
-stays.
+2026-12-15, in the evening, once the author had finished playing. On `2e78057`: ticket 12 with what the review added,
+and ticket 19. Items 1 to 5, 9 and 10 with the published build, on a folder of `seed.ps1` with made-up links written
+into its `library.db` (DOOM: a text of three paragraphs, genres, a developer, a date, hero art; Character Map: a date
+and a very long title). Items 6 to 8 with a check build of the same sources, outside the repository, whose web is made
+up and which writes down what the page holds at each frame. The launcher was driven through UI Automation: no key, no
+pointer, no game started. Two defects came up and are mended ("Mended", below); what they change was looked at again in
+both builds.
 
-With the published build, on a new folder of `seed.ps1`:
-1. All of that once more, and the other pages: Character Map (linked, with nothing but a date), Portal (unlinked: "Find
-   this game" alone), Broken Game (no match). The blurred cover where there is no hero art.
-2. A long page left scrolled down, Back, another game: it opens at its top.
-3. A window of 500 by 500: the bar is brought into view; a long title of RAWG's wraps, and the link has its name.
-4. Unlink: the hero art gives way to the cover, the keyboard goes to "Find this game", Refresh data goes.
-5. Pictures, light and dark.
+1. **The pages: right, each of them.**
+   - Portal 2 without keys: the store's text, genres, the developer, no date (Steam has none), no link; "Refresh data"
+     alone. DOOM without keys: no section.
+   - DOOM with both keys refused: "About" over "Find this game" and "Refresh data", and no bar before a command.
+   - DOOM linked: the three paragraphs; "Genres: Shooter, Action, Massively multiplayer, Time Travel", the last of which
+     the strings do not have; the developer; the date; "RAWG: DOOM: A Made-Up Entry (2016)"; the hero art; "Not this
+     game", "Unlink", "Refresh data".
+   - Character Map: the date, the link and the commands, nothing else. Portal (unlinked): "Find this game" alone, over
+     its blurred cover. Broken Game (no match): "Find this game", "Refresh data". No placeholder on any page.
+   - Refresh data with both keys refused: the bar has a line for each, nothing is sent (the log says so), and all that
+     the page showed stays. With a RAWG key that Windows cannot decrypt: "The saved RAWG key can't be read. Enter it
+     again in Settings." On Portal 2, whose hero art SteamGridDB had been asked for, the bar names SteamGridDB's key
+     alone, though both are bad.
+   - The buttons are disabled while a request runs.
+   - A notice closed on the page is gone in the library, and one closed in the library is gone on the page. It and the
+     page's own bar can be open at once, the page's own above it.
+2. **A page opens at its top**: Character Map left at 39 %, Back, DOOM opened at 0 %, in a window of 500 by 500.
+3. **500 by 500**: Refresh data was given with the page scrolled down to it, at 62.8 %, and the page went up to 29.5 %
+   by itself, where the bar is in view. The long title goes on in a second line, and the link's name is all of it.
+4. **Unlink**: the texts, the link, Unlink and Refresh data go, "Find this game" comes, and the hero art gives way to
+   the blurred cover. In the check build all of it happens in one frame, but for the hero art, which fades out, and the
+   keyboard, which was on Unlink, is on "Find this game" in that frame. The log: `"DOOM" unlinked by the player.` A
+   cover that was SteamGridDB's goes with the link: the card has the name then, and Play the accent.
+5. **Pictures**: dark from the published build, light from the check build. The launcher goes by Windows' theme, which
+   an agent does not change.
+6. **Refresh data, frame by frame: the cover went blank for a moment (mended); the rest is right.**
+   - Nothing new: no text changes, Play's colour stays, nothing fades, the page is not scrolled. The cover and the hero
+     art come under new file names all the same (ticket 11), so the hero art is painted again in its place, which cannot
+     be seen.
+   - Another cover, hero and text: the text changes within one frame, Play's colour goes straight from the old to the
+     new, the hero art is replaced without a fade, and the keyboard stays on "Refresh data".
+7. **Answers that fail: right.**
+   - 401 from RAWG: "Ключ RAWG отклонён. Проверьте его в параметрах.", and the notice below it. 500 from RAWG, from
+     SteamGridDB and from the store: "Удалось получить не все данные. Подробности — в папке журналов.", and no notice.
+     All that showed stays. A 401 from SteamGridDB was a real one, with the published build.
+   - A command that failed after Back, or while Portal's page was open, says nothing there. Who comes back to DOOM while
+     it runs finds the buttons disabled; when it ends they are enabled, and the bar says so.
+8. **A Steam game's page: right.** The first time, the store's text comes with its answer, in one frame; the second time
+   it is there in the page's first frame, with the rest. Team Fortress 2, for which the made-up store has no text, shows
+   none. After a page with RAWG's text, the store's has no language of its own, so it has the window's.
+9. **The launcher in Russian, on a Windows whose first language is English: right for every text, but not for three
+   other things (mended).** UI Automation gives ru-RU for the texts of the library, the sort menu, the pages, Settings
+   and both dialogs, the store's Russian text among them, and en-US for RAWG's. The dialog that adds a game was looked
+   at in the check build only: in the published one Windows' own file picker opens first, and takes the keyboard.
+10. **Settings, both keys `x`, saved twice**: "Checking…", then "Refused: save a new key" beside each, both times. The
+    log has another address for each check of SteamGridDB's:
+    `Refused (401 from www.steamgriddb.com /api/v2/search/autocomplete/key%20check%205776418801548924638)`, then
+    `…/key%20check%205649473353015888558`. RAWG's: `Refused (401 from api.rawg.io /api/genres)`.
 
-With a check build outside the repository, whose web is made up and which writes down what each frame shows:
-6. Refresh data that brings another cover, hero and text: nothing goes blank, and Play's colour goes straight from the
-   old to the new. One that brings nothing new changes nothing, and the hero art is not painted again by itself.
-7. Answers that fail, 401 and 500: what the bar says, and that all stays. A command that ends after Back or on another
-   game's page says nothing there.
-8. A Steam game's page: a kept text comes with the rest, at once; one that the store has no text for shows none; after a
-   page with RAWG's text, the store's is not marked English.
+### Mended
 
-With the published build again:
-9. The launcher in Russian, on a Windows whose first language is English: the language that UI Automation gives for a
-   text of the library, of a page, of a menu and of both dialogs is Russian, and RAWG's text is English.
+- **The cover went blank for a moment whenever its file changed**, on the card and in the small preview, also when the
+  same picture came again, which Refresh data makes a common thing. An `Image` given a new `BitmapImage` has nothing to
+  show until that is decoded: one or two frames with covers of 600 by 900, some 75 ms with one of 6000 by 9000, in which
+  the card was seen empty. Now the new file goes into the bitmap that shows, which keeps its picture until then
+  (`PutCover` in `GamePage.xaml.cs`), and the page drops both pictures when it opens for another game, so that the cover
+  of the last one is never seen on it. Looked at frame by frame and filmed: the old cover goes straight to the new one.
+  A picked cover, a picked file that is no picture, and the pages of three other games opened after it are right, too.
+  There is no test: none of the App's pages has any. WinUI's main branch keeps the old picture by itself by now, but no
+  release does yet (2.7.2 is the newest); with one that does, `PutCover` can be `Put` again.
+- **Three things went on telling a screen reader that they are English**: the window that each dialog is in (a popup,
+  whose name is the dialog's title), the cover's preview («Предпросмотр обложки») and the link «магазин Steam» in
+  Settings. A popup, an `Image` and a link within a text do not take the language from what they are in. They are told
+  it now: `MainWindow.Ask`, through which both dialogs are shown, `CoverPreview.Language` and `AttributionStoreLink`'s
+  `AutomationProperties.Culture`. `ResourceTests` holds the last two to the language of their file. Looked at again with
+  the launcher in Russian: both dialogs' windows, the preview and the link say ru-RU. The dialog of ticket 13 is shown
+  through `Ask`, too.
+- **The paragraphs of a description ran into one another** (seen in the pictures by the main session). An empty line
+  sets them apart now (`Html.PlainText`, `RawgTests`). Not looked at again in the app.
+
+The three are commits of `external-sources/13-link-dialog`, which stands on this ticket's branch. `dotnet test` with all
+of them: 849 of 849.
+
+### Not seen, and why
+
+- High contrast, Narrator, real keys and the real art: the author's, in ticket 15. So is a double-click on a tile whose
+  second press lands on the description: agents never double-click.
+- The published build in the light theme, and its dialog that adds a game (5 and 9).
+
+### Noticed, and not changed
+
+- A tile of the library most likely goes blank the same way when its cover's file changes while it shows: it is given a
+  new bitmap, too (`CoverPicture`), and has been since v1. Read in the code, not seen.
+- The window of a dialog still says en-US from the moment its popup opens until the dialog is loaded in it, for a frame
+  or so. By WinUI's source the keyboard gets there only after that.
+- Still en-US in Russian: the links "RAWG" and "SteamGridDB" in Settings, the picture of a cover, whose name is the
+  game's, and the library's pictures, which have no name to read.
+- In the narrowest window the bars are 213 wide, beside the cover, and a line holds two or three words. The one for a
+  failed launch has always stood there.
 
 ### For later tickets
 
