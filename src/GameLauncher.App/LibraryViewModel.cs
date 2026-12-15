@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GameLauncher.Core;
@@ -13,12 +14,16 @@ namespace GameLauncher.App;
 public sealed partial class LibraryViewModel : ObservableObject
 {
     static readonly ResourceLoader Strings = new();
+    // The language the Steam store is asked for its descriptions in: the one the interface is shown in, as the strings of
+    // each language say.
+    static readonly StoreLanguage StoreLanguage = Enum.Parse<StoreLanguage>(Strings.GetString("StoreLanguage"), ignoreCase: true);
 
     readonly Library _library;
     readonly SynchronizationContext _interfaceThread = SynchronizationContext.Current!;
     bool _closed;
     bool _looked; // the first refresh has finished: what it found, and what it did not, is known
     int _changesQueued; // 1 while a look at the changed library is waiting for the interface thread
+    readonly HashSet<long> _onlineChanged = []; // the games OnlineDataChanged is to name, while it waits for that thread
 
     public LibraryViewModel(Library library)
     {
@@ -34,6 +39,18 @@ public sealed partial class LibraryViewModel : ObservableObject
         library.Changed += () =>
         {
             if (Interlocked.Exchange(ref _changesQueued, 1) == 0) _interfaceThread.Post(_ => LookAtLibrary(), null);
+        };
+        // What is known of the games beside their records comes in bursts too, a first refresh naming a hundred games at a
+        // time: the word that is waiting for the interface thread takes the games of all that come before it.
+        library.OnlineDataChanged += games =>
+        {
+            lock (_onlineChanged)
+            {
+                var waiting = _onlineChanged.Count > 0;
+                _onlineChanged.UnionWith(games);
+                if (waiting) return;
+            }
+            _interfaceThread.Post(_ => TellOnlineDataChanged(), null);
         };
         // An online source that stops for the run says so once, from whatever thread it stopped on.
         library.OnlineFailed += (source, failure) => _interfaceThread.Post(_ => ShowOnlineFailure(source, failure), null);
@@ -51,6 +68,24 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// keeps the keyboard on the tile it was on, which the update may have made anew.
     /// </summary>
     public Action<Action> AroundLibraryChange { get; set; } = show => show();
+
+    /// <summary>
+    /// Names the games whose description, genres, developer, release date, link or hero art may have changed, on the
+    /// interface thread (<see cref="Library.OnlineDataChanged"/>). Their records do not say so: what shows any of it asks
+    /// for it again.
+    /// </summary>
+    public event Action<IReadOnlyCollection<long>>? OnlineDataChanged;
+
+    void TellOnlineDataChanged()
+    {
+        long[] games;
+        lock (_onlineChanged)
+        {
+            games = [.. _onlineChanged];
+            _onlineChanged.Clear(); // what comes from now on queues the next word
+        }
+        if (!_closed) OnlineDataChanged?.Invoke(games); // queued before the window closed
+    }
 
     /// <summary>
     /// The games of the current view: the ones the search finds, in the order chosen; the ones that are not
@@ -256,6 +291,22 @@ public sealed partial class LibraryViewModel : ObservableObject
         return installed ? name : string.Format(Strings.GetString("TileName_NotInstalled"), name);
     }
 
+    /// <summary>
+    /// A genre by its name in the language of the interface; one the strings do not have, as RAWG may get new ones, by
+    /// the English name it came with.
+    /// </summary>
+    public static string GenreName(Genre genre)
+    {
+        try
+        {
+            return Strings.GetString($"Genre_{genre.Id}");
+        }
+        catch (COMException) // there is no such string
+        {
+            return genre.Name;
+        }
+    }
+
     /// <summary>Whether the grid is shown: not while its view is empty.</summary>
     public static Visibility Shown(bool empty) => empty ? Visibility.Collapsed : Visibility.Visible;
 
@@ -309,6 +360,48 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// that is saving, and reads the disk.
     /// </summary>
     public Task<string?> HeroOf(Game game) => Task.Run(() => _library.GetHeroAsync(game));
+
+    /// <summary>
+    /// What is known of a game, for its page (Library.GetInfo), and which keys are saved, whether or not they work: the
+    /// page's commands go by that. Asked away from the interface thread, as the hero art is.
+    /// </summary>
+    public Task<(GameInfo Known, bool RawgKey, bool SteamGridDbKey)> InfoOf(Game game) => Task.Run(() =>
+        (_library.GetInfo(game), _library.HasKey(OnlineKey.Rawg), _library.HasKey(OnlineKey.SteamGridDb)));
+
+    /// <summary>
+    /// The Steam store's description of a Steam game in the language of the interface, for its page; empty when the store
+    /// has none, null when it could not be had (Library.GetSteamDescriptionAsync).
+    /// </summary>
+    public Task<string?> DescriptionOf(Game game) => Task.Run(() => _library.GetSteamDescriptionAsync(game, StoreLanguage));
+
+    /// <summary>
+    /// Takes a game's link to RAWG away (Library.Unlink): away from the interface thread, for that reads the icon of the
+    /// game's executable. A link that could not be taken away stays, and the log says why.
+    /// </summary>
+    public Task Unlink(Game game) => Task.Run(() => _library.Unlink(game));
+
+    /// <summary>
+    /// Has a game's data asked for again (Library.RefreshDataAsync). Null when all of it was answered; otherwise what its
+    /// page is to say: which of the keys its sources need is refused or cannot be read, a line for each, or, with no such
+    /// key, that the log says what went wrong.
+    /// </summary>
+    public async Task<string?> RefreshData(Game game)
+    {
+        var (all, keys) = await Task.Run(async () => (await _library.RefreshDataAsync(game, StoreLanguage), ReadKeys()));
+        if (all) return null;
+        string?[] lines =
+        [
+            game.Manual is null ? null : KeyFailure(OnlineSource.Rawg, keys.Rawg), // never asked about a store's game
+            KeyFailure(OnlineSource.SteamGridDb, keys.SteamGridDb),
+        ];
+        var failures = string.Join(Environment.NewLine, lines.Where(line => line is not null));
+        return failures == "" ? Strings.GetString("GameDataFailed") : failures;
+    }
+
+    // What is wrong with the key of a source, if it is refused or cannot be read.
+    static string? KeyFailure(OnlineSource source, KeyState state) => state is KeyState.Refused or KeyState.Unreadable
+        ? string.Format(Strings.GetString($"KeyFailed_{state}"), SourceName(source))
+        : null;
 
     public void SetFavorite(Game game, bool favorite)
     {
@@ -437,7 +530,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Removes the key of <paramref name="source"/>, as saving an empty one does.</summary>
     public Task RemoveKeyAsync(OnlineSource source) => SaveKeyAsync(source, "");
 
-    // What the settings page shows of the keys, read together.
+    // What is known of the keys, read together.
     (KeyState SteamGridDb, KeyState Rawg) ReadKeys() =>
         (_library.GetKeyState(OnlineSource.SteamGridDb), _library.GetKeyState(OnlineSource.Rawg));
 
