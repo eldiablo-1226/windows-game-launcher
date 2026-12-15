@@ -3,7 +3,7 @@
 Status: ready-for-agent
 Blocked by: 04, 11, 17
 Spec: `.scratch/external-sources/spec.md` — acceptance criteria 6 (the page's notice), 8, 11, 12, 13, 17, 21 (page
-commands); C2, C4, C14, C17, C18
+commands); C2, C4, C14, C17, C18, C20, C21
 Design: `.scratch/external-sources/design.md` — App Changes (the game page; Genre names); Events and Notices; Hero
 order (games added by hand); Steam store (`StoreLanguage`); Agent Runs of the App; Light verification; Test Plan
 (`ResourceTests`)
@@ -27,7 +27,11 @@ The game page shows what is known about the game, offers the link commands, and 
       shown **whenever a RAWG key is stored**, usable or not, so a refused key still reaches the dialog and its
       explanation. Never for a Steam game (C14);
     - Refresh data: shown for a Steam game always (the store needs no key), and for a game added by hand when a RAWG or
-      a SteamGridDB key is stored.
+      a SteamGridDB key is stored, unless the player unlinked it (C20).
+  - **An `InfoBar` of the page's own for a command that did not work** (C21), beside `LaunchFailedBar`: when
+    `RefreshDataAsync` (and `LinkAsync`, ticket 13) returns false while the page still shows the game. With a key refused
+    or unreadable, the texts of the link dialog (ticket 13); otherwise that not everything could be had, and that the log
+    says why. The command can be given again, and the bar closes when it is.
   - The section is collapsed when nothing is known and no command shows. `Details` moves to row 2 (`:133`).
 - `GamePage.xaml.cs`:
   - `Func<Game, Task<GameInfo?>> Info` and `Func<Game, Task<string?>> Description` beside `Hero` (`:99`); `Open`
@@ -64,6 +68,7 @@ The game page shows what is known about the game, offers the link commands, and 
       commands on a Steam game's page (C14); Refresh data asks again and the page re-asks after it. (AC 17, AC 21 page
       commands)
 - [ ] The page's notice bar shares the library's state. (AC 6)
+- [ ] Refresh data that could not be had says so on the page, and what the page showed stays. (C21)
 - [ ] `ResourceTests.cs` (N8): both `Resources.resw` files parse and hold a non-empty `Genre_{id}` for all 19 ids;
       every key in one exists in the other.
 - [ ] Every new string exists in en-US and ru-RU.
@@ -79,7 +84,7 @@ The game page shows what is known about the game, offers the link commands, and 
   - no "unknown" placeholders on any page; Portal 2's has no release date, since Steam's own file has none (C18);
   - a Steam game's page shows its genres and developer with no keys at all;
   - on a hand-added game: no commands without keys; with the fake (refused) keys saved, "Find this game" and Refresh
-    data;
+    data, which shows the bar for a refused key;
   - a hand-added game keeps the blurred hero fallback;
   - the Portal 2 page (app 620) shows the English store text, and the Russian one after switching the language and
     restarting;

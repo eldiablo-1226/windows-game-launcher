@@ -191,6 +191,13 @@ of Broken Age, and "Character Map (test)" the description of Character test mani
 |---|---|---|---|
 | C19 | What is taken when no game found has the very name? | **Only a game whose name is alike**: the first result, if all the words of one name are in the other, as "Witcher 3" in "The Witcher 3: Wild Hunt". Otherwise the game has no link and no art from its name, and its page offers "Find this game". The same holds for SteamGridDB. Settled by the main session: "2" and "II" are one word, and a name written without its spaces ("eldenring") is the same name | 19, 20 |
 
+Settled by the main session on 2026-12-15, before ticket 11, for the author to change:
+
+| # | Question | Decision | AC |
+|---|---|---|---|
+| C20 | What does Refresh data do for a game the player unlinked? | **Its page does not offer it.** Unlink said that the name leads to the wrong game (C9), and the same name would find it again. Such a page offers "Find this game" | 17, 21 |
+| C21 | What if a service does not answer when the player links a game or refreshes its data? | **The game keeps what it has, and its page says that it did not work.** Such a command is sent even to a service that stopped answering earlier in the run | 6, 17, 21 |
+
 ## Notes
 
 **Going back to an earlier launcher.** Online sources raise the library to schema version 9, which an earlier

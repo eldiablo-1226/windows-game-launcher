@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Blocked by: 12
-Spec: `.scratch/external-sources/spec.md` — acceptance criteria 21 (the dialog), 22 (UI); C4
+Spec: `.scratch/external-sources/spec.md` — acceptance criteria 21 (the dialog), 22 (UI); C4, C21
 Design: `.scratch/external-sources/design.md` — App Changes (the link dialog); Correcting the link; Keys (RAWG
 usable); Events and Notices (K5); Agent Runs of the App; Light verification
 
@@ -19,7 +19,8 @@ links the chosen entry.
   - a `ListView` of the entries found, up to 40, each by its `Title` ("Name (Year)", the year named once), with an
     accessible name;
   - Link and Cancel.
-- Link → `LinkAsync` → the page re-asks (K5). The game's name never changes (AC 22).
+- Link closes the dialog → `LinkAsync` → the page re-asks (K5), or shows its own bar when that returns false (C21,
+  ticket 12). The game's name never changes (AC 22).
 - One `InfoBar` when `SearchRawgAsync` returns null, its text from `GetKeyState(Rawg)` (K8):
   - `Refused` → "The RAWG key was refused. Check it in Settings.";
   - `Unreadable` → "The saved RAWG key can't be read. Enter it again in Settings.";
