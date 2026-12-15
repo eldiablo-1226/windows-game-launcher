@@ -1,9 +1,13 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using System.Net.Http.Json;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
+using System.Web;
 using GameLauncher.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -23,8 +27,11 @@ namespace GameLauncher.App;
 /// and once with a tile on screen hovered every frame, the next one each time.</item>
 /// <item>"--benchmark-steam" is the first start of a library that a made-up Steam fills with 5,000 games, none of
 /// which has a cover: the first frame, the frame that shows them all, and the same scroll while their covers are
-/// asked for in the background and not had.</item>
+/// asked for in the background, of Steam, which has none, and then of SteamGridDB; then the time from choosing a genre
+/// to the frame that shows its games, and the scroll of those while the covers go on arriving.</item>
 /// </list>
+/// In both the keys of the online sources are set, and the sources are made up too (<see cref="OnlineWorld"/>): they
+/// are asked while the grid scrolls, RAWG in the first and SteamGridDB in the second.
 /// Each scroll also gives the GPU time the app's own process spent on it per frame, and how it was shared among the
 /// adapters: the cost the interface thread does not see, of what the compositor draws.
 /// Each appends one line to <see cref="Results"/> and exits with code 0, or with another code and the reason on
@@ -48,6 +55,7 @@ static class Benchmark
     static readonly Process Me = Process.GetCurrentProcess();
     static TimeSpan? _prepared; // how long this run spent generating what the benchmark needs
     static Timer? _watchdog;
+    static Library _library = null!; // the one Open opened
 
     /// <summary>
     /// Opens the benchmark's library in its data folder, generated first when it is not there. Does not return when
@@ -61,20 +69,29 @@ static class Benchmark
             if (Directory.Exists(dataFolder) && !File.Exists(Path.Combine(dataFolder, Marker)))
                 throw new IOException($"\"{dataFolder}\" was not made by the benchmark, so it is left as it is.");
             var steam = Path.Combine(dataFolder, "steam");
-            if (!File.Exists(Path.Combine(dataFolder, "ready")))
+            // One made before its Steam said anything of its games is made again.
+            if (!File.Exists(Path.Combine(dataFolder, "ready")) || (Kind == "benchmark-steam" && !File.Exists(AppCache(steam))))
             {
                 // Waited for here, and done on other threads: the encoder of the covers must not need this one.
                 var watch = Stopwatch.StartNew();
                 Task.Run(() => Prepare(dataFolder, steam)).GetAwaiter().GetResult();
                 _prepared = watch.Elapsed;
             }
-            // A first start every time: the library the previous run filled goes. Under a millisecond.
+            // A first start every time: the library the previous run filled goes, with the covers it was given.
             if (Kind == "benchmark-steam")
             {
                 foreach (var file in Directory.GetFiles(dataFolder, "library.db*")) File.Delete(file);
+                var covers = Path.Combine(dataFolder, "covers");
+                if (Directory.Exists(covers)) Directory.Delete(covers, recursive: true);
             }
             _watchdog = new(_ => Fail("no result after two minutes."), null, TimeSpan.FromMinutes(2), Timeout.InfiniteTimeSpan);
-            return OpenLibrary(dataFolder, steam);
+            _library = OpenLibrary(dataFolder, steam);
+            _library.OnlineFailed += (source, failure) => Fail($"{source} stopped for the run: {failure}.");
+            // The other library is kept from run to run, and would have fewer games to ask about at each.
+            if (Kind == "benchmark") _library.ForgetOnlineData();
+            _library.SetKey(OnlineKey.Rawg, "made-up");
+            _library.SetKey(OnlineKey.SteamGridDb, "made-up");
+            return _library;
         }
         catch (Exception e)
         {
@@ -83,11 +100,17 @@ static class Benchmark
         }
     }
 
-    // Steam is the made-up one, and is never looked for elsewhere. There is no network: a cover that is not on the
-    // machine is not had. And nothing is started, whatever is clicked in the window.
+    // Steam is the made-up one, and is never looked for elsewhere. There is no network: a cover of Steam's that is not on
+    // the machine is not had, and the online sources are made up. And nothing is started, whatever is clicked in the window.
     static Library OpenLibrary(string dataFolder, string steam) => Library.Open(
         dataFolder, new NoProcesses(), steamFolder: steam,
-        fetchCover: _ => throw new InvalidOperationException("The benchmark has no network."));
+        fetchCover: _ => throw new InvalidOperationException("The benchmark has no network."),
+        web: new OnlineWorld(OnlineCover(dataFolder)));
+
+    // The one picture the made-up SteamGridDB has, of every game.
+    static string OnlineCover(string dataFolder) => Path.Combine(dataFolder, "cover.jpg");
+
+    static string AppCache(string steam) => Path.Combine(steam, "appcache", "appinfo.vdf");
 
     static async Task Prepare(string dataFolder, string steam)
     {
@@ -106,6 +129,9 @@ static class Benchmark
             File.WriteAllText(Path.Combine(apps, $"appmanifest_{900_000_000 + i}.acf"),
                 $"\"AppState\"\n{{\n\t\"appid\"\t\t\"{900_000_000 + i}\"\n\t\"name\"\t\t\"{Name(i)}\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Game {i}\"\n}}\n");
         }
+        Directory.CreateDirectory(Path.GetDirectoryName(AppCache(steam))!);
+        WriteAppCache(AppCache(steam), steamGames);
+        await WritePicture(OnlineCover(dataFolder), new Random(0));
 
         if (Kind == "benchmark")
         {
@@ -123,6 +149,47 @@ static class Benchmark
             Directory.Delete(pictures);
         }
         File.WriteAllText(Path.Combine(dataFolder, "ready"), "");
+    }
+
+    // Steam's own file about its apps, in the layout Core reads (SteamIntegration.AppCache), with what it says of each
+    // made-up game: two or three genres by Steam's ids, a developer and the day of its release. Two games of three are
+    // "Action", which is 1 there.
+    static void WriteAppCache(string file, int games)
+    {
+        string[] keys = ["appinfo", "common", "type", "genres", "associations", "name", "steam_release_date", "0", "1", "2"];
+        byte[] apps =
+        [
+            .. Enumerable.Range(0, games).SelectMany(i =>
+            {
+                var random = new Random(i);
+                int[] genres = [2, 3, 4, 9, 18, 23, 25, 28, 29];
+                random.Shuffle(genres);
+                genres = i % 3 == 1 ? genres[..2] : [1, .. genres[..2]];
+                byte[] app =
+                [
+                    .. new byte[60],
+                    .. Block("appinfo", Block("common",
+                        TextOf("type", "Game"),
+                        Block("genres", [.. genres.Select((genre, at) => NumberOf($"{at}", genre))]),
+                        Block("associations", Block("0", TextOf("type", "developer"), TextOf("name", $"Studio {random.Next(500)}"))),
+                        NumberOf("steam_release_date", random.Next(1_000_000_000, 1_750_000_000)))), // 2001 to 2025
+                    8,
+                ];
+                return (byte[])[.. Number(900_000_000 + i), .. Number(app.Length), .. app];
+            }),
+            .. Number(0), // no more apps
+        ];
+        File.WriteAllBytes(file,
+        [
+            .. Number(0x07564429), .. Number(1), .. BitConverter.GetBytes(16L + apps.Length), .. apps,
+            .. Number(keys.Length), .. Encoding.UTF8.GetBytes(string.Concat(keys.Select(key => key + '\0'))),
+        ]);
+
+        byte[] Block(string key, params byte[][] values) => [0, .. Key(key), .. values.SelectMany(value => value), 8];
+        byte[] TextOf(string key, string text) => [1, .. Key(key), .. Encoding.UTF8.GetBytes(text + '\0')];
+        byte[] NumberOf(string key, int number) => [2, .. Key(key), .. Number(number)];
+        byte[] Key(string key) => Number(Array.IndexOf(keys, key));
+        static byte[] Number(int number) => BitConverter.GetBytes(number);
     }
 
     // Made-up names, a third of them Russian.
@@ -221,11 +288,36 @@ static class Benchmark
     }
 
     // The refresh finds the games: the grid is ready at the frame after the one that has them all. Then it is
-    // scrolled while the covers of all of them are asked for in the background, and not had.
+    // scrolled while the covers of all of them are asked for in the background: of Steam, and not had, and once it was
+    // asked for every one, of SteamGridDB, which gives two a second. How many it has still to be asked for as the scroll
+    // begins is 0 until then. Then a genre is chosen, and what it leaves is scrolled, with covers arriving for certain.
     static async Task<string> SteamGames(MainWindow window, LibraryViewModel library)
     {
         while (library.Games.Count < GameCount) await Frame();
-        return Invariant($" grid-ready-ms={await Frame():F0}") + await Pass(window, library, "");
+        var figures = Invariant($" grid-ready-ms={await Frame():F0}") +
+            Invariant($" sgdb-pending-at-scroll-start={_library.CountPending(OnlineSource.SteamGridDb)}") +
+            await Pass(window, library, "");
+
+        // The genres are written before the refresh reports.
+        var waited = Stopwatch.StartNew();
+        do
+        {
+            if (waited.Elapsed.TotalSeconds > 60) throw new TimeoutException("No game had a genre a minute after the scroll.");
+            await Task.Delay(250);
+        }
+        while (library.RefreshCommand.IsRunning || !library.HasGenres);
+
+        var chosen = Stopwatch.StartNew();
+        library.Genre = 4; // RAWG's "Action"
+        await Frame();
+        await Frame(); // the second tick: the frame with its games was handed over
+        figures += Invariant($" genre-ms={chosen.Elapsed.TotalMilliseconds:F0} genre-games={library.Games.Count}");
+        var covers = Covers();
+        figures += await Pass(window, library, "genre-") + Invariant($" genre-covers-arrived={Covers() - covers}");
+        library.Genre = null; // the line ends with how many games the library has
+        return figures;
+
+        int Covers() => library.Games.Count(game => game.Cover is not null);
     }
 
     static async Task<string> Pass(MainWindow window, LibraryViewModel library, string name)
@@ -421,6 +513,59 @@ static class Benchmark
         public void Open(string link) => throw new Win32Exception("The benchmark starts nothing.");
 
         public IReadOnlyList<string> RunningExecutables() => [];
+    }
+
+    // The online sources, made up: each knows every game it is asked about, and answers at once and in the shapes of the
+    // real one. Nothing is passed on to the network: what none of them has an answer for ends the run.
+    sealed class OnlineWorld(string picture) : HttpMessageHandler
+    {
+        long _games; // how many RAWG was searched for: each has the number it was found as, the same at every run
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
+        {
+            var address = request.RequestUri!;
+            HttpContent? answer = (address.Host, address.AbsolutePath.Trim('/').Split('/')) switch
+            {
+                ("api.rawg.io", ["api", "games"]) => Json(new
+                {
+                    results = new[]
+                    {
+                        new { id = Interlocked.Increment(ref _games), name = HttpUtility.ParseQueryString(address.Query)["search"], ratings_count = 1 },
+                    },
+                }),
+                ("api.rawg.io", ["api", "games", var id]) => Json(Details(int.Parse(id, CultureInfo.InvariantCulture))),
+                ("www.steamgriddb.com", ["api", "v2", "search", "autocomplete", var name]) =>
+                    Json(new { success = true, data = new[] { new { id = 1, name = Uri.UnescapeDataString(name) } } }),
+                ("www.steamgriddb.com", ["api", "v2", "grids" or "heroes", "steam" or "game", var id]) => Json(new
+                {
+                    success = true,
+                    data = new[] { new { url = $"https://cdn2.steamgriddb.com/{id}.jpg", mime = "image/jpeg", width = 600, height = 900, score = 0 } },
+                }),
+                ("cdn2.steamgriddb.com", _) => new ByteArrayContent(File.ReadAllBytes(picture)),
+                _ => null,
+            };
+            // Without the query: RAWG's has the key.
+            if (answer is null) Fail($"the made-up online sources have nothing at {address.GetLeftPart(UriPartial.Path)}.");
+            return Task.FromResult(new HttpResponseMessage { Content = answer });
+        }
+
+        static JsonContent Json(object said) => JsonContent.Create(said);
+
+        static object Details(int id)
+        {
+            var random = new Random(id);
+            (int Id, string Name)[] genres =
+                [(2, "Shooter"), (3, "Adventure"), (4, "Action"), (5, "RPG"), (7, "Puzzle"), (10, "Strategy"), (51, "Indie")];
+            return new
+            {
+                id,
+                name = $"Game {id}",
+                released = new DateOnly(random.Next(1990, 2026), random.Next(1, 13), random.Next(1, 29)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                description = string.Concat(Enumerable.Repeat($"<p>A made-up game, the {id}th that was looked for.</p>", random.Next(3, 12))),
+                developers = new[] { new { id = 1, name = $"Studio {random.Next(500)}" } },
+                genres = random.GetItems(genres, 3).Distinct().Select(genre => new { id = genre.Id, name = genre.Name }),
+            };
+        }
     }
 
     [DllImport("user32.dll")]
