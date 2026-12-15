@@ -479,6 +479,23 @@ public sealed class HeroTests : IDisposable
         Assert.Empty(_web.Sent);
     }
 
+    [Fact]
+    public async Task A_Steam_game_whose_hero_art_did_not_come_asks_Steam_again_in_the_same_run_once_its_data_is_refreshed()
+    {
+        var game = await Found(990000010, "Lantern Tides");
+        _heroArt = _ => Task.FromException<byte[]>(new HttpRequestException("It failed.", null, HttpStatusCode.ServiceUnavailable));
+        Assert.Null(await Ask(game));
+        var picture = CoverTests.Png(96, 31, red: 200);
+        _heroArt = _ => Task.FromResult(picture);
+        Assert.Null(await Ask(game));
+        Assert.Single(Asked());
+
+        await _time.RunWithClock(_library.RefreshDataAsync(game, StoreLanguage.English), step: 250);
+
+        Assert.Equal(picture, File.ReadAllBytes((await Ask(game))!));
+        Assert.Equal(2, Asked().Count);
+    }
+
     // --- Its file.
 
     [Theory]

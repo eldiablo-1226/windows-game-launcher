@@ -245,6 +245,8 @@ public sealed class LinkTests : IDisposable
         Assert.True(await Link(game, 20));
         Assert.True(await Refresh(game));
         Assert.Equal(cover, Now(game).Cover);
+        // Settled, as the pass has it: an icon in its place would be the player's choice, and not a slot to fill.
+        Assert.Equal(1L, Sql("SELECT sgdb_cover_asked FROM online"));
         Assert.True(_library.Unlink(game));
 
         Assert.Equal((cover, false), (Now(game).Cover, Now(game).CoverIsIcon));
@@ -709,7 +711,35 @@ public sealed class LinkTests : IDisposable
         Assert.Equal(files, Files());
         Assert.Contains("Online: RAWG's data of \"Hollow\" could not be had anew (", Log());
         Assert.Contains("Online: a cover for \"Portal 2\" could not be had from SteamGridDB (", Log());
+        // An answer that cannot be used says nothing of the next one. After no answer at all the hero art is not asked for.
+        Assert.Equal(how is "400" or "{", Log().Contains("Online: hero art for \"Portal 2\" could not be had from SteamGridDB ("));
         Assert.Contains("Online: Steam store description of \"Portal 2\" (english): could not be had anew (", Log());
+    }
+
+    [Theory]
+    [InlineData(OnlineSource.Rawg)]
+    [InlineData(OnlineSource.SteamGridDb)]
+    [InlineData(OnlineSource.SteamStore)]
+    public async Task Refresh_data_writes_what_one_source_says_when_another_does_not_answer_and_says_that_it_is_not_all(OnlineSource silent)
+    {
+        var (game, portal) = (await Linked(), await Portal());
+        _searches["Hollow"] = [Hollow with { Description = "<p>Said anew.</p>" }];
+        _texts["english"] = "Said anew.";
+        _pictures["/grids/game/1"] = _pictures["/grids/steam/620"] = [Grid(3)];
+        _pictures["/heroes/game/1"] = _pictures["/heroes/steam/620"] = [Hero(3)];
+        _web.FailAll(silent, FakeWeb.TimesOut);
+
+        // The store has nothing to do with the one, and RAWG nothing with the other.
+        Assert.Equal(silent == OnlineSource.SteamStore, await Refresh(game));
+        Assert.Equal(silent == OnlineSource.Rawg, await Refresh(portal));
+
+        string Now(string page, OnlineSource source, string text, string art)
+        {
+            if (silent != source) page = page.Replace(text, "Said anew.");
+            return silent == OnlineSource.SteamGridDb ? page : page.Replace(art, "3.png");
+        }
+        Assert.Equal(Now(ByName, OnlineSource.Rawg, "Another game.", "1.png"), await Page(game));
+        Assert.Equal(Now(OfPortal, OnlineSource.SteamStore, "Two robots and a door.", "620.png"), await Page(portal));
     }
 
     [Fact]
@@ -829,6 +859,20 @@ public sealed class LinkTests : IDisposable
         Assert.True(await Run(refreshing));
 
         Assert.Equal("Два робота и дверь.", await Run(_library.GetSteamDescriptionAsync(portal, StoreLanguage.Russian)));
+    }
+
+    [Fact]
+    public async Task A_page_asks_again_for_a_text_it_did_not_get_in_this_run_after_Refresh_data_that_did_not_get_it_either()
+    {
+        var portal = await Portal();
+        _web.FailAll(OnlineSource.SteamStore, FakeWeb.TimesOut);
+        Assert.Null(await Text());
+        Assert.False(await Refresh(portal, StoreLanguage.Russian));
+        Answer();
+
+        Assert.Equal("Два робота и дверь.", await Text());
+
+        Task<string?> Text() => Run(_library.GetSteamDescriptionAsync(portal, StoreLanguage.Russian));
     }
 
     // --- What the online table has by a link (S7), whom the commands tell (K5), and that they never throw (R7).

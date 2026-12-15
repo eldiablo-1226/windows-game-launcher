@@ -424,7 +424,7 @@ public sealed class RawgTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)] // Refresh data: the same game by the same rule, so that the generation alone tells the answers apart
+    [InlineData(true)] // Refresh data, which finds the same game as the pass: what RAWG said last stays
     [InlineData(false)] // Link, to another game
     public async Task What_a_command_wrote_of_a_game_while_its_chunk_was_asked_about_stays_when_the_chunk_is_written(bool refresh)
     {
