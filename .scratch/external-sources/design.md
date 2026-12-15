@@ -431,8 +431,8 @@ as it was.
 1. **Priority games** (K6): games a page is waiting for, one at a time, before each next chunk. A game skipped for this
    start does not rejoin the priority set when its page is opened again in the same start (3b).
 2. **RAWG step** (RAWG usable; not stopped): the pending games added by hand, ordered by `failed_runs, game_id`, 20 per
-   chunk; for each one search and, when it found a game, that game's details ("RAWG request shapes"). Writes ≤ 100 games
-   per transaction, each only if the game's **whole link stamp** is unchanged since it was read (R2), via
+   chunk; for each one search and, when it found a game, that game's details ("RAWG request shapes"). A chunk is written
+   in one transaction, each game only if its **whole link stamp** is unchanged since it was read (R2), via
    `INSERT … SELECT … WHERE EXISTS` (R3). A game's link and its data are written in the same transaction under one
    stamp check, so the data write never sees the pass's own link write as a changed stamp (3b).
 3. **SteamGridDB cover step** (key stored, SteamGridDB usable, not stopped), only after step 2 found nothing pending:
@@ -456,7 +456,7 @@ as it was.
 | Class | Examples | What happens | Stored |
 |---|---|---|---|
 | 1. Certain none | a RAWG search with 0 results, or a name with nothing to search by; SteamGridDB 404 (the search term is the normalised name, K7) or an empty list; store `success:false` or empty text; every candidate picture (at most 3) **failed** as defined below | Final | `link_rule = 'none'`, `sgdb_cover_asked = 1`, `sgdb_hero = ''`, text `''` |
-| 2. Retry later | an API answer that cannot be read, one over the 16 MB JSON cap, a 400, 404 or 422 from RAWG; any failure of a page-open request (hero, description) | **Never stored as "none".** The games stay pending and are skipped for the rest of this start (the per-run skip set, N1), so each is asked at most once per start; at the next start they are asked after the others (`ORDER BY failed_runs, game_id`). `failed_runs + 1` once per start; it only orders the queue and goes back to 0 on a success and when `generation` is bumped | `failed_runs` |
+| 2. Retry later | an API answer that cannot be read, one over the 16 MB JSON cap, any status of RAWG's that is not in class 3, such as a 400, 404 or 422; any failure of a page-open request (hero, description) | **Never stored as "none".** The games stay pending and are skipped for the rest of this start (the per-run skip set, N1), so each is asked at most once per start; at the next start they are asked after the others (`ORDER BY failed_runs, game_id`). `failed_runs + 1` once per start; it only orders the queue and goes back to 0 on a success and when `generation` is bumped | `failed_runs` |
 | 3. Source stops for this start | timeout, unreachable, 5xx, 3xx, 429 after retries; a refused key (SteamGridDB 401/403; RAWG as "Keys" says; **a Steam store 403 is `RateLimited`, never `KeyRefused`**, N6); **three class-2 failures in a row** (the breaker, `Error`) | One `OnlineFailed` (the Steam store only logs, C12); pending games stay pending for the next start. A refused key also sets `KeyState = Refused` (see "Keys"), and nothing is sent until the key is saved again (C10) | nothing, or the key state |
 
 - **The breaker counts games, not answers.** RAWG takes two requests per game. A search that was answered does not
@@ -527,12 +527,17 @@ Clients").
   `genres[] { id, name }`, `developers[] { name }`.
 - So two requests for a game added by hand, once; 20,000 a month are free.
 
-**What is kept of the details.** `rawg_name` is `name` as it came. `released` becomes the Unix seconds of that day's
-midnight in UTC; one that is no date is none. `developer` is the developers' names, ", "-joined. `summary` is the
-description as plain text, or null when nothing is left of it:
-- `<br>`, and the end of a paragraph, a heading or a list item, become line breaks; every other tag goes;
-  `WebUtility.HtmlDecode`; each line trimmed; never more than one empty line together, and none at the ends. The helper
-  is shared with the Steam store's text (ticket 10), where it comes to the one line that text is.
+**What is kept of the details.** `rawg_name` is `name` as it came, its year included, without spaces around it.
+`released` becomes the Unix seconds of that day's midnight in UTC; one that is no date is none. `developer` is the
+developers' names, ", "-joined. Details about another id than the one asked for, or with a text that is no text (half of
+a surrogate pair), cannot be read (class 2). `summary` is the description as plain text, or null when nothing is left of
+it:
+- `<br>`, and the end of a paragraph, a heading or a list item, become line breaks, as does the start of one of these in
+  the middle of a line ("Features:`<ul><li>`Coop"); every other tag goes, and one that is never closed takes the rest of
+  the text with it, as in a browser; the source's own white space is one space, also where it is a line break;
+  `WebUtility.HtmlDecode`; each line trimmed; never more than one empty line together, and none at the ends. One walk
+  over the text, never back, and no regular expression: 16 MB of it may be made to be slow. The helper, `Html.PlainText`
+  in `Online.cs`, is shared with the Steam store's text (ticket 10), where it comes to the one line that text is.
 - Some descriptions are followed by the same text in Spanish, under a line that says only `Español`: the text ends
   before such a line. English is what the page marks it as (AC 12).
 
@@ -543,7 +548,9 @@ none equal, the first result; with no result, `link_rule = 'none'`. `link_rule` 
 (`'exact'`, `'first'`, `'none'`). A name that normalises to nothing sends no request, and is `'none'`.
 
 **Name normalisation** (AC 19, C6, K7): drop `™ ® ©`; NFKC; drop apostrophes; every other character that is not a
-letter, a mark or a digit becomes a space; lower-case (invariant); collapse spaces and trim.
+letter, a mark or a digit becomes a space; lower-case (invariant); collapse spaces and trim. U+FFFE, which is no
+character, becomes a space before NFKC: .NET throws at it there, and one such name, RAWG's or the player's, would end
+the pass at the same game at every start.
 
 ### Steam's own files
 
@@ -695,7 +702,10 @@ paths, and single values read from an answer. Every line below is asserted by su
 - `Setting: the SteamGridDB key was saved; check: Working (heroes of 220 on cdn2.steamgriddb.com: 1920x620 ×12,
   3840x1240 ×3).` — the hosts and sizes in the check's own answer, counted, never its body (N18).
 - `Setting: the RAWG key was saved; check: Working (19 genres: 1 Racing, 2 Shooter, …).` — every genre id and name in
-  the check's answer, so that gate 09 can compare them with "Genre names".
+  the check's answer, so that gate 09 can compare them with "Genre names". A 200 says that the key works, whatever is in
+  it: `… check: Working (its answer has no genres that could be read).`
+- `Setting: the RAWG key was saved; check: CouldNotCheck (403 from api.rawg.io /api/genres, which does not say that the
+  key is wrong).` — and the same for a 401 that does not.
 
 Two lines that the gates read are not worded in the plan; tickets 03 and 08 word them in the same style:
 - each key check's line carries, for a failed check, the status, host and path;
@@ -716,7 +726,7 @@ the Logs card and About (`MainWindow.xaml:469-484`):
   the Steam store, with links).
 - Fields never show a saved secret; the placeholder reads "A key is saved". `Unreadable` and `Refused` have their own
   texts (C10): "Refused: save a new key"; "The saved key can't be read on this Windows account. Enter it again."
-- An empty Save removes a key. Save and Remove run off the interface thread (`SaveKeysAsync`/`RemoveKeys`, as
+- An empty Save removes a key. Save and Remove run off the interface thread (`SaveKeyAsync`/`RemoveKeyAsync`, as
   `HeroOf`, `LibraryViewModel.cs:278`).
 
 **Start after the first frame** (ticket 04, R8): on the **second** `CompositionTarget.Rendering` tick (the benchmark's
@@ -963,8 +973,9 @@ design.md`, "Service Facts").
   method, URI, headers and body, can fail every host of a source, can block a request until released, and has typed
   builders (`Rawg.Search(...)`, `Rawg.Game(...)`, `Rawg.Genres()`, `Sgdb.Grids(...)`, `Store.AppDetails(...)`).
 - A clock helper (S9, ticket 03): pacing and backoff tests use `FakeTimeProvider` (`HeroTests.cs:13`) and
-  `RunWithClock(task)`, which advances the clock 50 ms per yield until the task completes, with a 10 s real-time cap
-  that fails the test instead of hanging. Other tests use `TimeProvider.System`.
+  `RunWithClock(task)`, which advances the clock 50 ms per yield (or another step, for a pass of many requests) until
+  the task completes, with a 10 s real-time cap that fails the test instead of hanging. Other tests use
+  `TimeProvider.System`.
 - Pictures from `CoverTests.Png` (`CoverTests.cs:199-216`); the made-up Steam of `HeroTests.cs:24-28` /
   `SteamTests.WriteLibraryFoldersOf`.
 
@@ -1053,7 +1064,7 @@ games, a fake world:
 | 05 | Core: IGDB for Steam games, genres in queries | done; its IGDB part replaced by 16 and 17 | 03 |
 | 06 | Core: matching games added by hand | done; its IGDB part replaced by 16 | 05 |
 | 07 | Gate: live IGDB check | wontfix: never run, replaced by gate 09 | 04, 06 |
-| 16 | RAWG in place of IGDB | ready-for-agent | 04, 06 |
+| 16 | RAWG in place of IGDB | done | 04, 06 |
 | 17 | Core: a Steam game's information from Steam's own files | ready-for-agent | 16 |
 | 08 | Core: SteamGridDB covers and heroes | ready-for-agent | 16 |
 | 10 | Core: Steam store descriptions | ready-for-agent | 03, 16 |
@@ -1309,3 +1320,15 @@ rule and one link stamp; everything is tested in Core with fake handlers.
   - Migration 9 changes in place (S11): `igdb_id` is `rawg_id`, `rawg_name` is new, `steam_app_id` is gone. Folders
     seeded before are made again.
   - Tickets run in the order of the table in "Tickets", no longer by number; a fix ticket takes 18 or later.
+- 2026-12-15, ticket 16:
+  - "The Pass": a chunk of 20 games is one transaction. The batches of at most 100 went with the Steam step's chunks of
+    250, which alone needed them.
+  - "Fetched-once failure classes": class 2 is every status of RAWG's that class 3 does not name, not only a 400, 404 or
+    422.
+  - "RAWG request shapes": what the plain-text helper does where the rule was silent (a paragraph, a heading or a list
+    item that starts in the middle of a line, the source's own white space, a tag never closed); `rawg_name` is without
+    spaces around it; details about another id, or with a text that is no text, cannot be read.
+  - "Name normalisation": U+FFFE becomes a space. Ticket 06's `Normalise` threw at it, which ended the pass at the same
+    game at every start.
+  - "Logging": the two lines of a RAWG key check that names no genre or no reason.
+  - "Settings": with one key to a source, the view model saves and removes one key, `SaveKeyAsync`/`RemoveKeyAsync`.

@@ -184,29 +184,23 @@ Logs: {1}</value></data>
   <data name="SaveSteamGridDbKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Save the SteamGridDB key</value></data>
   <data name="RemoveSteamGridDbKeyButton.Content" xml:space="preserve"><value>Remove</value></data>
   <data name="RemoveSteamGridDbKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Remove the SteamGridDB key</value></data>
-  <data name="IgdbHeader.Text" xml:space="preserve"><value>IGDB</value></data>
-  <data name="IgdbHint.Text" xml:space="preserve"><value>Descriptions, genres, developers and release dates. IGDB takes the Client ID and Client Secret of a Twitch application.</value></data>
-  <data name="TwitchApplicationLink.Content" xml:space="preserve"><value>Register an application</value></data>
-  <data name="TwitchApplicationLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Register a Twitch application</value></data>
-  <data name="IgdbKeysHowLink.Content" xml:space="preserve"><value>How</value></data>
-  <data name="IgdbKeysHowLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>How to get the IGDB keys</value></data>
-  <data name="TwitchClientIdBox.Header" xml:space="preserve"><value>Twitch Client ID</value></data>
-  <data name="TwitchClientSecretBox.Header" xml:space="preserve"><value>Twitch Client Secret</value></data>
-  <data name="SaveTwitchKeysButton.Content" xml:space="preserve"><value>Save</value></data>
-  <data name="SaveTwitchKeysButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Save the Twitch keys</value></data>
-  <data name="RemoveTwitchKeysButton.Content" xml:space="preserve"><value>Remove</value></data>
-  <data name="RemoveTwitchKeysButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Remove the Twitch keys</value></data>
+  <data name="RawgHeader.Text" xml:space="preserve"><value>RAWG</value></data>
+  <data name="RawgHint.Text" xml:space="preserve"><value>Descriptions, genres, developers and release dates of games that are not from Steam</value></data>
+  <data name="RawgKeyLink.Content" xml:space="preserve"><value>Get a key</value></data>
+  <data name="RawgKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Get a RAWG API key</value></data>
+  <data name="RawgKeyBox.Header" xml:space="preserve"><value>RAWG API key</value></data>
+  <data name="SaveRawgKeyButton.Content" xml:space="preserve"><value>Save</value></data>
+  <data name="SaveRawgKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Save the RAWG key</value></data>
+  <data name="RemoveRawgKeyButton.Content" xml:space="preserve"><value>Remove</value></data>
+  <data name="RemoveRawgKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Remove the RAWG key</value></data>
   <data name="SteamStoreHint.Text" xml:space="preserve"><value>Steam store: descriptions of Steam games, no key needed</value></data>
-  <data name="AttributionIgdb.Text" xml:space="preserve"><value>Game data from </value></data>
-  <data name="AttributionTerms.Text" xml:space="preserve"><value>, under the </value></data>
-  <data name="AttributionAgreement.Text" xml:space="preserve"><value>Twitch Developer Services Agreement</value></data>
+  <data name="AttributionData.Text" xml:space="preserve"><value>Game data from </value></data>
   <data name="AttributionArt.Text" xml:space="preserve"><value>. Art from </value></data>
   <data name="AttributionStore.Text" xml:space="preserve"><value>. Descriptions of Steam games from </value></data>
   <data name="AttributionStoreName.Text" xml:space="preserve"><value>the Steam store</value></data>
   <data name="AttributionEnd.Text" xml:space="preserve"><value>.</value></data>
   <data name="KeySaved" xml:space="preserve"><value>A key is saved</value></data>
   <data name="KeyState_Missing" xml:space="preserve"><value>No key saved</value></data>
-  <data name="KeyState_MissingOne" xml:space="preserve"><value>Both the Client ID and the Client Secret are needed</value></data>
   <data name="KeyState_Unchecked" xml:space="preserve"><value>Saved, not checked yet</value></data>
   <data name="KeyState_Working" xml:space="preserve"><value>Working</value></data>
   <data name="KeyState_Refused" xml:space="preserve"><value>Refused: save a new key</value></data>

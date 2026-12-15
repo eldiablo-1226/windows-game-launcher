@@ -184,29 +184,23 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="SaveSteamGridDbKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Сохранить ключ SteamGridDB</value></data>
   <data name="RemoveSteamGridDbKeyButton.Content" xml:space="preserve"><value>Удалить</value></data>
   <data name="RemoveSteamGridDbKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Удалить ключ SteamGridDB</value></data>
-  <data name="IgdbHeader.Text" xml:space="preserve"><value>IGDB</value></data>
-  <data name="IgdbHint.Text" xml:space="preserve"><value>Описания, жанры, разработчики и даты выхода. IGDB нужны Client ID и Client Secret приложения Twitch.</value></data>
-  <data name="TwitchApplicationLink.Content" xml:space="preserve"><value>Зарегистрировать приложение</value></data>
-  <data name="TwitchApplicationLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Зарегистрировать приложение Twitch</value></data>
-  <data name="IgdbKeysHowLink.Content" xml:space="preserve"><value>Как это сделать</value></data>
-  <data name="IgdbKeysHowLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Как получить ключи IGDB</value></data>
-  <data name="TwitchClientIdBox.Header" xml:space="preserve"><value>Twitch Client ID</value></data>
-  <data name="TwitchClientSecretBox.Header" xml:space="preserve"><value>Twitch Client Secret</value></data>
-  <data name="SaveTwitchKeysButton.Content" xml:space="preserve"><value>Сохранить</value></data>
-  <data name="SaveTwitchKeysButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Сохранить ключи Twitch</value></data>
-  <data name="RemoveTwitchKeysButton.Content" xml:space="preserve"><value>Удалить</value></data>
-  <data name="RemoveTwitchKeysButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Удалить ключи Twitch</value></data>
+  <data name="RawgHeader.Text" xml:space="preserve"><value>RAWG</value></data>
+  <data name="RawgHint.Text" xml:space="preserve"><value>Описания, жанры, разработчики и даты выхода игр не из Steam</value></data>
+  <data name="RawgKeyLink.Content" xml:space="preserve"><value>Получить ключ</value></data>
+  <data name="RawgKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Получить ключ API RAWG</value></data>
+  <data name="RawgKeyBox.Header" xml:space="preserve"><value>Ключ API RAWG</value></data>
+  <data name="SaveRawgKeyButton.Content" xml:space="preserve"><value>Сохранить</value></data>
+  <data name="SaveRawgKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Сохранить ключ RAWG</value></data>
+  <data name="RemoveRawgKeyButton.Content" xml:space="preserve"><value>Удалить</value></data>
+  <data name="RemoveRawgKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Удалить ключ RAWG</value></data>
   <data name="SteamStoreHint.Text" xml:space="preserve"><value>Магазин Steam: описания игр Steam, ключ не нужен</value></data>
-  <data name="AttributionIgdb.Text" xml:space="preserve"><value>Данные об играх: </value></data>
-  <data name="AttributionTerms.Text" xml:space="preserve"><value>, по </value></data>
-  <data name="AttributionAgreement.Text" xml:space="preserve"><value>Соглашению об услугах для разработчиков Twitch</value></data>
+  <data name="AttributionData.Text" xml:space="preserve"><value>Данные об играх: </value></data>
   <data name="AttributionArt.Text" xml:space="preserve"><value>. Изображения: </value></data>
   <data name="AttributionStore.Text" xml:space="preserve"><value>. Описания игр Steam: </value></data>
   <data name="AttributionStoreName.Text" xml:space="preserve"><value>магазин Steam</value></data>
   <data name="AttributionEnd.Text" xml:space="preserve"><value>.</value></data>
   <data name="KeySaved" xml:space="preserve"><value>Ключ сохранён</value></data>
   <data name="KeyState_Missing" xml:space="preserve"><value>Ключ не сохранён</value></data>
-  <data name="KeyState_MissingOne" xml:space="preserve"><value>Нужны и Client ID, и Client Secret</value></data>
   <data name="KeyState_Unchecked" xml:space="preserve"><value>Сохранено, ещё не проверено</value></data>
   <data name="KeyState_Working" xml:space="preserve"><value>Работает</value></data>
   <data name="KeyState_Refused" xml:space="preserve"><value>Отклонён: сохраните новый ключ</value></data>

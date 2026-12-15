@@ -4,8 +4,8 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace GameLauncher.Tests;
 
-// The genres IGDB gives games, as the library hands them out: the genres present, a filter of the grid by one, and
-// what is known of a game. What the online sources found is written here as the pass writes it (IgdbTests).
+// The genres of games, as the library hands them out: the genres present, a filter of the grid by one, and what is
+// known of a game. What the online sources found is written here as the pass writes it (RawgTests).
 public sealed class GenreTests : IDisposable
 {
     readonly string _dataFolder = Directory.CreateTempSubdirectory("GameLauncherTests").FullName;
@@ -19,34 +19,34 @@ public sealed class GenreTests : IDisposable
         Directory.Delete(_dataFolder, recursive: true);
     }
 
-    // Genre ids as IGDB has them.
-    const long Platform = 8, Puzzle = 9, Shooter = 5, RolePlaying = 12;
+    // Genre ids as RAWG has them.
+    const long Shooter = 2, RolePlaying = 5, Puzzle = 7, Platformer = 83;
 
     // --- AC 14: the genres present, and the filter beside view, search, sort and not installed.
 
     [Fact]
     public void Only_genres_some_game_has_are_listed_and_a_genre_filters_within_the_view_search_sort_and_not_installed()
     {
-        var (portal, halfLife, gone) = Three(IgdbTests.AddSteamGames(_dataFolder,
+        var (portal, halfLife, gone) = Three(RawgTests.AddSteamGames(_dataFolder,
             ("620", "Portal 2"), ("220", "Half-Life 2"), ("7", "Uninstalled Shooter")));
         var doom = _library.AddManualGame(@"C:\Games\DOOM\doom.exe", "DOOM").Game!.Id;
         var braid = _library.AddManualGame(@"C:\Games\Braid\braid.exe", "Braid").Game!.Id;
         _library.AddManualGame(@"C:\Games\Notes\notes.exe", "Notes"); // no genres
-        Genres((Shooter, "Shooter"), (Platform, "Platform"), (Puzzle, "Puzzle"), (RolePlaying, "Role-playing"));
+        Genres((Platformer, "Platformer"), (Shooter, "Shooter"), (Puzzle, "Puzzle"), (RolePlaying, "RPG"));
         Give(portal, Puzzle, Shooter);
         Give(halfLife, Shooter);
         Give(gone, Shooter);
         Give(doom, Shooter);
-        Give(braid, Puzzle, Platform);
+        Give(braid, Platformer, Puzzle);
         Sql($"UPDATE games SET installed = 0 WHERE id = {gone}");
         Sql($"UPDATE games SET imported_time = 60000 WHERE id = {halfLife}");
         Sql($"UPDATE games SET imported_time = 120000 WHERE id = {portal}");
         _library.SetFavorite(Game(halfLife), true);
         _library.SetHidden(Game(doom), true);
 
-        // Role-playing is a genre IGDB named once, which no game has now.
+        // RPG is a genre some game had once, which none has now.
         Assert.Equal(
-            [new Genre(Shooter, "Shooter"), new Genre(Platform, "Platform"), new Genre(Puzzle, "Puzzle")],
+            [new Genre(Shooter, "Shooter"), new Genre(Puzzle, "Puzzle"), new Genre(Platformer, "Platformer")],
             _library.GetGenres());
 
         Assert.Equal(["Half-Life 2", "Portal 2"], Names(_library.GetGames(genre: Shooter)));
@@ -86,31 +86,33 @@ public sealed class GenreTests : IDisposable
     [Fact]
     public void A_games_info_holds_only_what_is_known_and_its_link_as_its_rule_says()
     {
-        var games = IgdbTests.AddSteamGames(_dataFolder,
-            ("1", "Not asked"), ("2", "By app id"), ("3", "By name"), ("4", "First result"), ("5", "No match"),
+        var games = RawgTests.AddSteamGames(_dataFolder,
+            ("1", "Not asked"), ("2", "Steam's own"), ("3", "By name"), ("4", "First result"), ("5", "No match"),
             ("6", "By the player"), ("7", "Unlinked"), ("8", "Failed once"));
         Genres((Puzzle, "Puzzle"), (Shooter, "Shooter"));
         Sql($"""
-            INSERT INTO online (game_id, link_rule, igdb_id, summary, developer, released, failed_runs) VALUES
-                ({games[1]}, 'appid', 72, 'Portals.', NULL, NULL, 0),
-                ({games[2]}, 'exact', 73, NULL, 'Valve', NULL, 0),
-                ({games[3]}, 'first', 74, NULL, NULL, 1303344000, 0),
-                ({games[4]}, 'none', NULL, NULL, NULL, NULL, 0),
-                ({games[5]}, 'player', 75, '', '', NULL, 0),
-                ({games[6]}, 'unlinked', NULL, NULL, NULL, NULL, 0),
-                ({games[7]}, NULL, NULL, NULL, NULL, NULL, 1)
+            INSERT INTO online (game_id, link_rule, rawg_id, rawg_name, summary, developer, released, failed_runs) VALUES
+                ({games[1]}, NULL, NULL, NULL, NULL, 'Valve', 1303084800, 0),
+                ({games[2]}, 'exact', 73, 'By name (2016)', 'Portals.', NULL, NULL, 0),
+                ({games[3]}, 'first', 74, 'First', NULL, NULL, 1303084800, 0),
+                ({games[4]}, 'none', NULL, NULL, NULL, NULL, NULL, 0),
+                ({games[5]}, 'player', 75, NULL, '', '', NULL, 0),
+                ({games[6]}, 'unlinked', NULL, NULL, NULL, NULL, NULL, 0),
+                ({games[7]}, NULL, NULL, NULL, NULL, NULL, NULL, 1)
             """);
         Give(games[5], Shooter, Puzzle);
 
-        Assert.Equal((null, null, null, LinkState.NotAsked), Known(games[0]));
-        Assert.Equal(("Portals.", null, null, LinkState.Linked), Known(games[1]));
-        Assert.Equal((null, "Valve", null, LinkState.Linked), Known(games[2]));
-        Assert.Equal((null, null, new DateOnly(2011, 4, 21), LinkState.Linked), Known(games[3]));
-        Assert.Equal((null, null, null, LinkState.NoMatch), Known(games[4]));
-        // An empty text is nothing known.
-        Assert.Equal((null, null, null, LinkState.LinkedByPlayer), Known(games[5]));
-        Assert.Equal((null, null, null, LinkState.UnlinkedByPlayer), Known(games[6]));
-        Assert.Equal((null, null, null, LinkState.NotAsked), Known(games[7]));
+        var day = new DateOnly(2011, 4, 18);
+        Assert.Equal((null, null, null, LinkState.NotAsked, null), Known(games[0]));
+        // Known without a link, as a Steam game's is, which is never linked.
+        Assert.Equal((null, "Valve", day, LinkState.NotAsked, null), Known(games[1]));
+        Assert.Equal(("Portals.", null, null, LinkState.Linked, new(73, "By name (2016)", null)), Known(games[2]));
+        Assert.Equal((null, null, day, LinkState.Linked, new(74, "First", 2011)), Known(games[3]));
+        Assert.Equal((null, null, null, LinkState.NoMatch, null), Known(games[4]));
+        // An empty text is nothing known; and an entry is shown by its name, so there is none until that is known.
+        Assert.Equal((null, null, null, LinkState.LinkedByPlayer, null), Known(games[5]));
+        Assert.Equal((null, null, null, LinkState.UnlinkedByPlayer, null), Known(games[6]));
+        Assert.Equal((null, null, null, LinkState.NotAsked, null), Known(games[7]));
         Assert.Equal([new Genre(Shooter, "Shooter"), new Genre(Puzzle, "Puzzle")], Info(games[5]).Genres);
         Assert.All(games.Where(game => game != games[5]), game => Assert.Empty(Info(game).Genres));
 
@@ -118,7 +120,7 @@ public sealed class GenreTests : IDisposable
         var game = Game(games[5]);
         _library.Dispose();
         var closed = _library.GetInfo(game);
-        Assert.Equal(new GameInfo(null, null, null, closed.Genres, LinkState.NotAsked), closed);
+        Assert.Equal(new GameInfo(null, null, null, closed.Genres, LinkState.NotAsked, null), closed);
         Assert.Empty(closed.Genres);
         Assert.Empty(_library.GetGenres());
     }
@@ -135,13 +137,13 @@ public sealed class GenreTests : IDisposable
     GameInfo Info(long id) => _library.GetInfo(Game(id));
 
     // What is known of a game, but its genres.
-    (string?, string?, DateOnly?, LinkState) Known(long id)
+    (string?, string?, DateOnly?, LinkState, RawgEntry?) Known(long id)
     {
         var info = Info(id);
-        return (info.Summary, info.Developer, info.Released, info.Link);
+        return (info.Summary, info.Developer, info.Released, info.Link, info.Entry);
     }
 
-    // Genres as IGDB names them, written as the pass writes them.
+    // Genres as RAWG names them, written as the pass writes them.
     void Genres(params (long Id, string Name)[] genres)
     {
         foreach (var (id, name) in genres) Sql($"INSERT INTO genres (id, name) VALUES ({id}, '{name}')");

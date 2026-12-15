@@ -63,7 +63,7 @@ public sealed class SchemaTests : IDisposable
     // What each column of "online" is. ClearLinkData is to be written from this: bookkeeping stays, link data goes with
     // the link, art data goes with it for games added by hand only. A column added to "online" has to be put in one.
     static readonly string[] Bookkeeping = ["game_id", "generation", "failed_runs"];
-    static readonly string[] LinkData = ["link_rule", "igdb_id", "steam_app_id", "summary", "developer", "released"];
+    static readonly string[] LinkData = ["link_rule", "rawg_id", "rawg_name", "summary", "developer", "released"];
     static readonly string[] ArtData = ["sgdb_id", "sgdb_cover_asked", "sgdb_hero"];
 
     [Fact]
@@ -84,15 +84,14 @@ public sealed class SchemaTests : IDisposable
     [Fact]
     public void Undoing_schema_9_takes_out_what_the_online_sources_found_and_keeps_everything_else()
     {
-        string sgdbKey = $"sgdb{Guid.NewGuid():N}", clientId = $"client{Guid.NewGuid():N}", secret = $"secret{Guid.NewGuid():N}";
+        string sgdbKey = $"sgdb{Guid.NewGuid():N}", rawgKey = $"rawg{Guid.NewGuid():N}";
         using (var library = Library.Open(_dataFolder))
         {
             library.SetKey(OnlineKey.SteamGridDb, sgdbKey);
-            library.SetKey(OnlineKey.TwitchClientId, clientId);
-            library.SetKey(OnlineKey.TwitchClientSecret, secret);
+            library.SetKey(OnlineKey.Rawg, rawgKey);
         }
         // Portal 2 has Steam's own cover; Half-Life 2 a SteamGridDB stand-in while Steam's is missing; Hollow, added by
-        // hand, a cover from SteamGridDB. Each has sessions; two are linked, with genres; Steam has descriptions.
+        // hand, a cover from SteamGridDB and a link. Each has sessions; two have genres; Steam has descriptions.
         Sql(LibraryFile, """
             INSERT INTO games (id, source, source_key, name, install_folder, cover, cover_from_sgdb, favorite, imported_time, imported_last_played)
             VALUES (1, 'Steam', '620', 'Portal 2', 'C:\Steam\steamapps\common\Portal 2', '1-steam.jpg', 0, 1, 3600000, 946684800000),
@@ -101,12 +100,12 @@ public sealed class SchemaTests : IDisposable
             VALUES (3, 'Manual', 'C:\GAMES\HOLLOW\HOLLOW.EXE', 'Hollow', 'C:\Games\Hollow\hollow.exe', '3-sgdb.png', 0, 1, 1);
             INSERT INTO sessions (game_id, started, last_seen, closed)
             VALUES (1, 1000000, 1600000, 1), (2, 2000000, 2300000, 1), (3, 3000000, 3900000, 1), (3, 5000000, 5060000, 1);
-            INSERT INTO online (game_id, generation, failed_runs, link_rule, igdb_id, steam_app_id, summary, developer, released, sgdb_id, sgdb_cover_asked, sgdb_hero)
-            VALUES (1, 0, 0, 'appid', 72, '620', 'Thinking with portals.', 'Valve', 1303171200, NULL, 1, ''),
+            INSERT INTO online (game_id, generation, failed_runs, link_rule, rawg_id, rawg_name, summary, developer, released, sgdb_id, sgdb_cover_asked, sgdb_hero)
+            VALUES (1, 0, 0, NULL, NULL, NULL, NULL, 'Valve', 1303084800, NULL, 1, ''),
                    (2, 0, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 1, NULL),
-                   (3, 2, 0, 'player', 7351, NULL, 'A knight.', 'Team Cherry', 1487203200, 99, 1, '3-hero.png');
-            INSERT INTO genres (id, name) VALUES (9, 'Puzzle'), (31, 'Adventure');
-            INSERT INTO game_genres (genre_id, game_id) VALUES (9, 1), (31, 1), (31, 3);
+                   (3, 2, 0, 'player', 9767, 'Hollow Knight', 'A knight.', 'Team Cherry', 1487894400, 99, 1, '3-hero.png');
+            INSERT INTO genres (id, name) VALUES (3, 'Adventure'), (7, 'Puzzle');
+            INSERT INTO game_genres (genre_id, game_id) VALUES (7, 1), (3, 1), (3, 3);
             INSERT INTO steam_descriptions (game_id, language, text)
             VALUES (1, 'english', 'Portal 2.'), (1, 'russian', 'Портал 2.'), (2, 'english', '')
             """);
@@ -140,18 +139,16 @@ public sealed class SchemaTests : IDisposable
         {
             Assert.Equal(before.Select(game => game.Id == 2 ? game with { Cover = null } : game), AllGames(library));
             Assert.Equal(sgdbKey, library.ReadKey(OnlineKey.SteamGridDb));
-            Assert.Equal(clientId, library.ReadKey(OnlineKey.TwitchClientId));
-            Assert.Equal(secret, library.ReadKey(OnlineKey.TwitchClientSecret));
+            Assert.Equal(rawgKey, library.ReadKey(OnlineKey.Rawg));
             Assert.Equal(KeyState.Unchecked, library.GetKeyState(OnlineSource.SteamGridDb));
-            Assert.Equal(KeyState.Unchecked, library.GetKeyState(OnlineSource.Igdb));
+            Assert.Equal(KeyState.Unchecked, library.GetKeyState(OnlineSource.Rawg));
         }
         Assert.Equal(9L, Sql(LibraryFile, "PRAGMA user_version"));
         // The cover SteamGridDB gave the game added by hand now reads as the player's own (N23).
         Assert.Equal(0L, Sql(LibraryFile, "SELECT COUNT(*) FROM games WHERE cover_from_sgdb <> 0"));
         // No key in the log, nor anywhere else.
         Assert.Empty(KeyTests.FilesContaining(_dataFolder, sgdbKey));
-        Assert.Empty(KeyTests.FilesContaining(_dataFolder, clientId));
-        Assert.Empty(KeyTests.FilesContaining(_dataFolder, secret));
+        Assert.Empty(KeyTests.FilesContaining(_dataFolder, rawgKey));
     }
 
     [Theory]

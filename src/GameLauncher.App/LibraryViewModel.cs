@@ -147,9 +147,9 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial string SteamGridDbKeyText { get; private set; } = "";
 
-    /// <summary>What the settings page says of the Twitch keys, which IGDB takes, beside their fields.</summary>
+    /// <summary>What the settings page says of the RAWG key, beside its field.</summary>
     [ObservableProperty]
-    public partial string IgdbKeyText { get; private set; } = "";
+    public partial string RawgKeyText { get; private set; } = "";
 
     // What each key's field says while it is empty: that a key is saved, or nothing. A saved key is never shown.
 
@@ -157,10 +157,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     public partial string SteamGridDbKeyPlaceholder { get; private set; } = "";
 
     [ObservableProperty]
-    public partial string TwitchClientIdPlaceholder { get; private set; } = "";
-
-    [ObservableProperty]
-    public partial string TwitchClientSecretPlaceholder { get; private set; } = "";
+    public partial string RawgKeyPlaceholder { get; private set; } = "";
 
     /// <summary>
     /// Where Steam is, for the settings page: the folder that was detected, or that there is none, and under it
@@ -410,7 +407,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     static string SourceName(OnlineSource source) => source switch
     {
         OnlineSource.SteamGridDb => "SteamGridDB",
-        OnlineSource.Igdb => "IGDB",
+        OnlineSource.Rawg => "RAWG",
         _ => "Steam",
     };
 
@@ -421,69 +418,43 @@ public sealed partial class LibraryViewModel : ObservableObject
     public async Task ShowKeys() => ShowKeys(await Task.Run(ReadKeys));
 
     /// <summary>
-    /// Saves the keys the player typed for <paramref name="source"/>, in the order of its fields (SteamGridDB: the key;
-    /// IGDB: the Twitch Client ID, then the Client Secret), and checks them with one request to the service. A field left
-    /// empty keeps the key saved before it; all of them empty removes the source's keys, and nothing is checked. Away
-    /// from the interface thread, as everything the keys take is.
+    /// Saves the key the player typed for <paramref name="source"/> and checks it with one request to the service. An
+    /// empty one removes the key, and nothing is checked. Away from the interface thread, as everything a key takes is.
     /// </summary>
-    public async Task SaveKeysAsync(OnlineSource source, params string[] typed)
+    public async Task SaveKeyAsync(OnlineSource source, string typed)
     {
-        var keys = KeysOf(source);
-        var given = typed.Any(value => !string.IsNullOrWhiteSpace(value));
+        var given = !string.IsNullOrWhiteSpace(typed);
         if (given) SetKeyText(source, Strings.GetString("KeyState_Checking"));
         var read = await Task.Run(async () =>
         {
-            for (var i = 0; i < keys.Length; i++)
-            {
-                if (!given) _library.SetKey(keys[i], null);
-                else if (!string.IsNullOrWhiteSpace(typed[i])) _library.SetKey(keys[i], typed[i]);
-            }
+            _library.SetKey(source == OnlineSource.SteamGridDb ? OnlineKey.SteamGridDb : OnlineKey.Rawg, typed);
             if (given) await _library.CheckKeyAsync(source);
             return ReadKeys();
         });
         if (!_closed) ShowKeys(read);
     }
 
-    /// <summary>Removes the keys of <paramref name="source"/>. Away from the interface thread.</summary>
-    public async Task RemoveKeys(OnlineSource source)
-    {
-        var read = await Task.Run(() =>
-        {
-            foreach (var key in KeysOf(source)) _library.SetKey(key, null);
-            return ReadKeys();
-        });
-        if (!_closed) ShowKeys(read);
-    }
-
-    static OnlineKey[] KeysOf(OnlineSource source) => source == OnlineSource.SteamGridDb
-        ? [OnlineKey.SteamGridDb]
-        : [OnlineKey.TwitchClientId, OnlineKey.TwitchClientSecret];
+    /// <summary>Removes the key of <paramref name="source"/>, as saving an empty one does.</summary>
+    public Task RemoveKeyAsync(OnlineSource source) => SaveKeyAsync(source, "");
 
     // What the settings page shows of the keys, read together.
-    sealed record KeysRead(KeyState SteamGridDb, KeyState Igdb, bool SteamGridDbSaved, bool ClientIdSaved, bool SecretSaved);
+    (KeyState SteamGridDb, KeyState Rawg) ReadKeys() =>
+        (_library.GetKeyState(OnlineSource.SteamGridDb), _library.GetKeyState(OnlineSource.Rawg));
 
-    KeysRead ReadKeys() => new(
-        _library.GetKeyState(OnlineSource.SteamGridDb), _library.GetKeyState(OnlineSource.Igdb),
-        _library.HasKey(OnlineKey.SteamGridDb), _library.HasKey(OnlineKey.TwitchClientId),
-        _library.HasKey(OnlineKey.TwitchClientSecret));
-
-    void ShowKeys(KeysRead keys)
+    void ShowKeys((KeyState SteamGridDb, KeyState Rawg) keys)
     {
-        SteamGridDbKeyText = Strings.GetString($"KeyState_{keys.SteamGridDb}");
-        // IGDB takes two keys: one of them alone is said apart from none.
-        IgdbKeyText = Strings.GetString(keys.Igdb == KeyState.Missing && keys.ClientIdSaved != keys.SecretSaved
-            ? "KeyState_MissingOne" : $"KeyState_{keys.Igdb}");
-        SteamGridDbKeyPlaceholder = Saved(keys.SteamGridDbSaved);
-        TwitchClientIdPlaceholder = Saved(keys.ClientIdSaved);
-        TwitchClientSecretPlaceholder = Saved(keys.SecretSaved);
+        (SteamGridDbKeyText, SteamGridDbKeyPlaceholder) = Shown(keys.SteamGridDb);
+        (RawgKeyText, RawgKeyPlaceholder) = Shown(keys.Rawg);
 
-        static string Saved(bool saved) => saved ? Strings.GetString("KeySaved") : "";
+        // Beside a key's field, and in it.
+        static (string Text, string Placeholder) Shown(KeyState state) =>
+            (Strings.GetString($"KeyState_{state}"), state == KeyState.Missing ? "" : Strings.GetString("KeySaved"));
     }
 
     void SetKeyText(OnlineSource source, string text)
     {
         if (source == OnlineSource.SteamGridDb) SteamGridDbKeyText = text;
-        else IgdbKeyText = text;
+        else RawgKeyText = text;
     }
 
     /// <summary>Closes the library when the window closes.</summary>

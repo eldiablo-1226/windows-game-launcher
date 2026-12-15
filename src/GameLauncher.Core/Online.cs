@@ -1,3 +1,4 @@
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,8 +11,10 @@ public enum OnlineSource
     /// <summary>Covers and hero art, with the player's own key.</summary>
     SteamGridDb,
 
-    /// <summary>Descriptions, genres, developers and release dates, through the player's own Twitch application.</summary>
-    Igdb,
+    /// <summary>
+    /// Descriptions, genres, developers and release dates of games added by hand, with the player's own key.
+    /// </summary>
+    Rawg,
 
     /// <summary>The descriptions of Steam games, in the language of the interface. It needs no key.</summary>
     SteamStore,
@@ -23,17 +26,14 @@ public enum OnlineKey
     /// <summary>SteamGridDB's API key.</summary>
     SteamGridDb,
 
-    /// <summary>The Client ID of the player's Twitch application, the first half of what IGDB needs.</summary>
-    TwitchClientId,
-
-    /// <summary>The Client Secret of the same application, the second half.</summary>
-    TwitchClientSecret,
+    /// <summary>RAWG's API key.</summary>
+    Rawg,
 }
 
 /// <summary>What is known of a source's key. Kept in the library, except where it says otherwise.</summary>
 public enum KeyState
 {
-    /// <summary>No key is saved, or only one of the two that IGDB needs. Nothing is sent to the source.</summary>
+    /// <summary>No key is saved. Nothing is sent to the source.</summary>
     Missing,
 
     /// <summary>Saved, and not checked since.</summary>
@@ -85,16 +85,16 @@ public enum StoreLanguage
     Russian,
 }
 
-/// <summary>How a game is linked to its IGDB entry, if it is.</summary>
+/// <summary>How a game added by hand is linked to its RAWG entry, if it is.</summary>
 public enum LinkState
 {
-    /// <summary>IGDB was not asked about the game yet.</summary>
+    /// <summary>RAWG was not asked about the game yet. A Steam game stays so: RAWG is never asked about it.</summary>
     NotAsked,
 
-    /// <summary>Linked by the launcher: by Steam app id, by name, or to the first search result.</summary>
+    /// <summary>Linked by the launcher: by name, or to the first search result.</summary>
     Linked,
 
-    /// <summary>IGDB was asked and has no entry for the game.</summary>
+    /// <summary>RAWG was asked and has no entry for the game.</summary>
     NoMatch,
 
     /// <summary>Linked by the player, to the entry they chose.</summary>
@@ -104,18 +104,20 @@ public enum LinkState
     UnlinkedByPlayer,
 }
 
-/// <summary>A genre, by IGDB's id and its English name. The interface shows its own name for each one it knows.</summary>
+/// <summary>A genre, by RAWG's id and its English name. The interface shows its own name for each one it knows.</summary>
 public sealed record Genre(long Id, string Name);
 
 /// <summary>
 /// What the online sources found about a game (<see cref="Library.GetInfo"/>). Only what is known: anything not known is
 /// null, and a game with no genres known has none.
 /// </summary>
-/// <param name="Summary">IGDB's description, in English.</param>
+/// <param name="Summary">RAWG's description, in English.</param>
 /// <param name="Developer">The names of its developers, ", "-joined.</param>
-/// <param name="Released">The day of its first release, as IGDB gives it: a date in UTC, the same in every time zone.</param>
+/// <param name="Released">The day of its release, the same in every time zone.</param>
+/// <param name="Entry">The RAWG entry it is linked to.</param>
 public sealed record GameInfo(
-    string? Summary, string? Developer, DateOnly? Released, IReadOnlyList<Genre> Genres, LinkState Link);
+    string? Summary, string? Developer, DateOnly? Released, IReadOnlyList<Genre> Genres, LinkState Link,
+    RawgEntry? Entry);
 
 /// <summary>How taking a library back from schema version 9 to 8 went (<see cref="Library.UndoSchema9"/>).</summary>
 public enum SchemaUndo
@@ -228,13 +230,92 @@ static partial class Secrets
     private static partial nint LocalFree(nint memory);
 }
 
+/// <summary>The HTML that services write their texts in.</summary>
+static class Html
+{
+    /// <summary>
+    /// An HTML text as plain text, or null when nothing is left of it. A break, and the end of a paragraph, a heading
+    /// or a list item, end a line, as does the start of one of these three in the middle of a line; every other tag
+    /// goes. The lines are trimmed, with no more than one empty line together and none at the ends. RAWG has some texts
+    /// in Spanish too, under a line that says only "Español": the text ends before it.
+    /// </summary>
+    public static string? PlainText(string html)
+    {
+        // One walk, never back: the text comes from outside and may be 16 MB long, and none may take long to read.
+        var text = new StringBuilder(html.Length);
+        for (var at = 0; at < html.Length; at++)
+        {
+            if (html[at] == '<' && at + 1 < html.Length && (char.IsAsciiLetter(html[at + 1]) || html[at + 1] is '/' or '!' or '?'))
+            {
+                var tag = at + 1;
+                at = EndOfTag(html, tag);
+                var ends = html[tag] == '/';
+                if (ends) tag++;
+                var name = tag;
+                while (name < at && char.IsAsciiLetterOrDigit(html[name])) name++;
+                switch (html[tag..name].ToLowerInvariant())
+                {
+                    case "br":
+                    case "p" or "li" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6" when ends || InLine():
+                        text.Append('\n');
+                        break;
+                }
+            }
+            // The text's own line breaks are only spaces in HTML, and several spaces are one.
+            else if (html[at] is not (' ' or '\t' or '\r' or '\n')) text.Append(html[at]);
+            else if (InLine() && text[^1] != ' ') text.Append(' ');
+        }
+
+        var plain = new StringBuilder(text.Length);
+        var gap = false;
+        foreach (var each in WebUtility.HtmlDecode(text.ToString()).AsSpan().EnumerateLines())
+        {
+            var line = each.Trim();
+            if (line is "Espa\u00F1ol") break;
+            if (!line.IsEmpty)
+            {
+                if (plain.Length > 0) plain.Append(gap ? "\n\n" : "\n");
+                plain.Append(line);
+            }
+            gap = line.IsEmpty;
+        }
+        return plain.Length == 0 ? null : plain.ToString();
+
+        // Whether the line has something in it already.
+        bool InLine() => text.Length > 0 && text[^1] != '\n';
+    }
+
+    // Where a tag ends, looked for from just after its "<": at the first ">" that is not within the quotes of an
+    // attribute's value. One that is never closed takes the rest of the text with it, as in a browser.
+    static int EndOfTag(string html, int at)
+    {
+        var quote = '\0'; // the one a value is in
+        var value = false; // whether a value is to come: the last thing before was "="
+        for (; at < html.Length; at++)
+        {
+            var here = html[at];
+            if (quote != '\0')
+            {
+                if (here == quote) quote = '\0';
+            }
+            else if (here == '>') return at;
+            else if (value && here is '"' or '\'') quote = here;
+            if (!char.IsWhiteSpace(here)) value = here == '=' && quote == '\0';
+        }
+        return at;
+    }
+}
+
 /// <summary>What one request to an online source came to (<see cref="WebSource.SendAsync"/>).</summary>
 enum WebResult
 {
     /// <summary>A 200, with the whole of its body, within the cap.</summary>
     Ok,
 
-    /// <summary>Another status, for the caller to judge: a 404, a 401, a 400 … Never a 3xx, a 429 or a 5xx.</summary>
+    /// <summary>
+    /// Another status, for the caller to judge: a 404, a 401, a 400 … Never a 3xx, a 429 or a 5xx. A 401 comes with
+    /// its body, within the cap, where the source reads it.
+    /// </summary>
     Status,
 
     /// <summary>A 200 whose body went over the cap.</summary>
@@ -265,12 +346,19 @@ enum WebResult
     Closed,
 }
 
-/// <summary>What came of one request: the result, the status if one came, the body of a 200, and where it was sent.</summary>
+/// <summary>What came of one request: the result, the status if one came, the body if it was read, and where it was sent.</summary>
 sealed record WebAnswer(WebResult Result, Uri? Address = null, int Status = 0, byte[]? Body = null)
 {
     public static readonly WebAnswer NotSent = new(WebResult.NotSent);
 
-    /// <summary>For the log: what came back, and from where. Never a query or a body, where a token may be.</summary>
+    /// <summary>
+    /// Where it was sent, without the query: RAWG's has the player's key, and nothing that comes after the request may
+    /// log it.
+    /// </summary>
+    public Uri? Address { get; } =
+        Address is { IsAbsoluteUri: true } ? new(Address.GetLeftPart(UriPartial.Path)) : null;
+
+    /// <summary>For the log: what came back, and from where. Never a body, where a key may be repeated.</summary>
     public override string ToString()
     {
         var where = Address is null ? "" : $" {Address.Host} {Address.AbsolutePath}";
@@ -336,6 +424,9 @@ sealed class WebSource : IDisposable
 
     /// <summary>The service, as the log names it.</summary>
     public string Name { get; }
+
+    /// <summary>Whether the body of a 401 is read as that of a 200 is: RAWG says there whether the key is wrong.</summary>
+    public bool ReadsRefusals { get; init; }
 
     /// <summary>Whether the client was made, that is, whether anything was ever about to be sent.</summary>
     public bool HasClient
@@ -422,10 +513,11 @@ sealed class WebSource : IDisposable
                 >= 500 => WebResult.ServerError,
                 _ => WebResult.Status, // a 429 among them, which the caller waits out
             };
-            if (failed is { } result) return (new(result, address, status), status == 429 ? RetryAfter(response) : null);
-
-            var body = await Read(response.Content, either.Token).ConfigureAwait(false);
-            return (body is null ? new(WebResult.TooLarge, address, status) : new(WebResult.Ok, address, status, body), null);
+            var body = failed is null || (status == 401 && ReadsRefusals)
+                ? await Read(response.Content, either.Token).ConfigureAwait(false)
+                : null;
+            var result = failed ?? (body is null ? WebResult.TooLarge : WebResult.Ok);
+            return (new(result, address, status, body), status == 429 ? RetryAfter(response) : null);
         }
         catch (OperationCanceledException) when (_closing.IsCancellationRequested)
         {
@@ -538,10 +630,10 @@ sealed class WebSource : IDisposable
 
 /// <summary>
 /// What the library knows of its online sources beyond the database, for the run (D6): a client for each service,
-/// which sources stopped and why, the key generation every request is sent under, IGDB's token, how many answers of
-/// each source in a row could not be used, the games each source skips for the rest of the run, the games a page waits
-/// for, whose covers the stores have settled, and whether a pass runs. Its lock is taken briefly, sometimes while the library's is
-/// held, never the other way round, and never across an await.
+/// which sources stopped and why, the key generation every request is sent under, how many games in a row each source
+/// failed at, the games each source skips for the rest of the run, the games a page waits for, whose covers the stores
+/// have settled, and whether a pass runs. Its lock is taken briefly, sometimes while the library's is held, never the
+/// other way round, and never across an await.
 /// </summary>
 sealed class Online : IDisposable
 {
@@ -551,32 +643,34 @@ sealed class Online : IDisposable
     readonly CancellationTokenSource _closing = new();
     readonly long[] _generations = new long[3]; // by OnlineSource
     readonly OnlineFailure?[] _stops = new OnlineFailure?[3];
-    readonly int[] _unusableInRow = new int[3];
+    readonly int[] _failedInRow = new int[3];
     readonly HashSet<long>[] _skipped = [[], [], []];
     readonly List<long> _priority = []; // games added by hand a page waits for, in the order it asked (K6)
     readonly HashSet<string> _coversSettled = [];
-    (string Value, DateTimeOffset Expires)? _token;
     bool _started, _running, _again, _closed;
     int _passes;
 
     public Online(TimeProvider time, HttpMessageHandler? handler)
     {
-        // IGDB allows 4 requests a second; SteamGridDB names no limit and is given the same; the Steam store's is
-        // about 200 in 5 minutes.
-        Igdb = new("IGDB", TimeSpan.FromMilliseconds(275), time, handler, _closing.Token, "id.twitch.tv", "api.igdb.com");
+        // Neither RAWG nor SteamGridDB names a limit for a second: 4 requests is the launcher's own. The Steam store's
+        // is about 200 in 5 minutes.
+        Rawg = new("RAWG", TimeSpan.FromMilliseconds(250), time, handler, _closing.Token, "api.rawg.io")
+        {
+            ReadsRefusals = true,
+        };
         SteamGridDb = new("SteamGridDB", TimeSpan.FromMilliseconds(250), time, handler, _closing.Token,
             "www.steamgriddb.com", "cdn2.steamgriddb.com");
         SteamStore = new("the Steam store", TimeSpan.FromMilliseconds(1500), time, handler, _closing.Token,
             "store.steampowered.com");
     }
 
-    public WebSource Igdb { get; }
+    public WebSource Rawg { get; }
     public WebSource SteamGridDb { get; }
     public WebSource SteamStore { get; }
 
     public WebSource Web(OnlineSource source) => source switch
     {
-        OnlineSource.Igdb => Igdb,
+        OnlineSource.Rawg => Rawg,
         OnlineSource.SteamGridDb => SteamGridDb,
         _ => SteamStore,
     };
@@ -603,7 +697,7 @@ sealed class Online : IDisposable
 
     /// <summary>
     /// A key of the source was saved or removed, under the library's lock with the write: what is sent from now on is
-    /// the new key's, the source may be asked again in this run, and a Twitch key drops the token held.
+    /// the new key's, and the source may be asked again in this run.
     /// </summary>
     public void KeySaved(OnlineSource source)
     {
@@ -611,29 +705,8 @@ sealed class Online : IDisposable
         {
             _generations[(int)source]++;
             _stops[(int)source] = null;
-            _unusableInRow[(int)source] = 0;
-            if (source == OnlineSource.Igdb) _token = null;
+            _failedInRow[(int)source] = 0;
         }
-    }
-
-    /// <summary>IGDB's token, if one is held for the keys of <paramref name="generation"/>.</summary>
-    public (string Value, DateTimeOffset Expires)? Token(long generation)
-    {
-        lock (_lock) return _generations[(int)OnlineSource.Igdb] == generation ? _token : null;
-    }
-
-    /// <summary>Holds a token, unless the Twitch keys were saved since <paramref name="generation"/>.</summary>
-    public void HoldToken(string value, DateTimeOffset expires, long generation)
-    {
-        lock (_lock)
-        {
-            if (_generations[(int)OnlineSource.Igdb] == generation) _token = (value, expires);
-        }
-    }
-
-    public void DropToken()
-    {
-        lock (_lock) _token = null;
     }
 
     // --- Stops.
@@ -660,18 +733,21 @@ sealed class Online : IDisposable
     }
 
     /// <summary>
-    /// An answer of the source could not be used (class 2): how many have not been, in a row, counting this one. The
-    /// third in a row stops the source (the breaker).
+    /// An answer of the source about a game could not be used (class 2): how many games in a row that has happened to,
+    /// counting this one. The third in a row stops the source (the breaker).
     /// </summary>
-    public int AnswerUnusable(OnlineSource source)
+    public int GameFailed(OnlineSource source)
     {
-        lock (_lock) return ++_unusableInRow[(int)source];
+        lock (_lock) return ++_failedInRow[(int)source];
     }
 
-    /// <summary>An answer of the source was read: the count of unusable ones in a row starts again.</summary>
-    public void AnswerRead(OnlineSource source)
+    /// <summary>
+    /// Everything asked of the source about a game was answered: the count of failed games in a row starts again. Never
+    /// for a part of it: an answered search would hide that no game's details can be read.
+    /// </summary>
+    public void GameAnswered(OnlineSource source)
     {
-        lock (_lock) _unusableInRow[(int)source] = 0;
+        lock (_lock) _failedInRow[(int)source] = 0;
     }
 
     // --- Covers: SteamGridDB fills a store's games only once the store's own covers are settled in the run (S12).
@@ -703,15 +779,15 @@ sealed class Online : IDisposable
     // pass's next chunk. Its hero waits for the link (external-sources ticket 08).
 
     /// <summary>
-    /// A page waits for the IGDB link of a game added by hand: the pass searches it before its next chunk, once it is
-    /// asked for a pass. False, and nothing changes, for a game IGDB skips for the rest of the run (3b): its page does
+    /// A page waits for the RAWG link of a game added by hand: the pass searches it before its next chunk, once it is
+    /// asked for a pass. False, and nothing changes, for a game RAWG skips for the rest of the run (3b): its page does
     /// not wait for it again.
     /// </summary>
     public bool Prioritise(long game)
     {
         lock (_lock)
         {
-            if (_skipped[(int)OnlineSource.Igdb].Contains(game)) return false;
+            if (_skipped[(int)OnlineSource.Rawg].Contains(game)) return false;
             if (!_priority.Contains(game)) _priority.Add(game);
             return true;
         }
@@ -723,7 +799,7 @@ sealed class Online : IDisposable
         lock (_lock)
         {
             // One skipped since a page asked for it waits no more.
-            _priority.RemoveAll(_skipped[(int)OnlineSource.Igdb].Contains);
+            _priority.RemoveAll(_skipped[(int)OnlineSource.Rawg].Contains);
             if (_priority.Count == 0) return null;
             var game = _priority[0];
             _priority.RemoveAt(0);
@@ -792,7 +868,7 @@ sealed class Online : IDisposable
     {
         lock (_lock) _closed = true;
         _closing.Cancel();
-        Igdb.Dispose();
+        Rawg.Dispose();
         SteamGridDb.Dispose();
         SteamStore.Dispose();
     }

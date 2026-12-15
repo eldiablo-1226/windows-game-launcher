@@ -1,27 +1,20 @@
-using System.Globalization;
-using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 namespace GameLauncher.Core;
 
-// The online sources: SteamGridDB, IGDB and the Steam store. Their keys and the checks of them, the requests every
+// The online sources: SteamGridDB, RAWG and the Steam store. Their keys and the checks of them, the requests every
 // source step sends, the pass that asks them in the background, and the way back from the schema that keeps what they
 // found.
 public sealed partial class Library
 {
-    // The service addresses, and what a check of a SteamGridDB key asks: Half-Life 2's hero art, which every key may
-    // see. With the hero filters: SteamGridDB's edge cache answers some plain addresses without asking for the key.
+    // SteamGridDB's address, and what a check of its key asks: Half-Life 2's hero art, which every key may see. With
+    // the hero filters: SteamGridDB's edge cache answers some plain addresses without asking for the key.
     const string SteamGridDbApi = "https://www.steamgriddb.com/api/v2";
     internal const string HeroQuery =
         "?dimensions=1920x620,3840x1240&types=static&nsfw=false&humor=false&epilepsy=false&mimes=image/png,image/jpeg";
     const string CheckedApp = "220";
-    const string IgdbApi = "https://api.igdb.com/v4/";
-    static readonly Uri TwitchToken = new("https://id.twitch.tv/oauth2/token");
-
-    // A token with less than this to live is replaced before it is used.
-    static readonly TimeSpan TokenMargin = TimeSpan.FromDays(1);
 
     /// <summary>
     /// Raised when an online source stops for the rest of the run: its key was refused, it kept asking for fewer
@@ -38,21 +31,19 @@ public sealed partial class Library
     /// </summary>
     public event Action<IReadOnlyCollection<long>>? OnlineDataChanged;
 
-    // The online state that is not in the database: clients, stops, key generations, the token, the pass. Visible to
-    // the tests, which look into it.
+    // The online state that is not in the database: clients, stops, key generations, the pass. Visible to the tests,
+    // which look into it.
     internal Online Online { get; }
 
     /// <summary>
     /// Saves a key the player brings, encrypted for the current Windows user, or takes it away when
     /// <paramref name="value"/> is null, empty or nothing but spaces. Spaces around a key are not kept. The key's
-    /// source is then <see cref="KeyState.Unchecked"/>, or <see cref="KeyState.Missing"/> while IGDB lacks one of its
-    /// two keys; either Twitch key also drops the IGDB token the launcher holds. A source that stopped for the run may
-    /// be asked again. Nothing is sent anywhere, and the key is never written to the log. A key Windows cannot encrypt
-    /// is not saved, and everything stays as it was: the log says why.
+    /// source is then <see cref="KeyState.Unchecked"/>, or <see cref="KeyState.Missing"/> with the key taken away; one
+    /// that stopped for the run may be asked again. Nothing is sent anywhere, and the key is never written to the log.
+    /// A key Windows cannot encrypt is not saved, and everything stays as it was: the log says why.
     /// </summary>
     public void SetKey(OnlineKey key, string? value)
     {
-        var row = RowOf(key);
         var source = SourceOf(key);
         string? blob = null;
         if (!string.IsNullOrWhiteSpace(value))
@@ -63,29 +54,23 @@ public sealed partial class Library
             }
             catch (CryptographicException e)
             {
-                Note($"Setting: the {NameOf(key)} was not saved: Windows could not encrypt it: {e.Message}");
+                Note($"Setting: the {NameOf(source)} was not saved: Windows could not encrypt it: {e.Message}");
                 return;
             }
         }
 
-        bool tokenDropped;
         lock (_gate)
         {
             if (_disposed) return;
             using var transaction = _db.BeginTransaction();
-            Set(row, blob);
-            var complete = KeysOf(source).All(each => Setting(RowOf(each)) is not null);
-            Set(StateRowOf(source), (complete ? KeyState.Unchecked : KeyState.Missing).ToString());
-            // A token was given for the application the keys named; another one needs one of its own.
-            tokenDropped = source == OnlineSource.Igdb &&
-                Execute("DELETE FROM settings WHERE key IN ('igdb_token', 'igdb_token_expires')") > 0;
+            Set(RowOf(key), blob);
+            Set(StateRowOf(source), (blob is null ? KeyState.Missing : KeyState.Unchecked).ToString());
             transaction.Commit();
             // In the same hold: an answer to a request sent under the old key, arriving from now on, is the old key's
-            // and sets nothing (R10). The source may be asked again in this run, and the token held goes too.
+            // and sets nothing (R10). The source may be asked again in this run.
             Online.KeySaved(source);
         }
-        Note($"Setting: the {NameOf(key)} was {(blob is null ? "removed" : "saved")}" +
-            $"{(tokenDropped ? "; the IGDB token was dropped" : "")}.");
+        Note($"Setting: the {NameOf(source)} was {(blob is null ? "removed" : "saved")}.");
     }
 
     /// <summary>Whether a key is saved, whether or not it can be read or works.</summary>
@@ -95,28 +80,25 @@ public sealed partial class Library
     }
 
     /// <summary>
-    /// What is known of the key of <paramref name="source"/>: <see cref="KeyState.Missing"/> until every key it
-    /// needs is saved, <see cref="KeyState.Unreadable"/> when Windows cannot decrypt one of them, and otherwise what
-    /// the last check found. The Steam store needs no key: <see cref="KeyState.Missing"/>, always.
+    /// What is known of the key of <paramref name="source"/>: <see cref="KeyState.Missing"/> until it is saved,
+    /// <see cref="KeyState.Unreadable"/> when Windows cannot decrypt it, and otherwise what the last check found. The
+    /// Steam store needs no key: <see cref="KeyState.Missing"/>, always.
     /// </summary>
     public KeyState GetKeyState(OnlineSource source)
     {
-        var keys = KeysOf(source);
-        if (keys.Length == 0) return KeyState.Missing;
-        string?[] blobs;
-        string? state;
+        if (KeyOf(source) is not { } key) return KeyState.Missing;
+        string? blob, state;
         lock (_gate)
         {
             if (_disposed) return KeyState.Missing;
-            blobs = [.. keys.Select(key => Setting(RowOf(key)))];
-            state = Setting(StateRowOf(source));
+            (blob, state) = (Setting(RowOf(key)), Setting(StateRowOf(source)));
         }
 
         // Decrypted outside the lock: a running game's session is not kept waiting on Windows.
-        // ponytail: decrypted at every call, a fraction of a millisecond per key, to tell an unreadable key. Remember
-        // the answer until the key is saved again if anything ever asks this many times a second.
-        if (blobs.Any(blob => blob is null)) return KeyState.Missing;
-        if (blobs.Any(blob => Secrets.Unprotect(blob!) is null)) return KeyState.Unreadable;
+        // ponytail: decrypted at every call, a fraction of a millisecond, to tell an unreadable key. Remember the
+        // answer until the key is saved again if anything ever asks this many times a second.
+        if (blob is null) return KeyState.Missing;
+        if (Secrets.Unprotect(blob) is null) return KeyState.Unreadable;
         return Enum.TryParse<KeyState>(state, out var known) &&
             known is KeyState.Working or KeyState.Refused or KeyState.CouldNotCheck
             ? known
@@ -131,75 +113,66 @@ public sealed partial class Library
         return blob is null ? null : Secrets.Unprotect(blob);
     }
 
-    // The keys of a source as they are sent, and the key generation they belong to; null when the source may not be
-    // asked: a key missing, refused or unreadable (C10), or the library closed. Read in one hold of the lock, so that
-    // the keys and their generation agree; decrypted outside it. The Steam store needs none.
-    (string[] Keys, long Generation)? UsableKeys(OnlineSource source)
+    // The key of a source as it is sent, and the key generation it belongs to; null when the source may not be asked:
+    // its key missing, refused or unreadable (C10), or the library closed. Read in one hold of the lock, so that the
+    // key and its generation agree; decrypted outside it. The Steam store needs none, and has "".
+    (string Key, long Generation)? UsableKey(OnlineSource source)
     {
-        string?[] blobs;
-        string? state = null;
+        string? blob, state;
         long generation;
         lock (_gate)
         {
             if (_disposed) return null;
-            blobs = [.. KeysOf(source).Select(key => Setting(RowOf(key)))];
-            if (blobs.Length > 0) state = Setting(StateRowOf(source));
             generation = Online.Generation(source);
+            if (KeyOf(source) is not { } key) return ("", generation);
+            (blob, state) = (Setting(RowOf(key)), Setting(StateRowOf(source)));
         }
-        if (blobs.Any(blob => blob is null) || state == nameof(KeyState.Refused)) return null;
-        var keys = Array.ConvertAll(blobs, blob => Secrets.Unprotect(blob!));
-        return keys.Any(key => key is null) ? null : (Array.ConvertAll(keys, key => key!), generation);
+        if (blob is null || state == nameof(KeyState.Refused)) return null;
+        return Secrets.Unprotect(blob) is { } value ? (value, generation) : null;
     }
 
-    // "IGDB usable", and the same test of SteamGridDB on its own key (item 3): every key it needs saved, and its state
-    // neither refused nor unreadable. Nothing is asked of a source that is not.
-    internal bool IsUsable(OnlineSource source) => UsableKeys(source) is not null;
+    // "RAWG usable", and the same test of SteamGridDB on its own key (item 3): its key saved, and its state neither
+    // refused nor unreadable. Nothing is asked of a source that is not.
+    internal bool IsUsable(OnlineSource source) => UsableKey(source) is not null;
 
     /// <summary>
     /// Checks the saved key of <paramref name="source"/> with one request to its service and keeps what it found:
     /// <see cref="KeyState.Working"/>, <see cref="KeyState.Refused"/>, or <see cref="KeyState.CouldNotCheck"/> when no
-    /// answer said either way. IGDB's check asks Twitch for a token, which is kept, encrypted, for IGDB's requests. A
-    /// key that is missing, unreadable or refused is not sent anywhere; a refused one is checked again once it is saved
-    /// again. What a check found is kept only if no key of the source was saved while it waited; a key kept as working
-    /// starts a pass, once <see cref="StartOnlineSources"/> was called. Returns the key's state afterwards, as
-    /// <see cref="GetKeyState"/> gives it. Never throws: the log says what went wrong.
+    /// answer said either way. A key that is missing, unreadable or refused is not sent anywhere; a refused one is
+    /// checked again once it is saved again. What a check found is kept only if the key was not saved while it waited;
+    /// a key kept as working starts a pass, once <see cref="StartOnlineSources"/> was called. Returns the key's state
+    /// afterwards, as <see cref="GetKeyState"/> gives it. Never throws: the log says what went wrong.
     /// </summary>
     public async Task<KeyState> CheckKeyAsync(OnlineSource source)
     {
         try
         {
             if (source == OnlineSource.SteamStore) return KeyState.Missing; // it has no key
-            if (UsableKeys(source) is not { } usable)
+            if (UsableKey(source) is not { } usable)
             {
                 var state = GetKeyState(source);
                 lock (_gate)
                 {
-                    if (!_disposed) Note($"Setting: {KeysName(source)} {Was(source)} not checked: {state}; nothing was sent.");
+                    if (!_disposed) Note($"Setting: the {NameOf(source)} was not checked: {state}; nothing was sent.");
                 }
                 return state;
             }
 
-            var (found, what, token) = source == OnlineSource.SteamGridDb
-                ? await CheckSteamGridDb(usable.Keys[0]).ConfigureAwait(false)
-                : await CheckTwitch(usable.Keys[0], usable.Keys[1]).ConfigureAwait(false);
-            // Encrypted before the lock is taken: Windows takes its time.
-            var tokenBlob = token is null ? null : Secrets.Protect(token.Value.Value);
+            var (found, what) = source == OnlineSource.SteamGridDb
+                ? await CheckSteamGridDb(usable.Key).ConfigureAwait(false)
+                : await CheckRawg(usable.Key).ConfigureAwait(false);
             var working = false;
             lock (_gate)
             {
                 if (_disposed) return KeyState.Missing;
                 if (Online.Generation(source) != usable.Generation)
                 {
-                    Note($"Setting: the check of {KeysName(source)} is not kept: a key was saved while it waited ({what}).");
+                    Note($"Setting: the check of the {NameOf(source)} is not kept: a key was saved while it waited ({what}).");
                 }
                 else
                 {
-                    using var transaction = _db.BeginTransaction();
                     Set(StateRowOf(source), found.ToString());
-                    if (token is { } kept) KeepToken(tokenBlob!, kept.Expires);
-                    transaction.Commit();
-                    if (token is { } held) Online.HoldToken(held.Value, held.Expires, usable.Generation);
-                    Note($"Setting: {KeysName(source)} {Was(source)} saved; check: {found} ({what}).");
+                    Note($"Setting: the {NameOf(source)} was saved; check: {found} ({what}).");
                     working = found == KeyState.Working;
                 }
             }
@@ -212,7 +185,7 @@ public sealed partial class Library
             lock (_gate)
             {
                 if (_disposed) return KeyState.Missing;
-                Note($"Setting: {KeysName(source)} could not be checked: {e}");
+                Note($"Setting: the {NameOf(source)} could not be checked: {e}");
             }
             return KeyState.CouldNotCheck;
         }
@@ -220,36 +193,30 @@ public sealed partial class Library
 
     // One request for Half-Life 2's hero art, with the key alone. Its line counts the hosts and sizes the answer names,
     // and never gives its body (N18).
-    async Task<(KeyState, string, (string Value, DateTimeOffset Expires)?)> CheckSteamGridDb(string key)
+    async Task<(KeyState, string)> CheckSteamGridDb(string key)
     {
         var answer = await Online.SteamGridDb
             .SendAsync(() => SteamGridDbRequest(key, $"/heroes/steam/{CheckedApp}{HeroQuery}"), interactive: true)
             .ConfigureAwait(false);
         return answer switch
         {
-            { Result: WebResult.Ok } => (KeyState.Working, HeroesIn(answer.Body!), null),
-            { Result: WebResult.Status, Status: 401 or 403 } => (KeyState.Refused, answer.ToString(), null),
-            _ => (KeyState.CouldNotCheck, answer.ToString(), null),
+            { Result: WebResult.Ok } => (KeyState.Working, HeroesIn(answer.Body!)),
+            { Result: WebResult.Status, Status: 401 or 403 } => (KeyState.Refused, answer.ToString()),
+            _ => (KeyState.CouldNotCheck, answer.ToString()),
         };
     }
 
-    // One request for a token: a token comes only for keys Twitch takes. A wrong Client ID is answered with a 400, a
-    // wrong secret with a 403.
-    async Task<(KeyState, string, (string Value, DateTimeOffset Expires)?)> CheckTwitch(string clientId, string secret)
+    // One request for RAWG's genres, with the key alone. Its line has the id and the name of each, by which the names
+    // the interface has for them are checked, and never the body.
+    async Task<(KeyState, string)> CheckRawg(string key)
     {
-        var answer = await Online.Igdb.SendAsync(() => TokenRequest(clientId, secret), interactive: true)
-            .ConfigureAwait(false);
-        if (answer.Result == WebResult.Ok && ReadToken(answer.Body!) is { } token)
-        {
-            return (KeyState.Working, $"{answer}; the token lives {(int)token.Lives.TotalDays} day(s)",
-                (token.Value, _time.GetUtcNow() + token.Lives));
-        }
-        return answer switch
-        {
-            { Result: WebResult.Ok } => (KeyState.CouldNotCheck, $"{answer}, with no token that could be read", null),
-            { Result: WebResult.Status, Status: 400 or 403 } => (KeyState.Refused, answer.ToString(), null),
-            _ => (KeyState.CouldNotCheck, answer.ToString(), null),
-        };
+        var answer = await Online.Rawg.SendAsync(() => Rawg.GenresRequest(key), interactive: true).ConfigureAwait(false);
+        if (answer.Result != WebResult.Ok)
+            return (Rawg.RefusesKey(answer) ? KeyState.Refused : KeyState.CouldNotCheck, Told(OnlineSource.Rawg, answer));
+        return (KeyState.Working, Rawg.ReadGenres(answer.Body!) is { Count: > 0 } genres
+            ? $"{genres.Count} genres: " +
+                string.Join(", ", genres.OrderBy(genre => genre.Id).Select(genre => $"{genre.Id} {genre.Name}"))
+            : "its answer has no genres that could be read");
     }
 
     // What a check's answer holds, counted: "heroes of 220 on cdn2.steamgriddb.com: 1920x620 ×12, 3840x1240 ×3".
@@ -281,183 +248,35 @@ public sealed partial class Library
     static int? Whole(JsonElement value) =>
         value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : null;
 
-    // For the log, as Settings names them.
-    static string KeysName(OnlineSource source) =>
-        source == OnlineSource.SteamGridDb ? "the SteamGridDB key" : "the Twitch keys";
-
-    static string Was(OnlineSource source) => source == OnlineSource.SteamGridDb ? "was" : "were";
-
     // A request of SteamGridDB's API, with the key and nothing else.
     internal static HttpRequestMessage SteamGridDbRequest(string key, string pathAndQuery) =>
         new(HttpMethod.Get, SteamGridDbApi + pathAndQuery) { Headers = { Authorization = new("Bearer", key) } };
 
-    // The secret goes in the body: an address is kept by whatever it passes through.
-    static HttpRequestMessage TokenRequest(string clientId, string secret) => new(HttpMethod.Post, TwitchToken)
-    {
-        Content = new FormUrlEncodedContent(
-        [
-            new("client_id", clientId),
-            new("client_secret", secret),
-            new("grant_type", "client_credentials"),
-        ]),
-    };
-
-    // Twitch's answer: the token, and how long it lives. Null when it cannot be read. Nothing of it reaches the log.
-    static (string Value, TimeSpan Lives)? ReadToken(byte[] body)
-    {
-        try
-        {
-            using var json = JsonDocument.Parse(body);
-            var root = json.RootElement;
-            return root.ValueKind == JsonValueKind.Object &&
-                root.TryGetProperty("access_token", out var token) && token.ValueKind == JsonValueKind.String &&
-                token.GetString() is { Length: > 0 } value &&
-                root.TryGetProperty("expires_in", out var lives) && Whole(lives) is { } seconds && seconds > 0
-                ? (value, TimeSpan.FromSeconds(seconds))
-                : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    // Callers hold _gate, in a transaction. The token, encrypted as the keys are; when it lapses, plain.
-    void KeepToken(string blob, DateTimeOffset expires)
-    {
-        Set("igdb_token", blob);
-        Set("igdb_token_expires", expires.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
-    }
-
     // --- The requests of the source steps.
 
     /// <summary>
-    /// Sends a request of a source step to <paramref name="source"/>, built from the source's keys (none for the Steam
-    /// store), and returns what came of it. Nothing is sent while the source is not usable or is stopped for the run:
-    /// <see cref="WebResult.NotSent"/>. A failure that stops the source (class 3 of "Fetched-once failure classes")
-    /// stops it here, under the keys the request was sent with; anything else is the caller's to judge.
+    /// Sends a request of a source step to <paramref name="source"/>, built from the source's key ("" for the Steam
+    /// store, which has none), and returns what came of it. Nothing is sent while the source is not usable or is
+    /// stopped for the run: <see cref="WebResult.NotSent"/>. A failure that stops the source (class 3 of "Fetched-once
+    /// failure classes") stops it here, under the key the request was sent with; anything else is the caller's to judge.
     /// </summary>
     /// <param name="interactive">The player waits for the answer: a page's request, or the link dialog's.</param>
     /// <param name="picture">A picture: given longer, and judged by its bytes, so that no status of it refuses the key.</param>
     internal async Task<WebAnswer> AskAsync(
-        OnlineSource source, Func<string[], HttpRequestMessage> build, bool interactive, bool picture = false)
+        OnlineSource source, Func<string, HttpRequestMessage> build, bool interactive, bool picture = false)
     {
-        if (UsableKeys(source) is not { } usable || Online.IsStopped(source)) return WebAnswer.NotSent;
-        var answer = await Online.Web(source).SendAsync(() => build(usable.Keys), interactive, picture)
+        if (UsableKey(source) is not { } usable || Online.IsStopped(source)) return WebAnswer.NotSent;
+        var answer = await Online.Web(source).SendAsync(() => build(usable.Key), interactive, picture)
             .ConfigureAwait(false);
         Judge(source, answer, usable.Generation, interactive, picture);
         return answer;
-    }
-
-    /// <summary>
-    /// Sends an Apicalypse <paramref name="query"/> to an endpoint of IGDB's API ("games", "external_games", …) with the
-    /// Client ID and a token: the one held, else the one kept while it has more than a day to live, else a new one
-    /// from Twitch, which is kept, encrypted. On a 401 the token is replaced once and the query sent again; a second
-    /// 401 is a refused key. Nothing is sent while IGDB is not usable or is stopped for the run.
-    /// </summary>
-    internal async Task<WebAnswer> AskIgdbAsync(string endpoint, string query, bool interactive)
-    {
-        if (UsableKeys(OnlineSource.Igdb) is not { } usable || Online.IsStopped(OnlineSource.Igdb)) return WebAnswer.NotSent;
-        var (clientId, secret) = (usable.Keys[0], usable.Keys[1]);
-        for (var renew = false; ; renew = true)
-        {
-            var (token, failed) = await IgdbToken(clientId, secret, usable.Generation, interactive, renew)
-                .ConfigureAwait(false);
-            if (token is null) return failed!;
-            var answer = await Online.Igdb.SendAsync(() => IgdbRequest(endpoint, query, clientId, token), interactive)
-                .ConfigureAwait(false);
-            if (answer is not { Result: WebResult.Status, Status: 401 } || renew)
-            {
-                // A 401 with a token just given: the keys do not go together, or the application is gone.
-                Judge(OnlineSource.Igdb, answer, usable.Generation, interactive, picture: false);
-                return answer;
-            }
-        }
-    }
-
-    static HttpRequestMessage IgdbRequest(string endpoint, string query, string clientId, string token)
-    {
-        var request = new HttpRequestMessage(HttpMethod.Post, IgdbApi + endpoint) { Content = new StringContent(query) };
-        request.Headers.Add("Client-ID", clientId);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return request;
-    }
-
-    // The token IGDB's requests carry, or null with what came of asking Twitch for one. renew: the last one was
-    // refused, so it is forgotten and Twitch asked for another.
-    async Task<(string? Token, WebAnswer? Failed)> IgdbToken(
-        string clientId, string secret, long generation, bool interactive, bool renew)
-    {
-        var now = _time.GetUtcNow();
-        if (renew)
-        {
-            lock (_gate)
-            {
-                if (_disposed) return (null, new(WebResult.Closed));
-                if (Online.Generation(OnlineSource.Igdb) == generation)
-                {
-                    Execute("DELETE FROM settings WHERE key IN ('igdb_token', 'igdb_token_expires')");
-                    Online.DropToken();
-                }
-            }
-        }
-        else
-        {
-            if (Online.Token(generation) is { } held && held.Expires - now > TokenMargin) return (held.Value, null);
-            string? blob, expires;
-            lock (_gate)
-            {
-                if (_disposed) return (null, new(WebResult.Closed));
-                // Kept for the keys as they are now: if they were saved since they were read, it is not theirs.
-                if (Online.Generation(OnlineSource.Igdb) != generation) return (null, WebAnswer.NotSent);
-                (blob, expires) = (Setting("igdb_token"), Setting("igdb_token_expires"));
-            }
-            if (blob is not null && long.TryParse(expires, CultureInfo.InvariantCulture, out var seconds) &&
-                DateTimeOffset.FromUnixTimeSeconds(seconds) is var until && until - now > TokenMargin &&
-                Secrets.Unprotect(blob) is { } kept)
-            {
-                Online.HoldToken(kept, until, generation);
-                return (kept, null);
-            }
-        }
-
-        var answer = await Online.Igdb.SendAsync(() => TokenRequest(clientId, secret), interactive).ConfigureAwait(false);
-        if (answer.Result == WebResult.Ok && ReadToken(answer.Body!) is { } token)
-        {
-            var lapses = _time.GetUtcNow() + token.Lives;
-            var tokenBlob = Secrets.Protect(token.Value);
-            lock (_gate)
-            {
-                if (_disposed) return (null, new(WebResult.Closed));
-                if (Online.Generation(OnlineSource.Igdb) == generation)
-                {
-                    using var transaction = _db.BeginTransaction();
-                    KeepToken(tokenBlob, lapses);
-                    transaction.Commit();
-                    Online.HoldToken(token.Value, lapses, generation);
-                }
-            }
-            return (token.Value, null);
-        }
-
-        // Twitch refuses keys with a 400 (a wrong Client ID) or a 403 (a wrong secret). A 200 with no token in it
-        // cannot be used.
-        var failure = answer switch
-        {
-            { Result: WebResult.Status, Status: 400 or 403 } => OnlineFailure.KeyRefused,
-            { Result: WebResult.Ok or WebResult.TooLarge } => OnlineFailure.Error,
-            _ => StopFor(OnlineSource.Igdb, answer, picture: false),
-        };
-        if (failure is { } stopping && Stops(stopping, interactive))
-            Stop(OnlineSource.Igdb, stopping, generation, $"{Why(stopping)} ({answer})");
-        return (null, answer);
     }
 
     // Stops the source after a failure of class 3; anything else is the caller's to judge.
     void Judge(OnlineSource source, WebAnswer answer, long generation, bool interactive, bool picture)
     {
         if (StopFor(source, answer, picture) is { } failure && Stops(failure, interactive))
-            Stop(source, failure, generation, $"{Why(failure)} ({answer})");
+            Stop(source, failure, generation, $"{Why(failure)} ({Told(source, answer)})");
     }
 
     // A refused key and a rate limit stop the source whoever asked. A timeout, no connection or an answer that cannot
@@ -474,10 +293,25 @@ public sealed partial class Library
         { Result: WebResult.ServerError or WebResult.Redirected } => OnlineFailure.Error,
         // The store has no key to refuse: its 403 is a rate limit (N6).
         { Result: WebResult.Status, Status: 403 } when source == OnlineSource.SteamStore => OnlineFailure.RateLimited,
-        { Result: WebResult.Status, Status: 401 or 403 } when source != OnlineSource.SteamStore && !picture =>
+        // RAWG refuses a key in words. Without them its 401 or 403 may be a month whose requests are used up, and a key
+        // kept as refused would keep RAWG from being asked until the player saved it again (C10).
+        { Result: WebResult.Status, Status: 401 or 403 } when source == OnlineSource.Rawg =>
+            Rawg.RefusesKey(answer) ? OnlineFailure.KeyRefused : OnlineFailure.RateLimited,
+        { Result: WebResult.Status, Status: 401 or 403 } when source == OnlineSource.SteamGridDb && !picture =>
             OnlineFailure.KeyRefused,
         _ => null,
     };
+
+    // Whether a step of the pass ends with this answer: its source stopped (class 3) or is not to be asked now, or the
+    // library closed. Any other answer is about what was asked, and the step goes on with the next game.
+    static bool EndsStep(OnlineSource source, WebAnswer answer) =>
+        answer.Result is WebResult.NotSent or WebResult.Closed || StopFor(source, answer, picture: false) is not null;
+
+    // An answer, for the log. A 401 or a 403 of RAWG that is not taken for a refused key says why not.
+    static string Told(OnlineSource source, WebAnswer answer) =>
+        source == OnlineSource.Rawg && answer.Status is 401 or 403 && !Rawg.RefusesKey(answer)
+            ? $"{answer}, which does not say that the key is wrong"
+            : answer.ToString();
 
     static string Why(OnlineFailure failure) => failure switch
     {
@@ -530,7 +364,7 @@ public sealed partial class Library
     // On the thread pool, never on the caller's thread: the pending scan, the lock and DPAPI all take time (R8).
     void QueuePass() => Online.Pass = Task.Run(RunPassesAsync);
 
-    // The place of SteamGridDB's cover step in the pass, after IGDB's (K1). It asks nothing until that step is written
+    // The place of SteamGridDB's cover step in the pass, after RAWG's (K1). It asks nothing until that step is written
     // (external-sources ticket 08); the tests put a stand-in here, to see what comes before it.
     internal Func<Task> SteamGridDbStep { get; set; } = () => Task.CompletedTask;
 
@@ -548,12 +382,10 @@ public sealed partial class Library
                     if (_disposed) return;
                 }
                 Online.PassBegun();
-                // Each usable source that is not stopped, in the order of "The Pass" (K1): IGDB about every pending
-                // game first, Steam games, then games added by hand, with the games a page waits for before each
-                // next chunk of either; then SteamGridDB, whose covers of games added by hand follow their links.
-                var searched = new HashSet<long>(); // the games added by hand searched in this pass, each once
-                await LinkSteamGamesAsync(searched).ConfigureAwait(false);
-                await LinkHandAddedGamesAsync(searched).ConfigureAwait(false);
+                // Each usable source that is not stopped, in the order of "The Pass" (K1): RAWG about every pending
+                // game first, with the games a page waits for before each next chunk; then SteamGridDB, whose covers
+                // of games added by hand follow their links.
+                await LinkHandAddedGamesAsync().ConfigureAwait(false);
                 await SteamGridDbStep().ConfigureAwait(false);
                 running = Online.Again();
             }
@@ -573,46 +405,34 @@ public sealed partial class Library
 
     // What the next pass would ask of a source now: the games it has no answer for, less those it skips for the rest
     // of the run; none while it is stopped or not usable. The Steam store is asked from a game's page only, never by
-    // the pass. The benchmark waits for IGDB's to reach 0 (K1).
+    // the pass. The benchmark waits for RAWG's to reach 0 (K1).
     internal int CountPending(OnlineSource source)
     {
         if (source == OnlineSource.SteamStore || Online.IsStopped(source) || !IsUsable(source)) return 0;
         var skipped = Online.Skipped(source);
         var pending = new List<long>();
-        string[] queries = source == OnlineSource.Igdb ? [PendingSteamGames, PendingHandAddedGames] : [PendingForSteamGridDb];
         lock (_gate)
         {
             if (_disposed) return 0;
-            foreach (var query in queries)
-            {
-                using var command = Command(query);
-                using var reader = command.ExecuteReader();
-                while (reader.Read()) pending.Add(reader.GetInt64(0));
-            }
+            using var command = Command(source == OnlineSource.Rawg ? PendingHandAddedGames : PendingForSteamGridDb);
+            using var reader = command.ExecuteReader();
+            while (reader.Read()) pending.Add(reader.GetInt64(0));
         }
         return pending.Count(game => !skipped.Contains(game));
     }
 
-    // The Steam games IGDB was not asked about yet, as the IGDB step asks them: those that failed at earlier starts
-    // last (failed_runs only orders this queue), with their link stamps. A game with no row has no link, and the stamp
-    // (0, null, null).
-    const string PendingSteamGames =
-        """
-        SELECT g.id, g.source_key, g.name, COALESCE(o.generation, 0), o.link_rule, o.igdb_id
-        FROM games g LEFT JOIN online o ON o.game_id = g.id
-        WHERE g.source = 'Steam' AND o.link_rule IS NULL
-        ORDER BY COALESCE(o.failed_runs, 0), g.id
-        """;
-
-    // The games added by hand IGDB was not asked about yet, which it is asked about by name, likewise. A link the
-    // player chose or took away ('player', 'unlinked') is never null, so never pending: the pass does not touch it.
+    // The games added by hand RAWG was not asked about yet, with their link stamps. A game with no row has no link, and
+    // the stamp (0, null, null). A link the player chose or took away ('player', 'unlinked') is never null, so never
+    // pending: the pass does not touch it.
     const string HandAddedGames =
         """
-        SELECT g.id, g.name, COALESCE(o.generation, 0), o.link_rule, o.igdb_id
+        SELECT g.id, g.name, COALESCE(o.generation, 0), o.link_rule, o.rawg_id
         FROM games g LEFT JOIN online o ON o.game_id = g.id
         WHERE g.source = 'Manual' AND o.link_rule IS NULL
         """;
 
+    // All of them, as the RAWG step asks about them: those that failed at earlier starts last (failed_runs only orders
+    // this queue).
     const string PendingHandAddedGames = HandAddedGames + "\nORDER BY COALESCE(o.failed_runs, 0), g.id";
 
     // One of them, if it is one: a game a page waits for.
@@ -626,293 +446,227 @@ public sealed partial class Library
         WHERE COALESCE(o.sgdb_cover_asked, 0) = 0 AND (g.cover IS NULL OR g.cover_is_icon = 1 OR g.cover_from_sgdb = 1)
         """;
 
-    // --- IGDB for Steam games (step 2 of "The Pass"): linked by app id through IGDB's external game records, never by a
-    // search by name (AC 18), then given what IGDB has on what they are linked to.
+    // --- RAWG for games added by hand (step 2 of "The Pass"): linked by a search of their names (AC 19), then given what
+    // RAWG has on what they are linked to. Their names are never changed by it (AC 22). It is never asked about a Steam
+    // game (C14).
 
-    const string IgdbHost = "api.igdb.com";
+    // How many games in a row may fail, an answer about each of them unusable, before the source is asked nothing more
+    // in the run (the breaker).
+    const int FailedAtMost = 3;
 
-    // The answers in a row that could not be used after which IGDB is asked nothing more in the run (the breaker).
-    const int UnusableAtMost = 3;
-
-    // The games written in one transaction, so that the lock is never held long (principle 3).
-    const int WrittenAtOnce = 100;
+    // The games asked about before what was found is written, at most.
+    const int AskedAtOnce = 20;
 
     // A game's link stamp (R2, item 1): what its online row says of its link, read before a request about it, and read
     // again under the lock with the write of the answer, which is dropped unless all three are as they were.
-    readonly record struct LinkStamp(long Generation, string? Rule, long? IgdbId);
+    readonly record struct LinkStamp(long Generation, string? Rule, long? RawgId);
 
-    // A game an IGDB step asks about, named in the log by its name, with its stamp.
-    abstract record PendingGame(long Id, string Name, LinkStamp Stamp);
+    // A game the step asks about by its name, with its stamp.
+    sealed record PendingGame(long Id, string Name, LinkStamp Stamp);
 
-    // A Steam game, asked about by its app id.
-    sealed record SteamPending(long Id, string AppId, string Name, LinkStamp Stamp) : PendingGame(Id, Name, Stamp);
-
-    // A game added by hand, asked about by its name.
-    sealed record HandAddedPending(long Id, string Name, LinkStamp Stamp) : PendingGame(Id, Name, Stamp);
-
-    // What a step came to for a game: the IGDB game it is linked to, and by which rule ("appid", "exact", "first"); none,
-    // when IGDB has no record of its app id or found nothing by its name (a certain "none", class 1); or a failure, when
-    // an answer about it could not be used (class 2). Line: what the log says of a link by name once it is written.
+    // What the step came to for a game: the RAWG game it is linked to and by which rule ("exact", "first"), or none
+    // ("none", class 1), with what the log says of it once it is written; or a failure, when an answer about it could
+    // not be used (class 2).
     readonly record struct Outcome(
-        PendingGame Game, IgdbGame? Entry, bool Failed = false, string Rule = "appid", string? Line = null);
+        PendingGame Game, RawgGame? Entry = null, string Rule = "none", string? Line = null, bool Failed = false);
 
-    // How a step takes an answer of IGDB's API.
-    enum Taken
+    // Asks RAWG about every game added by hand it was not asked about yet, 20 at a time, those that failed at earlier
+    // starts last, until none is left, RAWG stops or the library closes; before each chunk, the games a page waits for
+    // (K6). Each game is asked about at most once in a pass: one whose answer was dropped waits for the next pass.
+    async Task LinkHandAddedGamesAsync()
     {
-        Body, // a 200 within the cap, to be read
-        TooLarge, // a 200 over the cap
-        Unusable, // a status about the query, such as a 400 or a 422 (class 2)
-        End, // IGDB stopped (class 3), or is not to be asked now, or the library closed: the step ends
-    }
-
-    // How the step went, for its line in the log.
-    sealed class Tally
-    {
-        public int Asked, Linked, None, Requests;
-    }
-
-    // Asks IGDB about every Steam game it was not asked about yet, 250 at a time, those that failed at earlier starts
-    // last, until none is left, IGDB stops or the library closes; before each chunk, the games added by hand a page
-    // waits for (K6). Each game is asked at most once in a pass: one whose answer was dropped waits for the next pass.
-    async Task LinkSteamGamesAsync(HashSet<long> searched)
-    {
-        if (!IsUsable(OnlineSource.Igdb)) return;
-        var tally = new Tally();
+        if (!IsUsable(OnlineSource.Rawg)) return;
         var asked = new HashSet<long>();
-        while (!Online.IsStopped(OnlineSource.Igdb) && await SearchWaitedForAsync(searched).ConfigureAwait(false) &&
-            NextSteamGames(asked) is { Count: > 0 } games)
+        while (!Online.IsStopped(OnlineSource.Rawg) && await LinkWaitedForAsync(asked).ConfigureAwait(false) &&
+            NextHandAddedGames(asked) is { Count: > 0 } games)
         {
             asked.UnionWith(games.Select(game => game.Id));
-            tally.Asked += games.Count;
-            if (!await LinkAsync(games, tally).ConfigureAwait(false)) break;
-        }
-        if (tally.Asked == 0) return;
-        lock (_gate)
-        {
-            if (!_disposed)
+            var outcomes = new List<Outcome>();
+            var going = true;
+            foreach (var game in games)
             {
-                Note($"Online: IGDB linked {tally.Linked} of {tally.Asked} Steam game(s) in {tally.Requests} request(s); " +
-                    $"{tally.None} have no IGDB record.");
+                (var outcome, going) = await MatchAsync(game).ConfigureAwait(false);
+                if (outcome is { } came) outcomes.Add(came);
+                if (!going) break;
             }
+            // What was settled before the step ended is written all the same; the rest stays as it was.
+            if (!Write(outcomes) || !going) break;
         }
     }
 
-    // The next Steam games to ask about, as many as one query names, less those asked in this pass and those skipped
-    // for the run; null once the library is closed.
-    List<SteamPending>? NextSteamGames(HashSet<long> asked)
+    // The games a page waits for (K6), each asked about alone and written at once, so that the page does not wait for a
+    // chunk; one asked about in this pass already, or no longer waiting for its link, is let go. False when the step is
+    // to end.
+    async Task<bool> LinkWaitedForAsync(HashSet<long> asked)
     {
-        var skipped = Online.Skipped(OnlineSource.Igdb);
-        var games = new List<SteamPending>();
+        while (!Online.IsStopped(OnlineSource.Rawg) && Online.NextPriority() is { } id)
+        {
+            if (asked.Contains(id) || PendingHandAdded(id) is not { } game) continue;
+            asked.Add(id);
+            var (outcome, goOn) = await MatchAsync(game).ConfigureAwait(false);
+            if (outcome is { } came && !Write([came])) return false;
+            if (!goOn) return false;
+        }
+        return true;
+    }
+
+    // The next games to ask about, as many as a chunk holds, less those asked about in this pass and those skipped for
+    // the run; null once the library is closed.
+    List<PendingGame>? NextHandAddedGames(HashSet<long> asked)
+    {
+        var skipped = Online.Skipped(OnlineSource.Rawg);
+        var games = new List<PendingGame>();
         lock (_gate)
         {
             if (_disposed) return null;
-            using var command = Command(PendingSteamGames);
+            using var command = Command(PendingHandAddedGames);
             using var reader = command.ExecuteReader();
-            while (games.Count < Igdb.Batch && reader.Read())
+            while (games.Count < AskedAtOnce && reader.Read())
             {
                 var id = reader.GetInt64(0);
-                if (!asked.Contains(id) && !skipped.Contains(id))
-                    games.Add(new(id, reader.GetString(1), reader.GetString(2), StampFrom(reader, 3)));
+                if (!asked.Contains(id) && !skipped.Contains(id)) games.Add(new(id, reader.GetString(1), StampFrom(reader, 2)));
             }
         }
         return games;
     }
 
-    // Asks which IGDB games the Steam apps of these games are, then what IGDB has on those, and writes what it found.
-    // An answer that may have been cut short, or that is over the size cap, is asked again in halves (R4). False when
-    // the step is to end: IGDB stopped, is not to be asked now, or the library closed. What was settled before that is
-    // written all the same.
-    async Task<bool> LinkAsync(List<SteamPending> games, Tally tally)
+    // A game added by hand with its stamp, while RAWG was not asked about it yet; null for any other game, and once the
+    // library is closed.
+    PendingGame? PendingHandAdded(long id)
     {
-        var (answer, taken, generation) = await AskForStepAsync(
-            "external_games", Igdb.ExternalGames(games.Select(game => game.AppId)), tally).ConfigureAwait(false);
-        var entries = taken == Taken.Body ? Igdb.ReadExternalGames(answer.Body!) : null;
-        if (taken == Taken.Body && entries is null) taken = Taken.Unusable;
-        if (taken == Taken.End) return false;
-        if (taken == Taken.TooLarge && games.Count > 1)
+        lock (_gate)
         {
-            NoteIfOpen($"Online: the IGDB answer for {About(games)} was over {WebSource.Cap >> 20} MB; asked again in halves.");
-            return await InHalves().ConfigureAwait(false);
+            if (_disposed) return null;
+            using var command = Command(PendingHandAddedGame, ("$id", id));
+            using var reader = command.ExecuteReader();
+            return reader.Read() ? new(id, reader.GetString(1), StampFrom(reader, 2)) : null;
         }
-        if (taken != Taken.Body)
-        {
-            var goOn = Unusable(About(games), answer, generation);
-            return Write([.. games.Select(game => new Outcome(game, null, Failed: true))], tally) && goOn;
-        }
-
-        Online.AnswerRead(OnlineSource.Igdb);
-        if (entries!.Count >= Igdb.Limit && games.Count > 1)
-        {
-            // Nothing of it is kept: an app id with no entry in it may only have been cut off (R4).
-            NoteIfOpen($"Online: the IGDB answer for {About(games)} may be cut short ({entries.Count} entries); asked again in halves.");
-            return await InHalves().ConfigureAwait(false);
-        }
-
-        // The IGDB games of each app id. One with none, in an answer shorter than its limit, is a Steam app IGDB has no
-        // record of. A single app id at the limit keeps the entries it got.
-        var ofApp = entries.ToLookup(entry => entry.AppId, entry => entry.Game);
-        var candidates = games.ToDictionary(game => game.Id, game => ofApp[game.AppId].Distinct().ToList());
-        var found = new Dictionary<long, IgdbGame>();
-        var answered = new HashSet<long>(); // the ids asked in an answer that was read
-        var failed = new HashSet<long>(); // the ids asked in an answer that could not be used
-        var going = true;
-        foreach (var ids in candidates.Values.SelectMany(each => each).Distinct().Order().Chunk(Igdb.Batch))
-        {
-            if (!(going = await DescribeAsync([.. ids]).ConfigureAwait(false))) break;
-        }
-
-        var outcomes = new List<Outcome>();
-        foreach (var game in games)
-        {
-            var its = candidates[game.Id];
-            if (its.Count == 0) outcomes.Add(new(game, null));
-            else if (its.Any(failed.Contains)) outcomes.Add(new(game, null, Failed: true));
-            // C7 picks; a game the answer did not name is taken only when none of them was named.
-            else if (its.All(answered.Contains))
-            {
-                outcomes.Add(new(game, Igdb.Pick(its.Select(id =>
-                    found.GetValueOrDefault(id) ?? new(id, null, null, null, null, null, [], Ratings: -1))) with
-                {
-                    SteamAppId = game.AppId,
-                }));
-            }
-            // Otherwise the step ended before its games were asked about: it stays as it was, to be asked again.
-        }
-        return Write(outcomes, tally) && going;
-
-        async Task<bool> InHalves()
-        {
-            var half = games.Count / 2;
-            return await LinkAsync(games[..half], tally).ConfigureAwait(false) &&
-                await LinkAsync(games[half..], tally).ConfigureAwait(false);
-        }
-
-        // Asks what IGDB has on these games, and keeps what came. An answer over the size cap is asked again in
-        // halves, down to single games. False when the step is to end.
-        async Task<bool> DescribeAsync(List<long> ids)
-        {
-            var (answer, taken, generation) = await AskForStepAsync("games", Igdb.Games(ids), tally).ConfigureAwait(false);
-            var described = taken == Taken.Body ? Igdb.ReadGames(answer.Body!) : null;
-            if (taken == Taken.Body && described is null) taken = Taken.Unusable;
-            if (taken == Taken.End) return false;
-            if (taken == Taken.TooLarge && ids.Count > 1)
-            {
-                NoteIfOpen($"Online: the IGDB answer for {About(Asking(ids))} was over {WebSource.Cap >> 20} MB; asked again in halves.");
-                var half = ids.Count / 2;
-                return await DescribeAsync(ids[..half]).ConfigureAwait(false) &&
-                    await DescribeAsync(ids[half..]).ConfigureAwait(false);
-            }
-            if (taken != Taken.Body)
-            {
-                failed.UnionWith(ids);
-                return Unusable(About(Asking(ids)), answer, generation);
-            }
-
-            Online.AnswerRead(OnlineSource.Igdb);
-            answered.UnionWith(ids);
-            foreach (var game in described!)
-            {
-                if (ids.Contains(game.Id)) found[game.Id] = game;
-            }
-            return true;
-        }
-
-        // The games of the chunk that one of these IGDB games may be.
-        List<SteamPending> Asking(List<long> ids) => [.. games.Where(game => candidates[game.Id].Any(ids.Contains))];
     }
 
-    // A request of the step to IGDB's API, and how the step takes its answer. The key generation it is sent under is
-    // read just before, for the breaker's stop: AskIgdbAsync does not give it back.
-    async Task<(WebAnswer Answer, Taken Taken, long Generation)> AskForStepAsync(string endpoint, string query, Tally tally)
+    // Searches RAWG for the game by its name, picks what it is linked to (Rawg.Pick), and asks what RAWG has on that.
+    // The one stamp the game came with covers both requests. The outcome is null when nothing was settled; GoOn is
+    // false when the step is to end.
+    async Task<(Outcome? Outcome, bool GoOn)> MatchAsync(PendingGame game)
     {
-        var generation = Online.Generation(OnlineSource.Igdb);
-        var answer = await AskIgdbAsync(endpoint, query, interactive: false).ConfigureAwait(false);
-        // An answer from elsewhere is Twitch's, which gave no token, or none at all: nothing was sent.
-        if (answer.Address?.Host != IgdbHost) return (answer, Taken.End, generation);
-        tally.Requests++;
-        return (answer, answer switch
+        // A name of signs alone is no name to search by or to compare: as if the search had found nothing.
+        if (Rawg.Normalise(game.Name).Length == 0)
         {
-            { Result: WebResult.Ok } => Taken.Body,
-            { Result: WebResult.TooLarge } => Taken.TooLarge,
-            // About the query, which the launcher wrote, and never IGDB saying it has nothing: a 400, a 422 (class 2).
-            { Result: WebResult.Status, Status: not (401 or 403) } => Taken.Unusable,
-            // A refused key, no answer in time, no connection, a failing service, too many requests: AskIgdbAsync
-            // stopped IGDB (class 3). Or the library closed.
-            _ => Taken.End,
-        }, generation);
+            return (new Outcome(game,
+                Line: $"Online: \"{game.Name}\" not linked to RAWG: no result (its name has nothing to search by)."), true);
+        }
+
+        // The key generation the requests are sent under is read just before them, for the breaker's stop: AskAsync
+        // does not give it back.
+        var generation = Online.Generation(OnlineSource.Rawg);
+        var answer = await AskAsync(OnlineSource.Rawg, key => Rawg.SearchRequest(key, game.Name), interactive: false)
+            .ConfigureAwait(false);
+        if (EndsStep(OnlineSource.Rawg, answer)) return (null, false);
+        if (answer.Body is not { } list || Rawg.ReadSearch(list) is not { } found) return Failed();
+
+        var (entry, rule, candidates) = Rawg.Pick(game.Name, found);
+        RawgGame? details = null;
+        if (entry is not null)
+        {
+            answer = await AskAsync(OnlineSource.Rawg, key => Rawg.GameRequest(key, entry.Id), interactive: false)
+                .ConfigureAwait(false);
+            if (EndsStep(OnlineSource.Rawg, answer)) return (null, false);
+            if (answer.Body is not { } body || (details = Rawg.ReadGame(body, entry.Id)) is null) return Failed();
+        }
+
+        Online.GameAnswered(OnlineSource.Rawg); // only now: an answered search alone clears nothing
+        return (new Outcome(game, details, rule, LinkLine(game, details, rule, candidates)), true);
+
+        (Outcome?, bool) Failed() => (new Outcome(game, Failed: true), Unusable(game, answer, generation));
     }
 
-    // An answer that could not be used (class 2) leaves the games it was about as they were: they are skipped for the
-    // rest of the run, and asked again at the next start, after the others. The third such answer in a row stops IGDB
-    // for the run (the breaker): false then.
-    bool Unusable(string about, WebAnswer answer, long generation)
+    // An answer that could not be used (class 2) leaves the game it was about as it was: it is skipped for the rest of
+    // the run, and asked about again at the next start, after the others. The third game in a row that it happens to
+    // stops RAWG for the run (the breaker): false then.
+    bool Unusable(PendingGame game, WebAnswer answer, long generation)
     {
-        NoteIfOpen($"Online: an IGDB answer about {about} could not be read ({answer}); asked again at the next start, after the others.");
-        if (Online.AnswerUnusable(OnlineSource.Igdb) < UnusableAtMost) return true;
-        Stop(OnlineSource.Igdb, OnlineFailure.Error, generation, $"{UnusableAtMost} answers in a row could not be read ({answer})");
+        NoteIfOpen($"Online: a RAWG answer about \"{game.Name}\" could not be read ({answer}); asked again at the next start, after the others.");
+        if (Online.GameFailed(OnlineSource.Rawg) < FailedAtMost) return true;
+        Stop(OnlineSource.Rawg, OnlineFailure.Error, generation, $"{FailedAtMost} games in a row could not be read ({answer})");
         return false;
     }
 
-    // Writes what the step came to, at most 100 games to a transaction. Each game's answer is written only while its
-    // link stamp is still the one read before it was asked about (R2), and only for a game still in the library (R3);
-    // its link and what IGDB has on it together, under one check (3b). A failure is never written as anything IGDB
-    // said: the game is skipped for the rest of the run, and counts one more failed start, under the same check.
-    // OnlineDataChanged names the games each transaction linked or found none for; nothing written raises Changed,
-    // since no tile shows any of it (K5, S3). A link by name is told in the log once it is written. False once the
-    // library is closed.
-    bool Write(List<Outcome> outcomes, Tally tally)
+    // What the log says of a link: `"Doom" linked to RAWG 2454 "DOOM (2016)" (2016): exact name, 3 candidate(s); has a
+    // description, a developer, a release date, 2 genre(s).`, where the candidates are the games found with its name;
+    // "…: first result; has …"; or "…: no result."
+    static string LinkLine(PendingGame game, RawgGame? entry, string rule, int candidates)
     {
-        foreach (var outcome in outcomes.Where(outcome => outcome.Failed)) Online.Skip(OnlineSource.Igdb, outcome.Game.Id);
-        foreach (var batch in outcomes.Chunk(WrittenAtOnce))
+        if (entry is null) return $"Online: \"{game.Name}\" not linked to RAWG: no result.";
+        string?[] has =
+        [
+            entry.Summary is null ? null : "a description",
+            entry.Developer is null ? null : "a developer",
+            entry.Released is null ? null : "a release date",
+            entry.Genres.Count == 0 ? null : $"{entry.Genres.Count} genre(s)",
+        ];
+        var known = string.Join(", ", has.OfType<string>());
+        return $"Online: \"{game.Name}\" linked to RAWG {entry.Id} \"{entry.Name}\"" +
+            $"{(entry.Released is { } released ? $" ({released.Year})" : "")}: " +
+            $"{(rule == "exact" ? $"exact name, {candidates} candidate(s)" : "first result")}; " +
+            $"has {(known.Length == 0 ? "nothing more" : known)}.";
+    }
+
+    // Writes what the step came to, in one transaction. Each game's answer is written only while its link stamp is
+    // still the one read before it was asked about (R2), and only for a game still in the library (R3); its link and
+    // what RAWG has on it together, under one check (3b). A failure is never written as anything RAWG said: the game is
+    // skipped for the rest of the run, and counts one more failed start, under the same check. OnlineDataChanged names
+    // the games linked or found none for; nothing written raises Changed, since no tile shows any of it (K5, S3). A
+    // link is told in the log once it is written. False once the library is closed.
+    bool Write(List<Outcome> outcomes)
+    {
+        foreach (var outcome in outcomes.Where(outcome => outcome.Failed)) Online.Skip(OnlineSource.Rawg, outcome.Game.Id);
+        var written = new List<long>();
+        lock (_gate)
         {
-            var written = new List<long>();
-            lock (_gate)
+            if (_disposed) return false;
+            using var transaction = _db.BeginTransaction();
+            foreach (var (game, entry, rule, line, failed) in outcomes)
             {
-                if (_disposed) return false;
-                using var transaction = _db.BeginTransaction();
-                foreach (var (game, entry, failed, rule, line) in batch)
+                if (StampOf(game.Id) != game.Stamp) continue; // its link changed while it was asked about
+                if (failed)
                 {
-                    if (StampOf(game.Id) != game.Stamp) continue; // its link changed while it was asked about
-                    if (failed)
-                    {
-                        Execute(
-                            """
-                            INSERT INTO online (game_id, failed_runs) SELECT $id, 1 WHERE EXISTS (SELECT 1 FROM games WHERE id = $id)
-                            ON CONFLICT (game_id) DO UPDATE SET failed_runs = failed_runs + 1
-                            """,
-                            ("$id", game.Id));
-                        continue;
-                    }
-                    if (WriteLink(game.Id, entry, rule) == 0) continue; // no longer in the library
-                    written.Add(game.Id);
-                    if (entry is null) tally.None++;
-                    else tally.Linked++;
-                    if (line is not null) Note(line);
+                    Execute(
+                        """
+                        INSERT INTO online (game_id, failed_runs) SELECT $id, 1 WHERE EXISTS (SELECT 1 FROM games WHERE id = $id)
+                        ON CONFLICT (game_id) DO UPDATE SET failed_runs = failed_runs + 1
+                        """,
+                        ("$id", game.Id));
+                    continue;
                 }
-                transaction.Commit();
+                if (WriteLink(game.Id, entry, rule) == 0) continue; // no longer in the library
+                written.Add(game.Id);
+                if (line is not null) Note(line);
             }
-            if (written.Count > 0) OnlineDataChanged?.Invoke(written);
+            transaction.Commit();
         }
+        if (written.Count > 0) OnlineDataChanged?.Invoke(written);
         return true;
     }
 
-    // Callers hold _gate, in a transaction. The game's link by the rule that found it and what IGDB has on it, or none:
-    // what it had before goes, its genres too, and its failed starts are forgotten. Its name stays its own (AC 22). 0
-    // when the game is no longer in the library.
-    int WriteLink(long game, IgdbGame? entry, string rule)
+    // Callers hold _gate, in a transaction. The game's link by the rule that found it and what RAWG has on it, or none:
+    // what it had before goes, its genres too, and its failed starts are forgotten. Its name stays its own (AC 22). The
+    // day of the release is kept as its midnight in UTC, so that no time zone moves it (N10). 0 when the game is no
+    // longer in the library.
+    int WriteLink(long game, RawgGame? entry, string rule)
     {
         var rows = Execute(
             """
-            INSERT INTO online (game_id, link_rule, igdb_id, steam_app_id, summary, developer, released, failed_runs)
-            SELECT $id, $rule, $igdb, $app, $summary, $developer, $released, 0 WHERE EXISTS (SELECT 1 FROM games WHERE id = $id)
+            INSERT INTO online (game_id, link_rule, rawg_id, rawg_name, summary, developer, released, failed_runs)
+            SELECT $id, $rule, $rawg, $name, $summary, $developer, $released, 0 WHERE EXISTS (SELECT 1 FROM games WHERE id = $id)
             ON CONFLICT (game_id) DO UPDATE SET
-                link_rule = excluded.link_rule, igdb_id = excluded.igdb_id, steam_app_id = excluded.steam_app_id,
+                link_rule = excluded.link_rule, rawg_id = excluded.rawg_id, rawg_name = excluded.rawg_name,
                 summary = excluded.summary, developer = excluded.developer, released = excluded.released, failed_runs = 0
             """,
-            ("$id", game), ("$rule", entry is null ? "none" : rule), ("$igdb", (object?)entry?.Id ?? DBNull.Value),
-            ("$app", (object?)entry?.SteamAppId ?? DBNull.Value), ("$summary", (object?)entry?.Summary ?? DBNull.Value),
+            ("$id", game), ("$rule", rule), ("$rawg", (object?)entry?.Id ?? DBNull.Value),
+            ("$name", (object?)entry?.Name ?? DBNull.Value), ("$summary", (object?)entry?.Summary ?? DBNull.Value),
             ("$developer", (object?)entry?.Developer ?? DBNull.Value),
-            ("$released", (object?)entry?.Released ?? DBNull.Value));
+            ("$released", entry?.Released is { } day
+                ? new DateTimeOffset(day, TimeOnly.MinValue, TimeSpan.Zero).ToUnixTimeSeconds()
+                : DBNull.Value));
         if (rows == 0) return 0;
         Execute("DELETE FROM game_genres WHERE game_id = $id", ("$id", game));
         foreach (var genre in entry?.Genres ?? [])
@@ -932,17 +686,13 @@ public sealed partial class Library
     // Callers hold _gate. A game with no row has the stamp (0, null, null).
     LinkStamp StampOf(long game)
     {
-        using var command = Command("SELECT generation, link_rule, igdb_id FROM online WHERE game_id = $id", ("$id", game));
+        using var command = Command("SELECT generation, link_rule, rawg_id FROM online WHERE game_id = $id", ("$id", game));
         using var reader = command.ExecuteReader();
         return reader.Read() ? StampFrom(reader, 0) : default;
     }
 
     static LinkStamp StampFrom(SqliteDataReader row, int at) =>
         new(row.GetInt64(at), row[at + 1] as string, row.IsDBNull(at + 2) ? null : row.GetInt64(at + 2));
-
-    // The games an answer was about, for the log: "Portal 2", or 250 Steam game(s). A search is about one game.
-    static string About(IReadOnlyCollection<PendingGame> games) =>
-        games.Count == 1 ? $"\"{games.First().Name}\"" : $"{games.Count} Steam game(s)";
 
     // A line of a step in the log, unless the library is closed (R7).
     void NoteIfOpen(string message)
@@ -953,145 +703,34 @@ public sealed partial class Library
         }
     }
 
-    // --- IGDB for games added by hand (step 3 of "The Pass"): linked by a search of their names (AC 19), which brings
-    // what IGDB has on each game found, so one request each. Their names are never changed by it (AC 22).
-
-    // The games added by hand searched before what was found is written, at most.
-    const int SearchedAtOnce = 20;
-
-    // Searches IGDB for every game added by hand it was not asked about yet, 20 at a time, those that failed at earlier
-    // starts last, until none is left, IGDB stops or the library closes; before each chunk, the games a page waits for
-    // (K6). Each game is searched at most once in a pass.
-    async Task LinkHandAddedGamesAsync(HashSet<long> searched)
-    {
-        if (!IsUsable(OnlineSource.Igdb)) return;
-        var tally = new Tally();
-        while (!Online.IsStopped(OnlineSource.Igdb) && await SearchWaitedForAsync(searched).ConfigureAwait(false) &&
-            NextHandAddedGames(searched) is { Count: > 0 } games)
-        {
-            searched.UnionWith(games.Select(game => game.Id));
-            var outcomes = new List<Outcome>();
-            var going = true;
-            foreach (var game in games)
-            {
-                var (outcome, goOn) = await SearchAsync(game, tally).ConfigureAwait(false);
-                if (outcome is { } came) outcomes.Add(came);
-                if (!(going = goOn)) break;
-            }
-            // What was settled before the step ended is written all the same; the rest stays as it was.
-            if (!Write(outcomes, tally) || !going) break;
-        }
-    }
-
-    // The games a page waits for (K6), each searched alone and written at once, so that the page does not wait for a
-    // chunk; one searched in this pass already, or no longer waiting for its link, is let go. False when the step is
-    // to end.
-    async Task<bool> SearchWaitedForAsync(HashSet<long> searched)
-    {
-        var tally = new Tally(); // not the Steam step's: its line counts Steam games alone
-        while (!Online.IsStopped(OnlineSource.Igdb) && Online.NextPriority() is { } id)
-        {
-            if (searched.Contains(id) || PendingHandAdded(id) is not { } game) continue;
-            searched.Add(id);
-            var (outcome, goOn) = await SearchAsync(game, tally).ConfigureAwait(false);
-            if (outcome is { } came && !Write([came], tally)) return false;
-            if (!goOn) return false;
-        }
-        return true;
-    }
-
-    // The next games added by hand to search, as many as a chunk holds, less those searched in this pass and those
-    // skipped for the run; null once the library is closed.
-    List<HandAddedPending>? NextHandAddedGames(HashSet<long> searched)
-    {
-        var skipped = Online.Skipped(OnlineSource.Igdb);
-        var games = new List<HandAddedPending>();
-        lock (_gate)
-        {
-            if (_disposed) return null;
-            using var command = Command(PendingHandAddedGames);
-            using var reader = command.ExecuteReader();
-            while (games.Count < SearchedAtOnce && reader.Read())
-            {
-                var id = reader.GetInt64(0);
-                if (!searched.Contains(id) && !skipped.Contains(id)) games.Add(new(id, reader.GetString(1), StampFrom(reader, 2)));
-            }
-        }
-        return games;
-    }
-
-    // A game added by hand with its stamp, while IGDB was not asked about it yet; null for any other game, and once the
-    // library is closed.
-    HandAddedPending? PendingHandAdded(long id)
-    {
-        lock (_gate)
-        {
-            if (_disposed) return null;
-            using var command = Command(PendingHandAddedGame, ("$id", id));
-            using var reader = command.ExecuteReader();
-            return reader.Read() ? new(id, reader.GetString(1), StampFrom(reader, 2)) : null;
-        }
-    }
-
-    // Searches IGDB for the game by its name, and picks what it is linked to (Igdb.Pick). The outcome is null when
-    // nothing was settled; GoOn is false when the step is to end: IGDB stopped, is not to be asked now, or the library
-    // closed.
-    async Task<(Outcome? Outcome, bool GoOn)> SearchAsync(HandAddedPending game, Tally tally)
-    {
-        // ponytail: a name of " and \ alone, which the search would be sent without, is linked to nothing with no
-        // request, as a search that found nothing. Search by its normalised name if such names ever need a link.
-        if (Igdb.Search(game.Name) is not { } query)
-        {
-            return (new Outcome(game, null, Rule: "none",
-                Line: $"Online: \"{game.Name}\" not linked to IGDB: no result (its name has nothing to search by)."), true);
-        }
-
-        var (answer, taken, generation) = await AskForStepAsync("games", query, tally).ConfigureAwait(false);
-        var found = taken == Taken.Body ? Igdb.ReadGames(answer.Body!) : null;
-        if (taken == Taken.Body && found is null) taken = Taken.Unusable;
-        if (taken == Taken.End) return (null, false);
-        // An answer that cannot be read, a status about the query, or one over the cap: about this game alone, so
-        // halving cannot help (class 2).
-        if (taken != Taken.Body) return (new Outcome(game, null, Failed: true), Unusable(About([game]), answer, generation));
-
-        Online.AnswerRead(OnlineSource.Igdb);
-        var (entry, rule, candidates) = Igdb.Pick(game.Name, found!);
-        return (new Outcome(game, entry, Rule: rule, Line: LinkLine(game, entry, rule, candidates)), true);
-    }
-
-    // What the log says of a link by name: `"Doom" linked to IGDB 7351 "DOOM" (2016): exact name, 3 candidate(s).`,
-    // where the candidates are the games found with its name; "…: first result."; or "…: no result."
-    static string LinkLine(HandAddedPending game, IgdbGame? entry, string rule, int candidates)
-    {
-        if (entry is null) return $"Online: \"{game.Name}\" not linked to IGDB: no result.";
-        var name = entry.Name is { } named ? $" \"{named}\"" : "";
-        var year = entry.Released is { } released ? $" ({DateTimeOffset.FromUnixTimeSeconds(released).UtcDateTime.Year})" : "";
-        return $"Online: \"{game.Name}\" linked to IGDB {entry.Id}{name}{year}: " +
-            (rule == "exact" ? $"exact name, {candidates} candidate(s)." : "first result.");
-    }
-
     // --- What the online sources found.
 
     /// <summary>
-    /// What the online sources found about <paramref name="game"/>: IGDB's description, in English, its developers,
-    /// the day of its first release, its genres, and how it is linked to IGDB. Only what is known: what IGDB did not
+    /// What the online sources found about <paramref name="game"/>: RAWG's description, in English, its developers, the
+    /// day of its release, its genres, and how and to what it is linked at RAWG. Only what is known: what RAWG did not
     /// say is null. Nothing is asked of any source. Once the library is closed, nothing is known.
     /// </summary>
     public GameInfo GetInfo(Game game)
     {
         lock (_gate)
         {
-            if (_disposed) return new(null, null, null, [], LinkState.NotAsked);
+            if (_disposed) return new(null, null, null, [], LinkState.NotAsked, null);
             string? rule = null, summary = null, developer = null;
-            long? released = null;
+            DateOnly? released = null;
+            RawgEntry? entry = null;
             using (var command = Command(
-                "SELECT link_rule, summary, developer, released FROM online WHERE game_id = $id", ("$id", game.Id)))
+                "SELECT link_rule, summary, developer, released, rawg_id, rawg_name FROM online WHERE game_id = $id",
+                ("$id", game.Id)))
             using (var reader = command.ExecuteReader())
             {
                 if (reader.Read())
                 {
                     (rule, summary, developer) = (reader[0] as string, reader[1] as string, reader[2] as string);
-                    released = reader.IsDBNull(3) ? null : reader.GetInt64(3);
+                    // In UTC, as it was written: read in the player's time zone, midnight would be the day before west
+                    // of Greenwich (N10).
+                    if (reader[3] is long seconds)
+                        released = DateOnly.FromDateTime(DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime);
+                    if (reader[4] is long id && reader[5] is string name) entry = new(id, name, released?.Year);
                 }
             }
             var genres = new List<Genre>();
@@ -1105,25 +744,22 @@ public sealed partial class Library
             {
                 while (reader.Read()) genres.Add(new(reader.GetInt64(0), reader.GetString(1)));
             }
-            // A date in UTC, as IGDB means it: read in the player's time zone, a release at 23:30 UTC would move to
-            // the next day east of Greenwich (N10).
             return new(
-                summary is "" ? null : summary, developer is "" ? null : developer,
-                released is { } seconds ? DateOnly.FromDateTime(DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime) : null,
-                genres,
+                summary is "" ? null : summary, developer is "" ? null : developer, released, genres,
                 rule switch
                 {
-                    "appid" or "exact" or "first" => LinkState.Linked, // by the pass, by one rule or another
+                    "exact" or "first" => LinkState.Linked, // by the pass, by one rule or the other
                     "none" => LinkState.NoMatch,
                     "player" => LinkState.LinkedByPlayer,
                     "unlinked" => LinkState.UnlinkedByPlayer,
                     _ => LinkState.NotAsked,
-                });
+                },
+                entry);
         }
     }
 
     /// <summary>
-    /// The genres at least one game of the library has, whatever its view, by IGDB's id. Empty while no game has any,
+    /// The genres at least one game of the library has, whatever its view, by RAWG's id. Empty while no game has any,
     /// and once the library is closed.
     /// </summary>
     public IReadOnlyList<Genre> GetGenres()
@@ -1144,35 +780,31 @@ public sealed partial class Library
     static string RowOf(OnlineKey key) => key switch
     {
         OnlineKey.SteamGridDb => "sgdb_key",
-        OnlineKey.TwitchClientId => "twitch_client_id",
-        OnlineKey.TwitchClientSecret => "twitch_secret",
+        OnlineKey.Rawg => "rawg_key",
         _ => throw new ArgumentOutOfRangeException(nameof(key)),
     };
 
     static string StateRowOf(OnlineSource source) => source switch
     {
         OnlineSource.SteamGridDb => "sgdb_key_state",
-        OnlineSource.Igdb => "igdb_key_state",
+        OnlineSource.Rawg => "rawg_key_state",
         _ => throw new ArgumentOutOfRangeException(nameof(source)),
     };
 
     static OnlineSource SourceOf(OnlineKey key) =>
-        key == OnlineKey.SteamGridDb ? OnlineSource.SteamGridDb : OnlineSource.Igdb;
+        key == OnlineKey.SteamGridDb ? OnlineSource.SteamGridDb : OnlineSource.Rawg;
 
-    static OnlineKey[] KeysOf(OnlineSource source) => source switch
+    // The key a source needs; none for the Steam store.
+    static OnlineKey? KeyOf(OnlineSource source) => source switch
     {
-        OnlineSource.SteamGridDb => [OnlineKey.SteamGridDb],
-        OnlineSource.Igdb => [OnlineKey.TwitchClientId, OnlineKey.TwitchClientSecret],
-        _ => [],
+        OnlineSource.SteamGridDb => OnlineKey.SteamGridDb,
+        OnlineSource.Rawg => OnlineKey.Rawg,
+        _ => null,
     };
 
-    // For the log, as Settings names them.
-    static string NameOf(OnlineKey key) => key switch
-    {
-        OnlineKey.SteamGridDb => "SteamGridDB key",
-        OnlineKey.TwitchClientId => "Twitch Client ID",
-        _ => "Twitch Client Secret",
-    };
+    // The key of a source, for the log, as Settings names it.
+    static string NameOf(OnlineSource source) =>
+        source == OnlineSource.SteamGridDb ? "SteamGridDB key" : "RAWG key";
 
     /// <summary>
     /// Takes the library in <paramref name="dataFolder"/> back from schema version 9 to 8, for a launcher from before

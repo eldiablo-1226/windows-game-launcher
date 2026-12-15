@@ -276,14 +276,15 @@ public sealed partial class Library : IDisposable
             game_id INTEGER PRIMARY KEY REFERENCES games (id) ON DELETE CASCADE,
             -- bookkeeping
             generation INTEGER NOT NULL DEFAULT 0,        -- bumped by Link, Unlink, Refresh data: older work is not written
-            failed_runs INTEGER NOT NULL DEFAULT 0,       -- orders the retry queue only; 0 again on a success or a new generation
-            -- link data (IGDB): cleared together by ClearLinkData
-            link_rule TEXT,      -- null: not asked; pass: 'appid' | 'exact' | 'first' | 'none'; player: 'player' | 'unlinked'
-            igdb_id INTEGER,
-            steam_app_id TEXT,                            -- the Steam app id IGDB records for the entry
-            summary TEXT,                                 -- IGDB's, English
+            failed_runs INTEGER NOT NULL DEFAULT 0,       -- orders the retry queue only; 0 again on a success or new generation
+            -- link data (RAWG), for games added by hand: cleared together by ClearLinkData. A Steam game has no link: its
+            -- developer and released are Steam's own (C14), and the rest stays null
+            link_rule TEXT,      -- null: not asked; pass: 'exact' | 'first' | 'none'; player: 'player' | 'unlinked'
+            rawg_id INTEGER,
+            rawg_name TEXT,                               -- the entry's name there
+            summary TEXT,                                 -- RAWG's description as plain text, English
             developer TEXT,                               -- the developers' names, ", "-joined
-            released INTEGER,                             -- first_release_date, Unix seconds, read as a UTC date (N10)
+            released INTEGER,                             -- the day of the release: its midnight in UTC, Unix seconds (N10)
             -- art data (SteamGridDB): link data for games added by hand; by app id, and kept, for Steam games (C11)
             sgdb_id INTEGER,                              -- SteamGridDB's game id, once found by name
             sgdb_cover_asked INTEGER NOT NULL DEFAULT 0,  -- the cover slot was settled: filled, not needed, or none to have
@@ -297,8 +298,8 @@ public sealed partial class Library : IDisposable
             PRIMARY KEY (game_id, language)
         ) STRICT, WITHOUT ROWID;
         CREATE TABLE genres (
-            id INTEGER PRIMARY KEY,                       -- IGDB's genre id
-            name TEXT NOT NULL                            -- IGDB's English name, shown when no translation exists
+            id INTEGER PRIMARY KEY,                       -- RAWG's genre id; Steam's genres are mapped onto them (C16)
+            name TEXT NOT NULL                            -- RAWG's English name, shown when no translation exists
         ) STRICT;
         CREATE TABLE game_genres (
             genre_id INTEGER NOT NULL REFERENCES genres (id),
@@ -455,7 +456,7 @@ public sealed partial class Library : IDisposable
     /// the launcher passes it, means: over HTTPS from Steam's public image CDN, and from nowhere else.
     /// </param>
     /// <param name="web">
-    /// What the requests to the online sources (SteamGridDB, IGDB and the Steam store) are sent through, in place of
+    /// What the requests to the online sources (SteamGridDB, RAWG and the Steam store) are sent through, in place of
     /// the network: for the tests. Null, as the launcher passes it, means the network itself, through one client per
     /// service, made at that service's first request, which follows no redirection and keeps no cookie. Nothing is
     /// sent to a source without its key, but to the Steam store, which needs none.
@@ -588,7 +589,7 @@ public sealed partial class Library : IDisposable
     /// case of the letters, in the order asked for (the recent view has its own). An empty search, or one of nothing
     /// but spaces, is every game. Games that are not installed are left out unless
     /// <paramref name="includeNotInstalled"/> asks for them. With a <paramref name="genre"/>, by its id, only the games
-    /// IGDB gives that genre.
+    /// of that genre.
     /// </summary>
     public IReadOnlyList<Game> GetGames(
         string search = "", SortOrder sort = SortOrder.Name, bool includeNotInstalled = false, View view = View.All,
@@ -686,7 +687,7 @@ public sealed partial class Library : IDisposable
     /// Adds a game by its executable. Its cover is <paramref name="coverImage"/>, copied into the data folder; or,
     /// with no image or one that cannot be shown, the icon of the executable; or, with no icon either, nothing.
     /// A cover that could not be made never keeps the game from being added: the log says why. Once the online sources
-    /// are started, IGDB is then asked about it by its name, in the background.
+    /// are started, RAWG is then asked about it by its name, in the background.
     /// </summary>
     /// <param name="arguments">Handed to the game at each launch exactly as given.</param>
     /// <param name="workingFolder">
@@ -727,7 +728,7 @@ public sealed partial class Library : IDisposable
             }
             result = new(Find(added), null);
         }
-        // Only now, with its cover written, may the online sources ask about it (R1): IGDB by its name, once they
+        // Only now, with its cover written, may the online sources ask about it (R1): RAWG by its name, once they
         // are started.
         AskOnlineAgain();
         return result;
@@ -774,7 +775,7 @@ public sealed partial class Library : IDisposable
             : !wasIcon && coverWas is not null && coverImage == Path.Combine(_covers, coverWas);
         // Outside the lock, as when adding. A new cover is a new file, never the old one written over.
         var (cover, isIcon) = keep ? (coverWas, wasIcon) : SaveCover(game.Id, name, path, coverImage);
-        // A new name does not link the game to IGDB again: its link stays as the pass or the player made it, and the
+        // A new name does not link the game to RAWG again: its link stays as the pass or the player made it, and the
         // player changes it on the game's page ("Not this game"). Nor does a link ever change the name (AC 22).
         lock (_gate)
         {
