@@ -20,7 +20,8 @@ public sealed class CoverOriginTests : IDisposable
     public CoverOriginTests()
     {
         _web = new(_time);
-        _library = Library.Open(Data, time: _time, web: _web);
+        // Never the player's Steam: there is none at the folder given.
+        _library = Library.Open(Data, time: _time, steamFolder: Path.Combine(_root, "Steam"), web: _web);
     }
 
     string Data => Path.Combine(_root, "data");

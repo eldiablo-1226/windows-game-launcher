@@ -1,11 +1,14 @@
 using System.Diagnostics;
+using System.Net;
 using GameLauncher.Core;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Time.Testing;
 
 namespace GameLauncher.Tests;
 
-// The hero art of Steam games: the wide picture across the top of a game's page. Steam is a made-up folder tree, as
-// in SteamTests, with Steam's cache of library pictures in it where a test puts one there.
+// Hero art: the wide picture across the top of a game's page. Steam is a made-up folder tree, as in SteamTests, with
+// Steam's cache of library pictures in it where a test puts one there. SteamGridDB and RAWG are FakeWeb, and are asked
+// only where a test saves a key.
 public sealed class HeroTests : IDisposable
 {
     readonly string _root = Directory.CreateTempSubdirectory("GameLauncherTests").FullName;
@@ -21,9 +24,20 @@ public sealed class HeroTests : IDisposable
 
     const string HeroAddresses = "https://shared.steamstatic.com/store_item_assets/steam/apps/";
 
+    // SteamGridDB and RAWG, made up: the games a search for each name finds, and SteamGridDB's pictures at each path.
+    readonly FakeWeb _web;
+    readonly Dictionary<string, (long Id, string Name)[]> _found = [];
+    readonly Dictionary<string, FakeWeb.Sgdb.Picture[]> _pictures = [];
+    readonly Dictionary<string, FakeWeb.Rawg.Record[]> _searches = [];
+    readonly List<IReadOnlyCollection<long>> _dataChanged = []; // every OnlineDataChanged, of every library opened
+    int _changed; // how many times Changed was raised
+
     public HeroTests()
     {
         SteamTests.WriteLibraryFoldersOf(Steam, Steam);
+        _web = new(_time);
+        _web.AnswerRawg(_searches);
+        _web.AnswerSteamGridDb(_found, _pictures);
         _library = Open();
     }
 
@@ -45,7 +59,12 @@ public sealed class HeroTests : IDisposable
                 return new TaskCompletionSource<byte[]>().Task;
             lock (_asked) _asked.Add(address.AbsoluteUri);
             return _heroArt(address);
-        });
+        }, _web);
+        library.OnlineDataChanged += ids =>
+        {
+            lock (_dataChanged) _dataChanged.Add(ids);
+        };
+        library.Changed += () => Interlocked.Increment(ref _changed);
         _opened.Add(library);
         return library;
     }
@@ -138,13 +157,312 @@ public sealed class HeroTests : IDisposable
     }
 
     [Fact]
-    public async Task A_game_added_by_hand_has_no_hero_art()
+    public async Task A_game_added_by_hand_has_no_hero_art_without_a_key()
     {
-        var game = _library.AddManualGame(Path.Combine(_root, "Hollow", "hollow.exe"), "Hollow").Game!;
+        var game = AddByHand("Hollow");
 
         Assert.Null(await _library.GetHeroAsync(game));
         Assert.Empty(Asked());
+        Assert.Empty(_web.Sent);
         Assert.False(Directory.Exists(Heroes));
+    }
+
+    // --- SteamGridDB's, for a game added by hand.
+
+    [Fact]
+    public async Task A_game_added_by_hand_gets_the_best_hero_art_of_the_usual_size_from_SteamGridDB_once()
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        var game = AddByHand("Hollow");
+        Knows("Hollow", 7, Hero("large.png", 50, 3840, 1240), Hero("low.png", 3), Hero("high.png", 9));
+        var picture = CoverTests.Png(96, 31, red: 200);
+        _web.On("cdn2.steamgriddb.com", "/hero/high.png", () => FakeWeb.Bytes(picture));
+
+        var hero = await Ask(game);
+
+        Assert.Equal(
+            [
+                "https://www.steamgriddb.com/api/v2/search/autocomplete/hollow",
+                "https://www.steamgriddb.com/api/v2/heroes/game/7?dimensions=1920x620,3840x1240&types=static&nsfw=false" +
+                    "&humor=false&epilepsy=false&mimes=image/png,image/jpeg",
+                "https://cdn2.steamgriddb.com/hero/high.png",
+            ],
+            _web.Sent.Select(request => request.Uri.AbsoluteUri));
+        Assert.Equal([hero!], SavedHeroes()); // and nothing half-written beside it
+        Assert.Matches($@"^{game.Id}-[0-9a-f]{{32}}\.png$", Path.GetFileName(hero));
+        Assert.Equal(picture, File.ReadAllBytes(hero!));
+        // The page is told, but no tile shows any of it.
+        Assert.Equal([game.Id], Assert.Single(_dataChanged));
+        Assert.Equal(0, _changed);
+        Assert.Contains("Online: \"Hollow\" has hero art from SteamGridDB (/api/v2/heroes/game/7): score 9, the highest of its " +
+            "2 candidate(s) of 1920x620 is 9.", Assert.Single(HeroLines()));
+        Assert.Empty(Asked()); // Steam has nothing to do with it
+
+        // From now on it is the launcher's own, in the next run too.
+        Assert.Equal(hero, await Ask(game));
+        Reopen();
+        Assert.Equal(hero, await Ask(game));
+        Assert.Equal(3, _web.Sent.Count);
+    }
+
+    [Theory]
+    [InlineData(false)] // SteamGridDB knows the game, and has no hero art of it
+    [InlineData(true)] // what it has cannot be shown
+    public async Task That_SteamGridDB_has_no_hero_art_for_a_game_is_kept_and_not_asked_again_in_any_run(bool unusable)
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        var game = AddByHand("Hollow");
+        Knows("Hollow", 7, unusable ? [Hero("a.png", 2), Hero("b.png", 1)] : []);
+        _web.On("cdn2.steamgriddb.com", "/", () => FakeWeb.Bytes("not a picture"u8.ToArray()));
+
+        Assert.Null(await Ask(game));
+        var sent = _web.Sent.Count;
+        Assert.Equal(unusable ? 4 : 2, sent);
+        Assert.Contains("Online: SteamGridDB has no hero art for \"Hollow\".", HeroLines()[^1]);
+        Assert.Equal("", Sql("SELECT sgdb_hero FROM online"));
+        Assert.Empty(_dataChanged); // there is nothing to ask again for
+
+        Assert.Null(await Ask(game));
+        Reopen();
+        Assert.Null(await Ask(game));
+        SaveKey(OnlineKey.Rawg); // a link may come now, and nothing waits for it any more
+        Assert.Null(await Ask(game));
+        Assert.Null(_library.Online.NextPriority());
+        Assert.Equal(sent, _web.Sent.Count);
+        Assert.Empty(SavedHeroes());
+    }
+
+    [Theory]
+    [InlineData("403")]
+    [InlineData("404")]
+    [InlineData("500")]
+    [InlineData("timeout")]
+    [InlineData("no connection")]
+    public async Task Hero_art_that_SteamGridDB_did_not_send_costs_its_page_the_run_and_nothing_else(string what)
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        var game = AddByHand("Hollow");
+        Knows("Hollow", 7, Hero("a.png", 2), Hero("b.png", 1));
+        _pictures["/grids/game/7"] = [new("https://cdn2.steamgriddb.com/grid/a.png", 600, 900)];
+        _web.On("cdn2.steamgriddb.com", "/hero/", what switch
+        {
+            "timeout" => FakeWeb.TimesOut,
+            "no connection" => FakeWeb.Unreachable,
+            _ => FakeWeb.Status((HttpStatusCode)int.Parse(what)),
+        });
+
+        Assert.Null(await Ask(game));
+        Assert.Null(await Ask(game));
+
+        Assert.Equal(["/api/v2/search/autocomplete/hollow", "/api/v2/heroes/game/7", "/hero/a.png"], Paths());
+        Assert.Contains("\"Hollow\" has no hero art; it is not asked for again until the launcher is next started (",
+            Assert.Single(HeroLines()));
+        Assert.Equal("7||0", Sql("SELECT sgdb_id || '|' || COALESCE(sgdb_hero, '') || '|' || failed_runs FROM online"));
+        Assert.Null(Sql("SELECT sgdb_hero FROM online")); // not that there is none
+        // SteamGridDB is not stopped for it: the game still gets its cover.
+        await Pass();
+        Assert.NotNull(_library.GetGames().Single().Cover);
+
+        Reopen();
+        _web.AnswerSteamGridDb(_found, _pictures); // it works again
+        Assert.Equal(FakeWeb.Art, File.ReadAllBytes((await Ask(game))!));
+    }
+
+    [Fact]
+    public async Task Hero_art_is_asked_for_again_in_the_same_run_once_a_refused_key_is_replaced()
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        var game = AddByHand("Hollow");
+        Knows("Hollow", 7, Hero("a.png"));
+        _web.On("www.steamgriddb.com", "/", FakeWeb.Status(HttpStatusCode.Unauthorized));
+        Assert.Null(await Ask(game));
+        Assert.Null(await Ask(game));
+        Assert.Single(_web.Sent); // not again with the refused one
+        Assert.Equal(KeyState.Refused, _library.GetKeyState(OnlineSource.SteamGridDb));
+
+        _web.AnswerSteamGridDb(_found, _pictures);
+        SaveKey(OnlineKey.SteamGridDb);
+
+        Assert.NotNull(await Ask(game));
+        Assert.DoesNotContain(HeroLines(), line => line.Contains("has no hero art"));
+    }
+
+    // --- The link it waits for (K6, 3b).
+
+    [Fact]
+    public async Task While_a_games_link_may_come_its_hero_art_waits_for_it_and_the_page_is_told_when_to_ask_again()
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        SaveKey(OnlineKey.Rawg);
+        var games = Enumerable.Range(1, 25).Select(at => AddByHand($"Game {at}")).ToList();
+        var last = games[^1];
+        _searches["Game 25"] = [new(19, "Hollow Knight (2017)")];
+        Knows("Hollow Knight", 7, Hero("a.png"));
+
+        Assert.Null(await Ask(last));
+        Assert.Empty(_web.Sent); // the online sources are not started yet
+
+        await Pass();
+        // It was looked for before all the others, and alone.
+        Assert.Equal("Game 25", FakeWeb.Rawg.SearchTerm(_web.Sent[0].Uri));
+        Assert.Equal([last.Id], _dataChanged[0]);
+        Assert.DoesNotContain(Paths(), path => path.Contains("/heroes/"));
+
+        Assert.NotNull(await Ask(last));
+        Assert.Equal(["/api/v2/heroes/game/7", "/hero/a.png"], Paths()[^2..]); // the game its cover was looked for by already
+        Assert.Equal(7L, Sql($"SELECT sgdb_id FROM online WHERE game_id = {last.Id}"));
+    }
+
+    [Theory]
+    [InlineData(false)] // RAWG cannot be reached, and stops for the run
+    [InlineData(true)] // its answer about this game cannot be read
+    public async Task A_page_whose_games_link_does_not_come_is_told_so_and_gets_its_hero_art_by_the_games_own_name(bool thisGameAlone)
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        SaveKey(OnlineKey.Rawg);
+        _web.FailAll(OnlineSource.Rawg, thisGameAlone ? FakeWeb.Status(HttpStatusCode.BadRequest) : FakeWeb.Unreachable);
+        var game = AddByHand("Hollow");
+        Knows("Hollow", 7, Hero("a.png"));
+
+        Assert.Null(await Ask(game)); // no one knows yet
+        await Pass();
+        Assert.Equal([game.Id], _dataChanged[0]);
+
+        Assert.Equal(FakeWeb.Art, File.ReadAllBytes((await Ask(game))!));
+        Assert.Single(_web.SentTo(OnlineSource.Rawg));
+        Assert.Equal("/api/v2/search/autocomplete/hollow", Paths()[1]);
+        Assert.Null(Sql("SELECT link_rule FROM online")); // RAWG is asked again at the next start
+    }
+
+    [Fact]
+    public async Task Hero_art_on_its_way_when_its_games_link_changes_is_dropped_and_looked_for_again_by_the_link()
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        var game = AddByHand("Hollow");
+        Knows("Hollow", 7, Hero("a.png"));
+        Knows("Hollow Knight", 8, Hero("b.png"));
+        var held = _web.Hold("cdn2.steamgriddb.com", "/hero/a.png");
+        var asked = _library.GetHeroAsync(game);
+        await _time.RunWithClock(held.Arrived, step: 250);
+
+        Sql("UPDATE online SET generation = 1, link_rule = 'player', rawg_id = 19, rawg_name = 'Hollow Knight', sgdb_id = NULL");
+        held.Release(FakeWeb.Bytes(CoverTests.Png(96, 31, red: 200)));
+        var hero = await _time.RunWithClock(asked, step: 250);
+
+        Assert.Equal(["/api/v2/search/autocomplete/hollow%20knight", "/api/v2/heroes/game/8", "/hero/b.png"], Paths().Skip(3));
+        Assert.Equal(FakeWeb.Art, File.ReadAllBytes(hero!));
+        Assert.Equal([hero!], SavedHeroes());
+        Assert.Equal(Path.GetFileName(hero), Sql("SELECT sgdb_hero FROM online"));
+    }
+
+    // --- SteamGridDB's, for a Steam game: only where Steam has none (R6).
+
+    [Fact]
+    public async Task A_Steam_game_gets_SteamGridDBs_hero_art_by_its_app_id_once_Steams_CDN_says_it_has_none()
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        var game = await Found(990000010, "Lantern Tides");
+        _heroArt = _ => Task.FromException<byte[]>(new HttpRequestException("404 (Not Found).", null, HttpStatusCode.NotFound));
+        _pictures["/heroes/steam/990000010"] = [Hero("a.jpg") with { Mime = "image/jpeg" }];
+
+        var hero = await Ask(game);
+
+        Assert.Equal([HeroAddresses + "990000010/library_hero.jpg"], Asked());
+        Assert.Equal(["/api/v2/heroes/steam/990000010", "/hero/a.jpg"], Paths());
+        Assert.Equal(FakeWeb.Art, File.ReadAllBytes(hero!));
+        Assert.Equal(".jpg", Path.GetExtension(hero));
+        Assert.Collection(HeroLines(),
+            line => Assert.EndsWith($"Steam has no hero art for \"Lantern Tides\" ({HeroAddresses}990000010/library_hero.jpg).", line),
+            line => Assert.EndsWith("Online: \"Lantern Tides\" has hero art from SteamGridDB (/api/v2/heroes/steam/990000010): " +
+                "score 0, the highest of its 1 candidate(s) of 1920x620 is 0.", line));
+
+        // It is kept, and neither is asked again, in the next run either.
+        Reopen();
+        Assert.Equal(hero, await Ask(game));
+        Assert.Single(Asked());
+        Assert.Equal(2, _web.Sent.Count);
+        // Steam's own comes before it, once Steam has one.
+        var cached = WriteCachedHero(990000010, "library_hero.jpg");
+        Assert.Equal(cached, await Ask(game));
+    }
+
+    [Fact]
+    public async Task That_neither_Steam_nor_SteamGridDB_has_hero_art_for_a_Steam_game_is_not_asked_of_SteamGridDB_again()
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        var game = await Found(990000010, "Lantern Tides");
+        _heroArt = _ => Task.FromException<byte[]>(new HttpRequestException("404 (Not Found).", null, HttpStatusCode.NotFound));
+
+        Assert.Null(await Ask(game));
+        Reopen();
+        Assert.Null(await Ask(game));
+
+        Assert.Equal(2, Asked().Count); // Steam may have one by the next run
+        Assert.Equal(["/api/v2/heroes/steam/990000010"], Paths());
+    }
+
+    [Theory]
+    [InlineData("timeout")]
+    [InlineData("503")]
+    [InlineData("403")]
+    [InlineData("not a picture")]
+    public async Task A_Steam_game_whose_hero_art_did_not_come_for_another_reason_asks_SteamGridDB_nothing_and_Steam_at_the_next_start(
+        string what)
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        _pictures["/heroes/steam/990000010"] = [Hero("a.png")];
+        var game = await Found(990000010, "Lantern Tides");
+        _heroArt = what switch
+        {
+            "timeout" => _ => Task.FromException<byte[]>(new TaskCanceledException("The request was canceled.", new TimeoutException())),
+            "not a picture" => _ => Task.FromResult("<html>Just a moment...</html>"u8.ToArray()),
+            _ => _ => Task.FromException<byte[]>(new HttpRequestException("It failed.", null, (HttpStatusCode)int.Parse(what))),
+        };
+
+        Assert.Null(await Ask(game));
+        Assert.Null(await Ask(game));
+        Assert.Single(Asked());
+
+        Reopen();
+        var picture = CoverTests.Png(96, 31, red: 200);
+        _heroArt = _ => Task.FromResult(picture);
+        Assert.Equal(picture, File.ReadAllBytes((await Ask(game))!));
+        Assert.Empty(_web.Sent);
+    }
+
+    // --- Its file.
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // as a page holds it that still shows the game
+    public async Task Removing_a_game_deletes_its_hero_art_or_leaves_a_file_that_is_still_open(bool open)
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        var game = AddByHand("Hollow");
+        Knows("Hollow", 7, Hero("a.png"));
+        var hero = (await Ask(game))!;
+
+        using (open ? File.Open(hero, FileMode.Open, FileAccess.Read, FileShare.Read) : null)
+            Assert.True(_library.RemoveManualGame(game));
+
+        Assert.Equal(open ? [hero] : [], SavedHeroes());
+        Assert.Empty(_library.GetGames());
+        Assert.Null(await Ask(game)); // a page that still shows it
+        Assert.Equal(open, Log().Contains($"The picture {Path.GetFileName(hero)} is no longer used and could not be deleted: "));
+    }
+
+    [Fact]
+    public async Task Hero_art_whose_file_is_gone_is_looked_for_again()
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        var game = AddByHand("Hollow");
+        Knows("Hollow", 7, Hero("a.png"));
+        File.Delete((await Ask(game))!);
+
+        var again = await Ask(game);
+
+        Assert.Equal([again!], SavedHeroes());
+        Assert.Equal(["/api/v2/heroes/game/7", "/hero/a.png"], Paths().Skip(3));
     }
 
     [Fact]
@@ -232,6 +550,25 @@ public sealed class HeroTests : IDisposable
     }
 
     [Fact]
+    public async Task Calls_at_the_same_time_share_one_search_of_SteamGridDB_too()
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        var game = AddByHand("Hollow");
+        Knows("Hollow", 7, Hero("a.png"));
+        var held = _web.Hold("www.steamgriddb.com", "/api/v2/search/");
+
+        var calls = Enumerable.Range(0, 8).Select(_ => Task.Run(() => _library.GetHeroAsync(game))).ToList();
+        await _time.RunWithClock(held.Arrived);
+        await Task.Delay(100); // time for every call to arrive
+        Assert.All(calls, call => Assert.False(call.IsCompleted));
+        held.Release(FakeWeb.Sgdb.Search((7, "Hollow")));
+
+        var heroes = await _time.RunWithClock(Task.WhenAll(calls), step: 250);
+        Assert.All(heroes, hero => Assert.Equal(Assert.Single(SavedHeroes()), hero));
+        Assert.Equal(3, _web.Sent.Count);
+    }
+
+    [Fact]
     public async Task A_library_closed_while_hero_art_is_downloading_keeps_none_of_it()
     {
         var game = await Found(990000010, "Lantern Tides");
@@ -251,6 +588,49 @@ public sealed class HeroTests : IDisposable
         Assert.Empty(SavedHeroes());
         Assert.Null(await _library.GetHeroAsync(game)); // a closed library has none to give
         Assert.Empty(HeroLines());
+    }
+
+    // A key, made up, and different each time.
+    void SaveKey(OnlineKey key) => _library.SetKey(key, Guid.NewGuid().ToString("N"));
+
+    // A game added by hand, without a cover: its executable does not exist.
+    Game AddByHand(string name) => _library.AddManualGame(Path.Combine(_root, name, "game.exe"), name).Game!;
+
+    // SteamGridDB has this game, found by its name, with this hero art.
+    void Knows(string name, long id, params FakeWeb.Sgdb.Picture[] heroes)
+    {
+        _found[Rawg.Normalise(name)] = [(id, name)];
+        _pictures[$"/heroes/game/{id}"] = heroes;
+    }
+
+    static FakeWeb.Sgdb.Picture Hero(string file, int score = 0, int width = 1920, int height = 620) =>
+        new($"https://cdn2.steamgriddb.com/hero/{file}", width, height, score);
+
+    // As a page asks, while the test's clock goes on: requests to SteamGridDB start some way apart.
+    Task<string?> Ask(Game game) => _time.RunWithClock(_library.GetHeroAsync(game), step: 250);
+
+    // The passes of a start: the first after an open starts the online sources, a later one asks for one more pass.
+    async Task Pass()
+    {
+        if (_library.Online.PassesBegun == 0) _library.StartOnlineSources();
+        else _library.AskOnlineAgain();
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+    }
+
+    // The paths FakeWeb was asked for so far.
+    List<string> Paths() => [.. _web.Sent.Select(request => request.Uri.AbsolutePath)];
+
+    object? Sql(string sql)
+    {
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(Data, "library.db"),
+            Pooling = false,
+        }.ToString());
+        db.Open();
+        using var command = db.CreateCommand();
+        command.CommandText = sql;
+        return command.ExecuteScalar() is { } value and not DBNull ? value : null;
     }
 
     // Steam finds this game installed, and a refresh puts it in the library; the game as the library has it then.
@@ -284,12 +664,15 @@ public sealed class HeroTests : IDisposable
         lock (_asked) return [.. _asked];
     }
 
-    // The lines of the log so far that are about hero art. The library may be writing one at this very moment.
-    List<string> HeroLines()
+    // The lines of the log so far that are about hero art.
+    List<string> HeroLines() => [.. Log().Split(Environment.NewLine).Where(line => line.Contains("hero art"))];
+
+    // The library may be writing a line at this very moment.
+    string Log()
     {
         var file = Assert.Single(Directory.GetFiles(_library.LogFolder));
         using var reader = new StreamReader(new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
-        return [.. reader.ReadToEnd().Split(Environment.NewLine).Where(line => line.Contains("hero art"))];
+        return reader.ReadToEnd();
     }
 
     // Waits, in real time, for something that is on its way.

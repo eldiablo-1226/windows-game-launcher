@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 
@@ -361,9 +362,11 @@ public sealed partial class Library : IDisposable
     readonly HashSet<ITimer> _timers = []; // one per open session
     readonly HashSet<long> _running = []; // the games whose process this library started and has not seen exit
     readonly HashSet<long> _awaitingCover = []; // the games whose cover is being read or downloaded right now
-    readonly string _heroes; // the folder of the hero art downloaded for Steam games
-    readonly Dictionary<string, Task<string?>> _heroDownloads = []; // the downloads of hero art under way, by Steam key
-    readonly HashSet<string> _heroFailures = []; // the Steam keys whose hero art could not be downloaded in this run
+    readonly string _heroes; // the folder of the hero art downloaded
+    // The downloads of hero art under way, and those that failed in this run: Steam's by the game's key, SteamGridDB's by
+    // "game-" and the game's id. A failure is true when it was Steam's CDN saying that it has none.
+    readonly Dictionary<string, Task<string?>> _heroDownloads = [];
+    readonly Dictionary<string, bool> _heroFailures = [];
     bool _disposed;
 
     Library(
@@ -822,29 +825,28 @@ public sealed partial class Library : IDisposable
     }
 
     /// <summary>
-    /// Takes a game added by hand out of the library, with its sessions and its cover in the data folder. Nothing
-    /// outside the data folder is touched: the game's files stay where they are. A game that is running is not
+    /// Takes a game added by hand out of the library, with its sessions, and its cover and hero art in the data folder.
+    /// Nothing outside the data folder is touched: the game's files stay where they are. A game that is running is not
     /// removed, so that its session is neither cut off nor lost: false then, and nothing changes.
     /// </summary>
     /// <exception cref="InvalidOperationException">The game was not added by hand, or is no longer in the library.</exception>
     public bool RemoveManualGame(Game game)
     {
-        string? cover;
+        ArtGame? row;
         lock (_gate)
         {
-            using (var command = Command("SELECT cover FROM games WHERE id = $id AND source = 'Manual'", ("$id", game.Id)))
-            using (var reader = command.ExecuteReader())
-            {
-                if (!reader.Read()) throw new InvalidOperationException($"\"{game.Name}\" is not a game added by hand.");
-                cover = reader[0] as string;
-            }
+            row = ArtOf(game.Id);
+            if (row is not { ByHand: true }) throw new InvalidOperationException($"\"{game.Name}\" is not a game added by hand.");
             if (_running.Contains(game.Id)) return false;
             // One statement, so one transaction: the sessions go with the game (ON DELETE CASCADE).
             Execute("DELETE FROM games WHERE id = $id", ("$id", game.Id));
+            // The next game added may get its id.
             Online.Forget(game.Id);
+            _heroFailures.Remove($"game-{game.Id}");
         }
-        if (cover is not null) DeleteCover(cover);
-        Note($"\"{game.Name}\" was removed from the library, with its sessions and its cover.");
+        if (row.Cover is { } cover) DeleteCover(cover);
+        if (row.Hero is { Length: > 0 } hero) DeletePicture(Path.Combine(_heroes, hero));
+        Note($"\"{game.Name}\" was removed from the library, with its sessions and its pictures.");
         return true;
     }
 
@@ -944,18 +946,20 @@ public sealed partial class Library : IDisposable
         return file;
     }
 
-    // A cover no game uses any more, with the colour the interface keeps beside it (CoverTint, "<cover>.tint"). One
-    // that cannot be deleted stays behind, unused; the log says so.
-    void DeleteCover(string file)
+    void DeleteCover(string file) => DeletePicture(Path.Combine(_covers, file));
+
+    // A picture no game uses any more, with the colour the interface keeps beside a cover (CoverTint, "<cover>.tint").
+    // One that cannot be deleted, as while a page still holds it open, stays behind, unused; the log says so.
+    void DeletePicture(string path)
     {
         try
         {
-            File.Delete(Path.Combine(_covers, file));
-            File.Delete(Path.Combine(_covers, file + ".tint"));
+            File.Delete(path);
+            File.Delete(path + ".tint");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            NoteIfOpen($"The cover file {file} is no longer used and could not be deleted: {e.Message}");
+            NoteIfOpen($"The picture {Path.GetFileName(path)} is no longer used and could not be deleted: {e.Message}");
         }
     }
 
@@ -1174,50 +1178,53 @@ public sealed partial class Library : IDisposable
     }
 
     /// <summary>
-    /// The file of a Steam game's hero art, the wide picture across the top of its page in Steam; null for a game
-    /// added by hand, and for one whose hero art cannot be had now. Looked for when asked, in this order: the
-    /// launcher's own copy, Steam's cache of library pictures, which is read where it is, and Valve's public image
-    /// CDN, whose picture is checked as a cover is and kept as the launcher's own copy. A game's picture is
-    /// downloaded once however many ask for it at the same time; one that could not be downloaded is not asked for
-    /// again until the library is next opened. Never throws: whatever goes wrong costs the picture, and the log
-    /// says why.
+    /// The file of a game's hero art, the wide picture across the top of its page; null when it has none, or none that
+    /// can be had now. Looked for when asked. Of a Steam game, in this order: the launcher's own copy, Steam's cache of
+    /// library pictures, which is read where it is, and Valve's public image CDN, whose picture is checked as a cover is
+    /// and kept as the launcher's own copy; and only when that says that it has none, SteamGridDB. Of a game added by
+    /// hand: SteamGridDB, by what the game is linked to at RAWG, or else by its name. While that link may still come, it
+    /// is looked for before those of other games, and null is returned: <see cref="OnlineDataChanged"/> names the game
+    /// once it is time to ask again. What SteamGridDB has is kept, and that it has none too. A picture is downloaded once
+    /// however many ask for it at the same time; one that could not be downloaded is not asked for again until the
+    /// library is next opened. Never throws: whatever goes wrong costs the picture, and the log says why.
     /// </summary>
     public async Task<string?> GetHeroAsync(Game game)
     {
         try
         {
-            string key;
+            ArtGame? row;
             string? steam;
             lock (_gate)
             {
                 if (_disposed) return null;
-                // A game added by hand has none; nor has one that is no longer in the library.
-                if (Scalar("SELECT source_key FROM games WHERE id = $id AND source = 'Steam'", ("$id", game.Id))
-                    is not string found) return null;
-                (key, steam) = (found, SteamFolder);
+                row = ArtOf(game.Id);
+                // Only of a Steam game: where Steam is may have to be looked up in the registry.
+                steam = row is { ByHand: false } ? SteamFolder : null;
             }
+            if (row is null) return null; // no longer in the library
 
-            // Named by the key and not by the id: no row points to the file, and a library built again gives its
-            // games other ids, where a key always names the same game. Steam keys are digits only.
-            var saved = Path.Combine(_heroes, $"steam-{key}.jpg");
-            if (File.Exists(saved)) return saved;
-            if (steam is not null && InSteamsCache(steam, key) is { } cached) return cached;
-
-            Task<string?>? download;
-            lock (_gate)
+            if (row.ByHand)
             {
-                if (_disposed) return null;
-                if (File.Exists(saved)) return saved; // a download that ended since it was looked for
-                if (!_heroDownloads.TryGetValue(key, out download))
+                if (SavedHero(row) is { } kept) return kept;
+                if (row.Hero == "" || WaitsForLink(row)) return null;
+            }
+            else
+            {
+                // Named by the key and not by the id: no row points to the file, and a library built again gives its
+                // games other ids, where a key always names the same game. Steam keys are digits only.
+                var saved = Path.Combine(_heroes, $"steam-{row.Key}.jpg");
+                if (File.Exists(saved)) return saved;
+                if (steam is not null && InSteamsCache(steam, row.Key) is { } cached) return cached;
+                if (SavedHero(row) is { } stoodIn) return stoodIn;
+                if (await Fetched(row.Key, () => DownloadHero(row.Key, game.Name, saved)).ConfigureAwait(false) is { } steams)
+                    return steams;
+                lock (_gate)
                 {
-                    if (_heroFailures.Contains(key)) return null;
-                    // On the thread pool: neither under the lock nor on the caller's thread, which may be the
-                    // interface's. The download takes the lock to end, so it is in the list before it leaves it.
-                    download = Task.Run(() => DownloadHero(key, game.Name, saved));
-                    _heroDownloads[key] = download;
+                    // Only a 404 says that Steam has none (R6). After anything else Steam is asked again in the next run.
+                    if (!_heroFailures.GetValueOrDefault(row.Key)) return null;
                 }
             }
-            return await download.ConfigureAwait(false);
+            return await Fetched($"game-{row.Id}", () => FindHeroAsync(row.Id)).ConfigureAwait(false);
         }
         catch (Exception e)
         {
@@ -1227,6 +1234,34 @@ public sealed partial class Library : IDisposable
             }
             return null;
         }
+    }
+
+    // Fetches hero art, for everyone who asks for it meanwhile at once; none that failed in this run already.
+    async Task<string?> Fetched(string name, Func<Task<string?>> fetch)
+    {
+        Task<string?>? download;
+        lock (_gate)
+        {
+            if (_disposed || _heroFailures.ContainsKey(name)) return null;
+            if (!_heroDownloads.TryGetValue(name, out download))
+            {
+                // On the thread pool: neither under the lock nor on the caller's thread, which may be the
+                // interface's. The download takes the lock to end, so it is in the list before it leaves it.
+                download = Task.Run(async () =>
+                {
+                    try
+                    {
+                        return await fetch().ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        lock (_gate) _heroDownloads.Remove(name);
+                    }
+                });
+                _heroDownloads[name] = download;
+            }
+        }
+        return await download.ConfigureAwait(false);
     }
 
     // Where Steam's cache of library pictures has the hero art of this game, if it does: under the game's key, by
@@ -1258,45 +1293,55 @@ public sealed partial class Library : IDisposable
     // picture until the library is next opened; null then.
     async Task<string?> DownloadHero(string key, string name, string saved)
     {
+        if (File.Exists(saved)) return saved; // a download that ended since it was looked for
         var address = new Uri($"https://{SteamCdn.Host}/store_item_assets/steam/apps/{key}/library_hero.jpg");
-        var part = saved + ".tmp";
         try
         {
             // What the network sends is checked the way a cover is. Both the check and the writing take a moment,
             // so neither holds the lock.
             var picture = await _fetchCover(address).ConfigureAwait(false);
             Pictures.Check(picture);
-            Directory.CreateDirectory(_heroes);
-            File.WriteAllBytes(part, picture);
-            // Put in place whole, so that a half-written file is never served; and under the lock, so that once the
-            // library is closed nothing more is written.
-            lock (_gate)
-            {
-                _heroDownloads.Remove(key);
-                if (_disposed)
-                {
-                    File.Delete(part);
-                    return null;
-                }
-                File.Move(part, saved, overwrite: true);
-                return saved;
-            }
+            return KeepHero(saved, picture, () => true) ? saved : null;
         }
         catch (Exception e)
         {
-            // A part written before the failure is not left behind.
-            try { File.Delete(part); } catch (Exception gone) when (gone is IOException or UnauthorizedAccessException) { }
+            var none = e is HttpRequestException { StatusCode: HttpStatusCode.NotFound };
             lock (_gate)
             {
-                _heroDownloads.Remove(key);
-                _heroFailures.Add(key);
+                _heroFailures[key] = none;
                 if (!_disposed)
                 {
-                    Note($"\"{name}\" has no hero art; it is not asked for again until the launcher is next started " +
-                        $"({address}): {e.Message}");
+                    Note(none
+                        ? $"Steam has no hero art for \"{name}\" ({address})."
+                        : $"\"{name}\" has no hero art; it is not asked for again until the launcher is next started " +
+                            $"({address}): {e.Message}");
                 }
             }
             return null;
+        }
+    }
+
+    // Writes hero art to this file: put in place whole, so that a half-written one is never served, and under the lock,
+    // where `row` has the say too and writes what goes with it. False, and no file, when it says no, and once the
+    // library is closed.
+    bool KeepHero(string file, byte[] picture, Func<bool> row)
+    {
+        var part = file + ".tmp";
+        try
+        {
+            Directory.CreateDirectory(_heroes);
+            File.WriteAllBytes(part, picture);
+            lock (_gate)
+            {
+                if (_disposed || !row()) return false;
+                File.Move(part, file, overwrite: true);
+                return true;
+            }
+        }
+        finally
+        {
+            // A part that was not put in place is not left behind.
+            try { File.Delete(part); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 

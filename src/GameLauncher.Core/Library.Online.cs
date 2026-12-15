@@ -24,8 +24,9 @@ public sealed partial class Library
     /// <summary>
     /// Raised after what the online sources found about games was written (a description, genres, a developer, a
     /// release date, a link, hero art or a cover), or what a store's own files say of its games (genres, a developer, a
-    /// release date), with the ids of those games. A <see cref="Game"/> carries none of it but the cover, so a page
-    /// that shows one of these games asks again. May come from any thread.
+    /// release date), with the ids of those games; and when a game whose hero art waits for its link
+    /// (<see cref="GetHeroAsync"/>) is not to get one in this run. A <see cref="Game"/> carries none of it but the
+    /// cover, so a page that shows one of these games asks again. May come from any thread.
     /// </summary>
     public event Action<IReadOnlyCollection<long>>? OnlineDataChanged;
 
@@ -700,7 +701,7 @@ public sealed partial class Library
         new(row.GetInt64(at), row[at + 1] as string, row.IsDBNull(at + 2) ? null : row.GetInt64(at + 2));
 
     // --- SteamGridDB: a cover for every game that has none, or its executable's icon for one (step 3 of "The Pass"), and
-    // the hero art a page asks for (FindHero). A Steam game goes by its own app id (C11); a game added by hand by a name.
+    // the hero art a page asks for (FindHeroAsync). A Steam game goes by its own app id (C11); a game added by hand by a name.
 
     // A game as its art is asked for: its row as it was before the first request about it, its link stamp included.
     sealed record ArtGame(
@@ -993,6 +994,85 @@ public sealed partial class Library
         Changed?.Invoke();
         OnlineDataChanged?.Invoke([game.Id]);
         return true;
+    }
+
+    // The hero art SteamGridDB gave this game, if its file is there: one whose file went is looked for again.
+    // ponytail: a library built again has no row that names the files of the one before, and they stay. Delete those no
+    // row names if libraries are ever built again anywhere but in the benchmark.
+    string? SavedHero(ArtGame game) =>
+        game.Hero is { Length: > 0 } name && Path.Combine(_heroes, name) is var file && File.Exists(file) ? file : null;
+
+    // Whether the hero art of a game waits for its link. If so, the pass is asked to look for that before anything else
+    // it does, and the page is told when to ask again (K6).
+    bool WaitsForLink(ArtGame game)
+    {
+        if (!Waits(game, LinksCome()) || !Online.Prioritise(game.Id)) return false;
+        AskOnlineAgain();
+        return true;
+    }
+
+    // Looks for a game's hero art at SteamGridDB, for its page (GetHeroAsync), by its row as it is by now, and keeps it, or
+    // that there is none. A failure is the page's alone: remembered, logged once, and no reason to skip the game's cover
+    // or to stop SteamGridDB, unless the key was refused or it asked for fewer requests.
+    async Task<string?> FindHeroAsync(long id)
+    {
+        while (true) // again only when the game's link changed while this looked for its hero art
+        {
+            ArtGame? game;
+            lock (_gate) game = _disposed ? null : ArtOf(id);
+            if (game is null || game.Hero == "") return null; // the game went, or SteamGridDB has none
+            if (SavedHero(game) is { } saved) return saved; // one that came since it was looked for
+            if (WaitsForLink(game)) return null;
+            if (Online.IsStopped(OnlineSource.SteamGridDb) || !IsUsable(OnlineSource.SteamGridDb)) return null;
+
+            Art art;
+            var file = ""; // as the game's row has it when SteamGridDB has none
+            var kept = false;
+            try
+            {
+                art = await FindArtAsync(game, hero: true, interactive: true).ConfigureAwait(false);
+                if (art is { Picture: { } picture, Bytes: { } bytes })
+                {
+                    file = $"{id}-{Guid.NewGuid():N}{picture.Extension}";
+                    kept = KeepHero(Path.Combine(_heroes, file), bytes, Row);
+                }
+                else if (art.Came == Sought.None)
+                {
+                    lock (_gate) kept = !_disposed && Row();
+                }
+
+                // Callers hold _gate. While the game is still the one it was looked for, its row says what was found.
+                bool Row()
+                {
+                    if (!IsStill(game)) return false;
+                    SetArt(id, "sgdb_hero", file);
+                    Note(art.Told);
+                    return true;
+                }
+            }
+            catch (Exception e)
+            {
+                art = new(Sought.Unusable, e.Message); // the disk's doing, for one
+            }
+
+            if (kept)
+            {
+                if (file == "") return null;
+                OnlineDataChanged?.Invoke([id]);
+                return Path.Combine(_heroes, file);
+            }
+            if (art.Came is Sought.Found or Sought.None or Sought.Dropped) continue;
+            // SteamGridDB being asked nothing more says nothing of the game: with another key it is asked again.
+            if (Online.IsStopped(OnlineSource.SteamGridDb) || !IsUsable(OnlineSource.SteamGridDb)) return null;
+            lock (_gate)
+            {
+                if (_disposed) return null;
+                if (!IsStill(game)) continue;
+                _heroFailures[$"game-{id}"] = false;
+                Note($"\"{game.Name}\" has no hero art; it is not asked for again until the launcher is next started ({art.Told}).");
+                return null;
+            }
+        }
     }
 
     // Callers hold _gate, and the game is in the library. One thing SteamGridDB said of it.

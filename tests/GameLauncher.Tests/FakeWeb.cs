@@ -313,9 +313,9 @@ static class Clock
         await task;
     }
 
-    public static async Task<T> RunWithClock<T>(this FakeTimeProvider time, Task<T> task)
+    public static async Task<T> RunWithClock<T>(this FakeTimeProvider time, Task<T> task, int step = 50)
     {
-        await time.RunWithClock((Task)task);
+        await time.RunWithClock((Task)task, step);
         return await task;
     }
 }
