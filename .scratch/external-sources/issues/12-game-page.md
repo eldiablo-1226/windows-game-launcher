@@ -259,7 +259,7 @@ both builds.
   the launcher in Russian: both dialogs' windows, the preview and the link say ru-RU. The dialog of ticket 13 is shown
   through `Ask`, too.
 - **The paragraphs of a description ran into one another** (seen in the pictures by the main session). An empty line
-  sets them apart now (`Html.PlainText`, `RawgTests`). Not looked at again in the app.
+  sets them apart now (`Html.PlainText`, `RawgTests`). Seen in the app in the last start for ticket 13.
 
 The three are commits of `external-sources/13-link-dialog`, which stands on this ticket's branch. `dotnet test` with all
 of them: 849 of 849.

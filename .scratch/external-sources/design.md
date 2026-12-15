@@ -766,7 +766,8 @@ for both. The search, Link and Refresh data are the player's commands: see "A co
   game page (`GamePage.xaml:124-125`), both bound to the same view-model state (TwoWay), so closing one closes both.
   Ticket 04 names that state; the plan calls it `OnlineFailures` in ticket 04's brief and `OnlineFailed` in its
   observability notes. Texts: `OnlineFailed_{KeyRefused|RateLimited|TimedOut|Unreachable|Error}` with `{0}` for the
-  source (pattern `RefreshFailed_*`).
+  source (pattern `RefreshFailed_*`). Saving or removing a key takes its source's line away, and closes the notice when
+  no other is left: the source may be asked again then.
 - **Settings** shows the persisted key state: `Missing`, `Unchecked`, `Working`, `Refused`, `CouldNotCheck`,
   `Unreadable`.
 
@@ -936,7 +937,9 @@ and Cancel. Link closes the dialog → `LinkAsync` → the page re-asks (K5), or
     refused. Check it in Settings."; `Unreadable` → "The saved RAWG key can't be read. Enter it again in Settings.";
     otherwise "RAWG could not be reached."
 - **One size from the start**, so that it does not jump when the games come: 520 high, or as high as the window where
-  that is less. The list alone gets shorter then, and scrolls by itself; the buttons stay in sight.
+  that is less. The list alone gets shorter then, and scrolls by itself; the buttons stay in sight. An element with
+  nothing to see, in the list's place, asks for the height: `FullSizeDesired` leaves the buttons right under the box
+  until something moves them (Windows App SDK 2.7.2).
 - **Enter in the box searches and goes no further, and one held down counts once in the whole dialog.** A button of
   WinUI's takes the first press and leaves the rest to the dialog, which presses its default button, Link.
 - **It links the game it was opened for.** Nothing behind an open dialog hears a key, a click or the mouse's back
@@ -1251,7 +1254,7 @@ games, a fake world:
 | 11 | Core: correcting the link | done | 08, 09, 10, 18 |
 | 12 | App: the game page | done | 04, 11, 17 |
 | 19 | Core: a wrong SteamGridDB key is never called working | done | 12 |
-| 13 | App: the link dialog | ready-for-agent | 12, 19 |
+| 13 | App: the link dialog | done | 12, 19 |
 | 14 | App: Genre button, benchmark online world | ready-for-agent | 08, 12, 13, 17 |
 | 15 | The check pass | ready-for-agent, then ready-for-human | every other one but 07 |
 
@@ -1584,6 +1587,7 @@ rule and one link stamp; everything is tested in Core with fake handlers.
   key asks for, and why it is another address each time.
 - 2026-12-15, ticket 13: "App Changes", the link dialog: what is under the box before, during and after a search, and
   what is only said aloud; its one size; what Enter does, also held down; which game it links. "Test Plan": each dialog
-  is asked for its language.
+  is asked for its language. After the check in the app: what gives the dialog its height, and "Events and Notices":
+  when a line of the notice goes. Ticket 15's steps 5, 6a, 9 and 10 have what is left to the author.
 - 2026-12-15, the check of ticket 12 in the app (the main session): "RAWG request shapes": an empty line between the
   paragraphs of a description, which ran into one another on the page.
