@@ -190,22 +190,25 @@ public sealed class SteamStoreTests : IDisposable
     public async Task A_store_that_answers_403_or_goes_on_answering_429_is_asked_nothing_more_in_this_run_and_no_key_is_refused(
         int status, int requests)
     {
+        Assert.Equal("220 in english", await Ask(_halfLife, StoreLanguage.English)); // before that
         _web.On(Host, Details, FakeWeb.Status((HttpStatusCode)status));
 
         Assert.Null(await Ask(_portal, StoreLanguage.Russian));
         Assert.Null(await Ask(_portal, StoreLanguage.Russian));
         Assert.Null(await Ask(_portal, StoreLanguage.English));
         Assert.Null(await Ask(_halfLife, StoreLanguage.Russian));
+        Assert.Equal("220 in english", await Ask(_halfLife, StoreLanguage.English)); // what is kept stays
 
-        Assert.Equal(requests, _web.Sent.Count);
+        Assert.Equal(1 + requests, _web.Sent.Count);
         Assert.Empty(_failures);
-        Assert.Empty(_dataChanged);
-        Assert.Empty(Stored());
-        // One line, the stop's: it says nothing of a key, and nothing of the games.
-        var line = Assert.Single(Log().Split(Environment.NewLine), line => line.Contains("Online: "));
+        Assert.Equal([_halfLife.Id], Assert.Single(_dataChanged));
+        Assert.Equal([$"{_halfLife.Id}|english|220 in english"], Stored());
+        // Beside the line of what is kept one more, the stop's: it says nothing of a key, and nothing of the games.
+        var lines = Log().Split(Environment.NewLine).Where(line => line.Contains("Online: ")).ToList();
+        Assert.Equal(2, lines.Count);
         Assert.EndsWith(
             $"Online: the Steam store stopped for this run: it asked for fewer requests ({status} from " +
-            "store.steampowered.com /api/appdetails).", line);
+            "store.steampowered.com /api/appdetails).", lines[1]);
         Assert.Equal(0L, Sql("SELECT COUNT(*) FROM settings")); // where the state of a key is kept
 
         // The next start asks again.

@@ -270,7 +270,7 @@ public sealed class PassTests : IDisposable
         for (var each = 0; each < 2; each++)
         {
             await AskBoth();
-            Assert.Null(await _library.GetSteamDescriptionAsync(portal, StoreLanguage.English));
+            Assert.Null(await _time.RunWithClock(_library.GetSteamDescriptionAsync(portal, StoreLanguage.English)));
         }
 
         Assert.Equal(
@@ -503,6 +503,7 @@ public sealed class PassTests : IDisposable
 
             _library.Dispose();
             var logAtClose = Log();
+            Assert.DoesNotContain("Online: ", logAtClose); // nor was there any as the close ended their waits
             held.Release(FakeWeb.Store.AppDetails("620", "Two robots and a door."));
             Assert.All(await Task.WhenAll(asked, waiting).WaitAsync(TimeSpan.FromSeconds(10)), Assert.Null);
             Assert.Null(await _library.GetSteamDescriptionAsync(portal, StoreLanguage.English)); // closed by now
