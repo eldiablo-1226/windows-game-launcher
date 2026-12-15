@@ -1,6 +1,6 @@
 # 09 — Gate: the author's live check of both keys (about 5 minutes)
 
-Status: ready-for-human
+Status: done
 Blocked by: 08, 16, 17
 Spec: `.scratch/external-sources/spec.md` — acceptance criteria 2, 5, 7, 9, 19, 20, with the author's real keys
 Design: `.scratch/external-sources/design.md` — Service Facts (the rows checked by gate 09); Network Clients (hosts);
@@ -77,17 +77,18 @@ What was never seen:
       2026-12-15: published from 5abc222 without warnings, 718 tests pass on it; `C:\Temp\gl-g07` deleted, where nothing
       had changed since it was seeded; `C:\Temp\gl-g09` seeded. The same build was started once on a seeded folder in
       `%TEMP%`, without keys: nine tiles, no connection, no error in the log.
-- [ ] With the author's keys, both state lines said "Working".
-- [ ] `DOOM` and `Portal` are linked by exact name, and their lines name a description, a developer, a release date and
-      genres.
-- [ ] The genres of RAWG's answer are the 19 of design "Genre names".
-- [ ] `DOOM` and `Portal` got covers.
-- [ ] The check's log line names only `cdn2.steamgriddb.com` with heroes of 1920x620 and 3840x1240; pictures came from
-      no other host, and no request to another host was refused.
-- [ ] Each pick's log line shows its score as the highest of its candidates.
-- [ ] The log holds no key.
-- [ ] The author removed the keys or deleted `C:\Temp\gl-g09`.
-- [ ] The findings are in Comments, and the author's word on the first-result rule; on a failure, the fix ticket exists
+- [x] With the author's keys, both state lines said "Working". The author's word, and both lines of the log.
+- [x] `DOOM` and `Portal` are linked by exact name, and their lines name a description, a developer, a release date and
+      genres. 2454 "DOOM (2016)" and 13536 "Portal" (2007), two genres each.
+- [x] The genres of RAWG's answer are the 19 of design "Genre names". Compared one by one.
+- [x] `DOOM` and `Portal` got covers. From `/grids/game/2460` and `/grids/game/9022`.
+- [x] The check's log line names only `cdn2.steamgriddb.com` with heroes of 1920x620 and 3840x1240; pictures came from
+      no other host, and no request to another host was refused. 31 and 19 heroes.
+- [x] Each pick's log line shows its score as the highest of its candidates. Met, but it shows nothing: every candidate of
+      all three games scores 0.
+- [x] The log holds no key. No `key=`, no `Bearer`, and no run of 32 hexadecimal digits.
+- [ ] The author removed the keys or deleted `C:\Temp\gl-g09`. Asked for on 2026-12-15; nothing waits for it.
+- [x] The findings are in Comments, and the author's word on the first-result rule; on a failure, the fix ticket exists
       and blocks 11.
 
 ## Verification
@@ -96,3 +97,27 @@ What was never seen:
   changes no code, so nothing else is built or tested.
 - Agents never start the app on `C:\Temp\gl-g09`, never type or see the real keys, and read only `logs\` there. The
   logs name only public or made-up games, because the folder is seeded.
+
+## Comments
+
+2026-12-15, 18:22 to 18:23, the author with both real keys on `C:\Temp\gl-g09`. The main session read the log alone, with
+anything like a key cut out before it was shown; nothing had to be.
+
+**Passed.** Both keys work, and every value the launcher reads is where it looks for it.
+
+    18:22:44 Setting: the RAWG key was saved; check: Working (19 genres: 1 Racing, 2 Shooter, … 83 Platformer).
+    18:22:53 Online: "Character Map (test)" linked to RAWG 689134 "Character test mania 1.2.5" (2021): first result; has a description, a developer, a release date.
+    18:22:53 Online: "Broken Game (test)" linked to RAWG 3350 "Broken Age" (2014): first result; has a description, a developer, a release date, 5 genre(s).
+    18:22:53 Online: "DOOM" linked to RAWG 2454 "DOOM (2016)" (2016): exact name, 2 candidate(s); has a description, a developer, a release date, 2 genre(s).
+    18:22:53 Online: "Portal" linked to RAWG 13536 "Portal" (2007): exact name, 2 candidate(s); has a description, a developer, a release date, 2 genre(s).
+    18:23:09 Setting: the SteamGridDB key was saved; check: Working (heroes of 220 on cdn2.steamgriddb.com: 3840x1240 ×19, 1920x620 ×31).
+    18:23:10 Online: SteamGridDB has no cover for "Character Map (test)".
+    18:23:20 Online: SteamGridDB gave 3 cover(s) from cdn2.steamgriddb.com; 1 game(s) have none.
+
+- **The first-result rule does harm.** Both made-up names were given another game: "Broken Game (test)" the description,
+  the genres and the cover of Broken Age, "Character Map (test)" the description of Character test mania. The author
+  narrowed the rule (`spec.md`, C19): the first result only when all the words of one name are in the other. That is
+  ticket 18, which blocks 11.
+- **SteamGridDB's scores say nothing.** All 34, 50 and 50 covers of three games score 0, so the first in its own order was
+  taken. How that order is made is not known.
+- Not seen here: hero art on a page, and descriptions from the Steam store. Both need ticket 12.

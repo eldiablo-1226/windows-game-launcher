@@ -38,7 +38,7 @@ find the code by name. A tag in parentheses (R1, K6, N14, item 2, 3b …) names 
 | | 16 | A linked or already-fetched game causes no request at a later start | 08, 10, 16 |
 | | 17 | Refresh data asks again for that one game | 11, 12 |
 | Matching | 18 | A Steam game's genres, developer and release date come from Steam's own files: no key, no request, no link, no search by name | 17 |
-| | 19 | A game added by hand: exact normalised name, a year in brackets at the end of RAWG's left out (most ratings wins), else the first search result, else no link | 06, 16 |
+| | 19 | A game added by hand: exact normalised name, a year in brackets at the end of RAWG's left out (most ratings wins), else the first search result if its name is alike (C19), else no link | 06, 16, 18 |
 | | 20 | SteamGridDB finds a Steam game by its own app id, and a game added by hand by its RAWG entry's name; without a RAWG key, by the game's own name | 08, 11 |
 | | 21 | "Not this game", for a game added by hand, opens a search with release years and relinks, replacing the old link's data (SteamGridDB art too, never player art). Unlink removes the link and its data | 11, 12, 13 |
 | | 22 | Linking never renames the game | 06, 11, 13, 16 |
@@ -357,7 +357,7 @@ loop has a catch-all like `GetCovers`'s (`Library.cs:923-926`). Nothing reaches 
   | Service | Hosts |
   |---|---|
   | RAWG | `api.rawg.io` |
-  | SteamGridDB | `www.steamgriddb.com`, `cdn2.steamgriddb.com` (gate 09 confirms, heroes included, N18) |
+  | SteamGridDB | `www.steamgriddb.com`, `cdn2.steamgriddb.com` (confirmed at gate 09, heroes included, N18) |
   | Steam store | `store.steampowered.com` |
 
 - A request is refused before it is sent unless it is `https`, on the default port, to a host in the set. Any 3xx is a
@@ -563,11 +563,18 @@ it:
 - Some descriptions are followed by the same text in Spanish, under a line that says only `Español`: the text ends
   before such a line. English is what the page marks it as (AC 12).
 
-**Matching a game added by hand** (AC 19, C6, C15): of the search results, those whose normalised name equals the
+**Matching a game added by hand** (AC 19, C6, C15, C19): of the search results, those whose normalised name equals the
 game's, as it stands or without the year in brackets at its end, `(19xx)` or `(20xx)`, which RAWG tells games of one
 name apart by: "DOOM (2016)" is the name "DOOM". Of several, the most `ratings_count`, ties keeping search order; with
-none equal, the first result; with no result, `link_rule = 'none'`. `link_rule` records which rule linked it
-(`'exact'`, `'first'`, `'none'`). A name that normalises to nothing sends no request, and is `'none'`.
+none equal, the first result, if its name is **alike** (C19); with no result, or that one not alike,
+`link_rule = 'none'`. `link_rule` records which rule linked it (`'exact'`, `'first'`, `'none'`). A name that normalises
+to nothing sends no request, and is `'none'`.
+
+**Names that are alike** (C19, `Rawg.Alike`): both normalised, RAWG's with its year or without, all the words of one are
+in the other, or they differ in their spaces alone ("eldenring"). A number is the same word as its Roman numeral, from
+2 (`ii`) to 16 (`xvi`); `i` is a word of its own. Only the first result is looked at: a game further down that shares a
+word or two is no better a guess. RAWG's search takes any word of a name, so without this a program it does not know is
+given another game's data (gate 09).
 
 **Name normalisation** (AC 19, C6, K7): drop `™ ® ©`; NFKC; drop apostrophes; every other character that is not a
 letter, a mark or a digit becomes a space; lower-case (invariant); collapse spaces and trim. U+FFFE, which is no
@@ -628,7 +635,8 @@ kinds of software. A Steam id is never used as it is: Steam's 59 is Web Publishi
   `https://www.steamgriddb.com/api/v2`.
 - Which address: a Steam game, by its own app id (C11): `/grids/steam/{key}`, `/heroes/steam/{key}`. A game added by
   hand: `/search/autocomplete/{term}`, where the term is `rawg_name` without the year at its end (C15), or the game's
-  own name when it has no link; picked as C6, the id kept in `sgdb_id`, then `/grids/game/{id}` / `/heroes/game/{id}`.
+  own name when it has no link; picked as C6 and C19, the id kept in `sgdb_id`, then `/grids/game/{id}` /
+  `/heroes/game/{id}`.
 - **The search term is the normalised name** (K7), then `Uri.EscapeDataString`, so it holds no `/`, `%2F`, `?` or
   `#`: "AC/DC" is sent as `ac%20dc`, never as a path that misses the route and answers a 404, which would be stored as
   a certain "none". A name that normalises to nothing sends no request and gets no SteamGridDB art.
@@ -735,7 +743,8 @@ paths, and single values read from an answer. Every line below is asserted by su
   entry has a surprise inside, at each refresh; an app nobody has installed gets no line.
 - `Online: "Doom" linked to RAWG 2454 "DOOM (2016)" (2016): exact name, 3 candidate(s); has a description, a
   developer, a release date, 2 genre(s).` / `…: first result; has …` / `Online: "Made-up Game" not linked to RAWG: no
-  result.` — what it has, so that gate 09 sees which values RAWG's details bring; `has nothing more` with none.
+  result.` / `…: its first result, "Broken Age (2014)", has another name.` — what it has, so
+  that gate 09 sees which values RAWG's details bring; `has nothing more` with none.
 - `Online: a RAWG answer about "Doom" could not be read (400 from api.rawg.io /api/games); asked again at the next
   start, after the others.`
 - `Online: RAWG stopped for this run: 3 games in a row could not be read (404 from api.rawg.io /api/games/2454).`
@@ -969,14 +978,14 @@ docs or in a live answer. An UNVERIFIED fact has a default in this design and, w
 | Fact | Status | Source | Checked by |
 |---|---|---|---|
 | Base `https://api.rawg.io/api`; the key goes in the query parameter `key`. Without one: 401 `{"error":"The key parameter is not provided"}`; with a wrong one: 401 `{"error":"The API key is not found"}`; on `/genres`, `/games` and `/games/{id}` alike, as JSON, without a User-Agent, and not from Cloudflare's cache (`cf-cache-status: DYNAMIC`) | VERIFIED (live) | live probe; the errors page | — |
-| A valid key gets a 200 on these three | UNVERIFIED (no key was at hand) | — | gate 09 |
+| A valid key gets a 200 on these three | VERIFIED (live, gate 09) | the gate's log | — |
 | The free plan: 20,000 requests a month, for non-commercial projects (RAWG's reference page says 50,000) | VERIFIED (documented) | rawg.io/apidocs | — |
 | What RAWG answers once a month's requests are used up | UNVERIFIED (undocumented: the errors page lists only 200, 401 and 404) | — | default only: a 401 that does not name the key, a 403 and a 429 are `RateLimited` |
 | A limit per second | UNVERIFIED (none documented) | — | default only: 4/s |
-| `/games` takes `search` and `page_size`; a result has `id`, `slug`, `name`, `released`, `ratings_count`, `genres[] { id, name }` and no description or developer | VERIFIED (documented; a published Go SDK; the answers RAWG's own site loads) | api.rawg.io/docs; rawg.io/search | gate 09 |
-| `page_size=40` is taken | VERIFIED for the search RAWG's own site makes; UNVERIFIED for `/games` | rawg.io/search | gate 09 |
-| `/games/{id}` has `name`, `description` (HTML), `released` (`"2011-04-18"`), `genres[]`, `developers[] { id, name }` | VERIFIED in the data RAWG's own game pages load; `description` also documented | rawg.io/games/portal-2 | gate 09 |
-| 19 genres, with the ids and names of "Genre names" | VERIFIED | RAWG's public pages | gate 09, from the key check's line |
+| `/games` takes `search` and `page_size`; a result has `id`, `slug`, `name`, `released`, `ratings_count`, `genres[] { id, name }` and no description or developer | VERIFIED (documented; a published Go SDK; the answers RAWG's own site loads; live, gate 09) | api.rawg.io/docs; rawg.io/search | — |
+| `page_size=40` is taken | VERIFIED: a search with it gets a 200 (live, gate 09); how many games come back was not logged | rawg.io/search; the gate's log | — |
+| `/games/{id}` has `name`, `description` (HTML), `released` (`"2011-04-18"`), `genres[]`, `developers[] { id, name }` | VERIFIED in the data RAWG's own game pages load, and live for DOOM and Portal (gate 09) | rawg.io/games/portal-2; the gate's log | — |
+| 19 genres, with the ids and names of "Genre names" | VERIFIED (live, gate 09) | RAWG's public pages; the key check's line | — |
 | Games of one name are told apart by a year in brackets: "DOOM (2016)", "God of War (2018)", "Mortal Kombat (2011)" | VERIFIED (live) | RAWG's public pages | — |
 | A description may go on with the same text in Spanish, under a line "Español" | VERIFIED (live: Grand Theft Auto V) | the same | — |
 | `https://rawg.io/games/{id}` opens the game's page | VERIFIED (live: 3498) | — | — |
@@ -1004,10 +1013,10 @@ design.md`, "Service Facts").
 | Paths: `/games/steam/{appId}`, `/search/autocomplete/{term}`, `/grids/steam/{appId}`, `/grids/game/{id}`, `/heroes/steam/{appId}`, `/heroes/game/{id}` | VERIFIED | openapi.yml; SDK | — |
 | Grid `dimensions` include `600x900`. Hero `dimensions`: `1920x620`, `3840x1240`, `1600x650`. `types` static/animated. `nsfw`/`humor`/`epilepsy` default false. `mimes` png, jpeg, webp. `limit` defaults to 50 | VERIFIED | openapi.yml | — |
 | Image objects carry `id, score, style, url, thumb, width, height, mime, nsfw, humor, epilepsy, lock, …` (live, a cached answer for Half-Life 2) | VERIFIED (live) | live probe | — |
-| Results are sorted by score. Live: the first 50 grids of Half-Life 2 all score 0. The launcher takes the max client-side; ties keep the API order | UNVERIFIED | — | gate 09 |
-| Image URLs are on `cdn2.steamgriddb.com` (live: all 50); `200 image/*`, no redirect, no User-Agent needed | VERIFIED (live) for grids; heroes UNVERIFIED | live probe | gate 09, from the key check's log line (N18) |
+| Results are sorted by score. Live: the first 50 grids of Half-Life 2 all score 0. The launcher takes the max client-side; ties keep the API order | Still UNVERIFIED: at gate 09 all 34, 50 and 50 covers of three games score 0 too, so the first in the API's order was taken | the gate's log | — |
+| Image URLs are on `cdn2.steamgriddb.com` (live: all 50); `200 image/*`, no redirect, no User-Agent needed | VERIFIED (live), heroes too (gate 09: 50 heroes of Half-Life 2, 31 of 1920x620 and 19 of 3840x1240) | live probe; the key check's line (N18) | — |
 | Some keyless GETs (`/games/steam/220`, `/grids/steam/220?dimensions=600x900`) answer **200 from Cloudflare's edge cache**. The same grid URL with filter params, and `/heroes/…`, answer 401 | VERIFIED (live) | live probe | — |
-| The key check uses `/heroes/steam/220` plus the filter params: not edge-cached; 401 for a fake key; 200 for a valid key | 401 VERIFIED; 200 UNVERIFIED | live probe | gate 09 |
+| The key check uses `/heroes/steam/220` plus the filter params: not edge-cached; 401 for a fake key; 200 for a valid key | VERIFIED (the 200 at gate 09) | live probe; the gate's log | — |
 | Rate limits: none documented. The launcher paces itself at 4/s | UNVERIFIED | — | default only |
 | Terms: "personal, non-commercial use", no "unreasonable … load". Launchers are listed among the API's users | VERIFIED | steamgriddb.com/terms; openapi.yml | — |
 | The key is obtained at `https://www.steamgriddb.com/profile/preferences/api` | VERIFIED | that page | — |
@@ -1054,8 +1063,8 @@ design.md`, "Service Facts").
 | `RawgTests.cs` (16, 11; in place of `IgdbTests.cs`) | **Requests:** exactly `/api/games?key=…&search=…&page_size=40`, then `/api/games/{id}?key=…`; a key or a name with `&`, `#`, `+` or Cyrillic arrives escaped; no header. **AC 11:** description, developers, date, genres and the entry's name stored; `released` reads as the same day in any local zone (N10); a null or broken date is none. **The text (theory):** paragraphs, `<br>`, headings and lists as lines, entities, an attribute with `>`, no more than one empty line together; cut before a line "Español" and not at the word inside a line; nothing left → null. **No Steam game** is ever asked about. **Refused:** a 401 naming the key → `Refused`, one notice; any other 401, and a 403 → `RateLimited`, the key's state unchanged. **The key:** in no log line, also after a 401, a 400, an unreadable answer and a timeout. **Details fail:** a search answered and details that cannot be read: nothing stored, one failure for the game. **Pacing:** starts ≥ 250 ms apart. **AC 16:** a fully fetched library sends nothing at reopen. **AC 4/5:** RAWG alone sends nothing to SteamGridDB's hosts. **R3:** a game removed while its chunk is in flight: the others are written, no row for it, no foreign-key failure. **R2 (ticket 11):** Refresh data on an automatic link during its chunk: the stale answer is not written. **Whole stamp, missing row (item 1; ticket 11):** a pass chunk is in flight for a game that has no `online` row (stamp `(0, null, null)`); the player links it meanwhile; the automatic answer is dropped and the player's link and its data stay. **K5/S3:** `OnlineDataChanged` carries exactly the written ids; a metadata-only chunk raises no `Changed` |
 | `SteamFactsTests.cs` (17) | **AC 18:** with no key and a handler that fails every host, a refresh gives Steam games their genres, developers and date. **The map (theory):** each of the ten genres; Free To Play, Early Access and an unknown id leave nothing. **Developer:** several associations in their order, not the publisher; else `extended.developer`; else none. **Date:** the original before Steam's; 2021-11-09 04:58 UTC reads as 2021-11-08; none when both are missing. **Every app:** a game no longer installed has its facts. **Kept:** a missing file, another layout and a damaged one change nothing stored, and cost no game; an entry with a surprise inside costs that app alone, tools still left out. **Writes:** the second refresh writes nothing and raises nothing; a changed genre is written alone; 250 games in transactions of at most 100, `OnlineDataChanged` with exactly the written ids and no `Changed`; the facts are there when `Refresh()` returns. **R7:** a close while they are written throws nothing |
 | `GenreTests.cs` (05) | **AC 14:** `GetGenres` lists only present genres; `GetGames(genre:)` combines with view, search, sort and not installed. **AC 15 (S8):** `EXPLAIN QUERY PLAN` of the filtered query shows `game_genres` searched by its primary key, and the unfiltered query has no `game_genres` at all. **AC 11:** `GetInfo` returns only what is known |
-| `MatchingTests.cs` (06, 16) | **Normalisation (theory):** "DOOM"/"Doom", "Half-Life 2"/"Half Life 2", "Baldur's Gate"/"Baldurs Gate", "Portal™"/"Portal". **The year (C15):** "DOOM" equals "DOOM (2016)" and "DOOM (1993)"; "Resident Evil 4 (2005)" equals that entry alone; "DOOM (25th anniversary)" and "Cyberpunk 2077" keep all of their names. **Most ratings** among exact names; ties keep search order. **Fallbacks:** first result; no result → `none`, not asked again. **AC 22:** never renames. **Scope:** adding a game asks RAWG for it alone; editing a name does not relink. **K6:** a priority game is searched before the next chunk |
-| `SteamGridDbTests.cs` (08) | **AC 5/7/20 without RAWG:** a hand-added game with its icon gets a 600×900 static cover by name. **AC 5 with a refused RAWG key (item 3):** the RAWG key stored but `Refused`, and a SteamGridDB key: a hand-added game gets a cover by its own name, and nothing goes to RAWG. **By app id:** a Steam game by its own app id (C11). **Following the link:** a hand-added game by its entry's name, without the year at its end; with RAWG usable and the link undecided, nothing is asked (K6). **K7:** a game named "AC/DC Live" sends `/search/autocomplete/ac%20dc%20live`: the term holds no `%2F` and no `/`. **AC 9/S6:** every filter in the query; flagged items, other mimes and other hosts dropped before the max score; ties keep order. **AC 10:** a picture that arrives whole with a 200 and is rejected by `Pictures.Check`, or is over the cap → the next candidate, at most 3, then none. **Picture condition (3b):** a candidate that times out, answers 503, or answers 403 or 404 is not counted as failed: nothing is stored, `sgdb_cover_asked` stays 0, and the game is asked again at the next start. **AC 16:** a reopened library asks nothing. **Stand-in:** Steam's own cover replaces a SteamGridDB stand-in and clears the flag; the stand-in file goes. **Order:** a Steam game waits for its covers to settle. **AC 4:** without the key nothing goes to its hosts |
+| `MatchingTests.cs` (06, 16, 18) | **Normalisation (theory):** "DOOM"/"Doom", "Half-Life 2"/"Half Life 2", "Baldur's Gate"/"Baldurs Gate", "Portal™"/"Portal". **The year (C15):** "DOOM" equals "DOOM (2016)" and "DOOM (1993)"; "Resident Evil 4 (2005)" equals that entry alone; "DOOM (25th anniversary)" and "Cyberpunk 2077" keep all of their names. **Most ratings** among exact names; ties keep search order. **Fallbacks (C19, ticket 18):** the first result when its name is alike, and no other; another name, or no result → `none`, not asked again. **Alike (theory):** words of one in the other, either way; "2" and "II"; no spaces; not "Broken Age" for "Broken Game (test)". **AC 22:** never renames. **Scope:** adding a game asks RAWG for it alone; editing a name does not relink. **K6:** a priority game is searched before the next chunk |
+| `SteamGridDbTests.cs` (08, 18) | **AC 5/7/20 without RAWG:** a hand-added game with its icon gets a 600×900 static cover by name. **AC 5 with a refused RAWG key (item 3):** the RAWG key stored but `Refused`, and a SteamGridDB key: a hand-added game gets a cover by its own name, and nothing goes to RAWG. **By app id:** a Steam game by its own app id (C11). **Following the link:** a hand-added game by its entry's name, without the year at its end; with RAWG usable and the link undecided, nothing is asked (K6). **K7:** a game named "AC/DC Live" sends `/search/autocomplete/ac%20dc%20live`: the term holds no `%2F` and no `/`. **AC 9/S6:** every filter in the query; flagged items, other mimes and other hosts dropped before the max score; ties keep order. **C19:** the first game found only when its name is alike. **AC 10:** a picture that arrives whole with a 200 and is rejected by `Pictures.Check`, or is over the cap → the next candidate, at most 3, then none. **Picture condition (3b):** a candidate that times out, answers 503, or answers 403 or 404 is not counted as failed: nothing is stored, `sgdb_cover_asked` stays 0, and the game is asked again at the next start. **AC 16:** a reopened library asks nothing. **Stand-in:** Steam's own cover replaces a SteamGridDB stand-in and clears the flag; the stand-in file goes. **Order:** a Steam game waits for its covers to settle. **AC 4:** without the key nothing goes to its hosts |
 | `CoverOriginTests.cs` (08, 11) | **R1:** a cover landing between a page snapshot and a rename (`EditManualGame` with the snapshot's icon) survives; a picture given at add wins over a SteamGridDB cover that landed first, whose file goes; an icon given at add gives way to it; a changed cover written by the player clears `cover_from_sgdb`. **R2 (ticket 11):** relink during a SteamGridDB fetch with an unchanged (icon) cover: the old download is not written and its file is deleted, the new link's cover is fetched. **R3:** a removed game's cover file is not left behind. **Source rule:** every `UPDATE games SET … cover` in `Library*.cs` names `cover_from_sgdb` |
 | `HeroTests.cs` (08, 11) | **AC 8:** a hand-added game gets SteamGridDB's hero, 1920×620 preferred. **R6:** a Steam game asks SteamGridDB after a CDN 404, and not after a CDN timeout (null, asked again next start). **K6:** an undecided link returns null without a request; after the pass writes, `OnlineDataChanged` names the game and the next call fetches by the link. **C9 (ticket 11):** after Unlink, null with no request. **Remembered:** "none" survives reopen. **Clean-up:** removing a hand-added game deletes its hero file; a file still open is left for later without an exception. **Shared fetch:** concurrent calls share one fetch (extends `:40-51`) |
 | `SteamStoreTests.cs` (10) | **AC 12/16:** asked once per language with only `appids` and `l`; kept. **Decoding:** entities, tags. **Unknown app:** `success:false` → `''`, and so an empty text. **Never none:** an answer that cannot be read stores nothing. **N6:** 403 → `RateLimited`, never `KeyRefused`. **C12:** failures logged, no `OnlineFailed`, remembered for the run only. **Shared request:** concurrent opens share one. **Scope:** a hand-added game never asks; no row for a game that went meanwhile. **C1:** without keys the store and Steam's picture CDN are all that is asked |
@@ -1111,8 +1120,8 @@ games, a fake world:
   branch `external-sources/NN-slug` (the ticket's file name). A verified branch merges into local `main` without
   asking; pushing asks.
 - The run order is the order of the table below. `Blocked by` lists real dependencies, but 02, 03, 05, 06, 08, 10, 11,
-  16 and 17 all edit `Library.cs`/`Library.Online.cs`, so none runs early even where its blockers would allow. A ticket
-  can start when every ticket it lists is `Status: done`.
+  16, 17 and 18 all edit `Library.cs`/`Library.Online.cs`, so none runs early even where its blockers would allow. A
+  ticket can start when every ticket it lists is `Status: done`.
 - Verification is light (see "Light verification"). Every app run follows "Agent runs of the app".
 - The ticket's report goes under `## Comments` at the bottom of its file; a finished ticket gets `Status: done`
   (`docs/agents/issue-tracker.md`).
@@ -1134,8 +1143,9 @@ games, a fake world:
 | 17 | Core: a Steam game's information from Steam's own files | done | 16 |
 | 08 | Core: SteamGridDB covers and heroes | done | 16 |
 | 10 | Core: Steam store descriptions | done | 03, 16 |
-| 09 | Gate: live check of both keys | ready-for-human | 08, 16, 17 |
-| 11 | Core: correcting the link | ready-for-agent | 08, 09, 10 |
+| 09 | Gate: live check of both keys | done | 08, 16, 17 |
+| 18 | Core: only a result whose name is alike | ready-for-agent | 09 |
+| 11 | Core: correcting the link | ready-for-agent | 08, 09, 10, 18 |
 | 12 | App: the game page | ready-for-agent | 04, 11, 17 |
 | 13 | App: the link dialog | ready-for-agent | 12 |
 | 14 | App: Genre button, benchmark online world | ready-for-agent | 08, 12, 13, 17 |
@@ -1215,10 +1225,10 @@ are as they stand with RAWG.
 | RAWG's answers differ from what its site and documents show (UNVERIFIED without a key) | Gate 09, before the page is built on them; the log names every link and every answer that could not be read; nothing is stored from one |
 | RAWG's key in a log, by way of an address or a `next` link | A `WebAnswer` keeps its address without the query; bodies are never logged; `RawgTests` and `KeyTests` scan the log and every file for it |
 | A month's requests used up looks like a wrong key | Only a 401 that names the key refuses it; anything else stops RAWG for the start, and the next start asks again |
-| A search for a name RAWG does not know finds something else (its search takes any word) | By spec the first result is taken (AC 19); the page names the entry and links to it (C17), with "Not this game" and Unlink beside it; gate 09 shows how often on the made-up names |
+| A search for a name RAWG does not know finds something else (its search takes any word) | Gate 09: both made-up names were given another game's data. The first result is taken only when its name is alike (C19, ticket 18); the page names the entry and links to it (C17), with "Not this game" and Unlink beside it |
 | Steam changes `appinfo.vdf` | Stored facts stay; the log says the file could not be read, as today; the tools filter has the same weakness already |
 | SteamGridDB's edge cache answers some URLs without checking the key | The check uses `/heroes/…` with filters (not cached live); gate 09 confirms the 200; any 401 at run time sets `Refused` |
-| Scores are mostly 0, so "highest score" is mostly API order | Max client-side, ties in API order; gate 09 records it |
+| Scores are mostly 0, so "highest score" is mostly API order | Max client-side, ties in API order. At gate 09 every score was 0 |
 | A picture larger than the cap | 16 MB; the next candidate, then none |
 | The pass contends `_gate` with the interface thread | ≤ 100 games per transaction; no request under `_gate`; metadata writes cause no library look; measured by ticket 14's overlapping passes |
 | Work before the first frame | `StartOnlineSources` on the second rendering tick, on the thread pool; tested |
@@ -1434,3 +1444,7 @@ rule and one link stamp; everything is tested in Core with fake handlers.
 - 2026-12-15, after ticket 10, for ticket 11:
   - "Core API" and "Correcting the link": `RefreshDataAsync` is handed the language of the page, which Core does not know.
   - "The whole link stamp": RAWG's writes get the `source_key` check that SteamGridDB's and the store's have.
+- 2026-12-15, gate 09 (the author, with both real keys): passed. "Service Facts": what it settled, and that every score of
+  SteamGridDB's was 0.
+- 2026-12-15, after gate 09 (the author; `spec.md`, C19): "Matching a game added by hand" takes the first result only when
+  its name is alike; "Names that are alike"; the log's line for one that is not; ticket 18, before 11.

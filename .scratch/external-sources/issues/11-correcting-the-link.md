@@ -1,7 +1,7 @@
 # 11 — Core: correcting the link
 
 Status: ready-for-agent
-Blocked by: 08, 09, 10
+Blocked by: 08, 09, 10, 18
 Spec: `.scratch/external-sources/spec.md` — acceptance criteria 4, 17, 20, 21, 22 (core), 24; C5, C8, C9, C11, C14
 Design: `.scratch/external-sources/design.md` — Correcting the link; The whole link stamp; Data Model (the S7
 classification); Who writes `games.cover` (`ClearLinkData`); Keys (RAWG usable); Events and Notices; Test Plan

@@ -11,8 +11,8 @@ checkout is the first line of `git worktree list`).
 
 On 2026-12-15 the author replaced IGDB with RAWG. IGDB's keys come with a Twitch application, which Twitch registers
 only for an account with two-factor sign-in, and the author could not turn that on; and they own games Steam does not
-sell, so Steam alone is not enough. This file says what holds now; what changed is under "Decided", C13–C18, and
-tickets 16 and 17 build it.
+sell, so Steam alone is not enough. This file says what holds now; what changed is under "Decided", C13–C19, and
+tickets 16, 17 and 18 build it.
 
 ## Topology
 | Component | Status | Description | Coverage / Deferral Note |
@@ -133,9 +133,11 @@ Game matching
       no link, and no search by name. *(C14)*
 - [ ] 19. A game added by hand is linked to the RAWG entry whose name equals its own ignoring case, punctuation, ™/®
       and a year in brackets at the end of RAWG's name; of several, the one with most ratings; with none equal, the
-      first search result. With no result at all it stays unlinked. *(C15)*
+      first search result, if all the words of one of the two names are in the other. Otherwise it stays unlinked.
+      *(C15, C19)*
 - [ ] 20. SteamGridDB finds a Steam game by its own app id, and a game added by hand by the name of the RAWG entry it is
-      linked to; without a RAWG key, by the game's own name. *(C6, C11)*
+      linked to; without a RAWG key, by the game's own name. Of what it finds by a name, it takes what AC 19 would.
+      *(C6, C11, C19)*
 - [ ] 21. Not this game, on the page of a game added by hand, opens a search of RAWG by name, listing results with their
       release year; choosing one relinks the game and replaces the data that came from the old link (art from
       SteamGridDB included, never art the player chose); Unlink removes the external data and the link. *(C4, C9)*
@@ -158,7 +160,7 @@ accepted as written.
 | C3 | Do Unlink and relink keep the Steam store description? | Moot since 2026-12-15: Steam games have no link (C14) | 21 |
 | C4 | What does a game without a link offer (unlinked, no match, or not asked yet)? | The same search as "Not this game", labelled "Find this game". Games added by hand only (C14) | 21 |
 | C5 | Does Refresh data keep a link the player set? | **Yes**, and fetches its data again. An automatic link is matched again | 17 |
-| C6 | How is the SteamGridDB name search picked? | As AC 19: exact normalised name, else the first result | 20 |
+| C6 | How is the SteamGridDB name search picked? | As AC 19: exact normalised name, else the first result if its name is alike (C19) | 20 |
 | C7 | Several IGDB entries for one Steam app id? | Moot since 2026-12-15: Steam games have no link (C14) | 18 |
 | C8 | What does Refresh data ask again? | **Every source of that game.** SteamGridDB art that came from SteamGridDB (and an empty or icon slot), never player or Steam art; for a game added by hand, RAWG as C5; for a Steam game, the Steam store text in the current language, which is replaced only when a new answer arrives | 17 |
 | C9 | After Unlink, does SteamGridDB fall back to the game's own name? | **No.** For a game added by hand, Unlink settles the SteamGridDB cover and hero to none: the player said the name led to the wrong game, and the same name would find it again. "Find this game" links again | 21 |
@@ -181,6 +183,13 @@ What follows from the two, settled by the main session for the author to change:
 | C16 | Steam and RAWG name genres differently. One list or two? | **One: RAWG's 19.** Steam's ten genres each have their equal there. "Free To Play" and "Early Access", which Steam files under genres, are none, and are left out | 13, 14 |
 | C17 | Where does RAWG get the link its terms ask for? | On the page of every game linked to it, to that game's page on RAWG; and in Settings | 11 |
 | C18 | What if Steam's own files have no release date? | **None is shown.** About one game in fourteen, Portal 2 among them, has none there. The store's page says it in words of the interface's language; taking it from there is a follow-up in `design.md` | 11 |
+
+Decided by the author on 2026-12-15, after gate 09, where "Broken Game (test)" was given the description and the cover
+of Broken Age, and "Character Map (test)" the description of Character test mania:
+
+| # | Question | Decision | AC |
+|---|---|---|---|
+| C19 | What is taken when no game found has the very name? | **Only a game whose name is alike**: the first result, if all the words of one name are in the other, as "Witcher 3" in "The Witcher 3: Wild Hunt". Otherwise the game has no link and no art from its name, and its page offers "Find this game". The same holds for SteamGridDB. Settled by the main session: "2" and "II" are one word, and a name written without its spaces ("eldenring") is the same name | 19, 20 |
 
 ## Notes
 
