@@ -29,6 +29,7 @@ public sealed class HeroTests : IDisposable
     readonly Dictionary<string, (long Id, string Name)[]> _found = [];
     readonly Dictionary<string, FakeWeb.Sgdb.Picture[]> _pictures = [];
     readonly Dictionary<string, FakeWeb.Rawg.Record[]> _searches = [];
+    readonly List<string> _keys = []; // every key saved
     readonly List<IReadOnlyCollection<long>> _dataChanged = []; // every OnlineDataChanged, of every library opened
     int _changed; // how many times Changed was raised
 
@@ -45,10 +46,13 @@ public sealed class HeroTests : IDisposable
     string Data => Path.Combine(_root, "data");
     string Heroes => Path.Combine(Data, "heroes");
 
+    // Whatever a test did, no key is in the log.
     public void Dispose()
     {
+        var log = Log();
         foreach (var library in _opened) library.Dispose();
         Directory.Delete(_root, recursive: true);
+        Assert.All(_keys, key => Assert.DoesNotContain(key, log));
     }
 
     Library Open()
@@ -313,6 +317,27 @@ public sealed class HeroTests : IDisposable
         Assert.Equal(7L, Sql($"SELECT sgdb_id FROM online WHERE game_id = {last.Id}"));
     }
 
+    [Fact]
+    public async Task A_page_that_waits_for_a_link_while_no_pass_runs_has_one_started()
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        SaveKey(OnlineKey.Rawg);
+        _searches["Hollow"] = [new(19, "Hollow Knight (2017)")];
+        Knows("Hollow Knight", 7, Hero("a.png"));
+        var game = AddByHand("Hollow");
+        await Pass();
+        // As after an answer that was dropped, with nothing since to have it asked for again.
+        Sql("UPDATE online SET link_rule = NULL, rawg_id = NULL, rawg_name = NULL, sgdb_id = NULL");
+        var passes = _library.Online.PassesBegun;
+
+        Assert.Null(await Ask(game));
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+
+        Assert.Equal(passes + 1, _library.Online.PassesBegun);
+        Assert.Equal(19L, Sql("SELECT rawg_id FROM online"));
+        Assert.Equal(FakeWeb.Art, File.ReadAllBytes((await Ask(game))!));
+    }
+
     [Theory]
     [InlineData(false)] // RAWG cannot be reached, and stops for the run
     [InlineData(true)] // its answer about this game cannot be read
@@ -360,14 +385,16 @@ public sealed class HeroTests : IDisposable
     [Fact]
     public async Task A_Steam_game_gets_SteamGridDBs_hero_art_by_its_app_id_once_Steams_CDN_says_it_has_none()
     {
-        SaveKey(OnlineKey.SteamGridDb);
         var game = await Found(990000010, "Lantern Tides");
         _heroArt = _ => Task.FromException<byte[]>(new HttpRequestException("404 (Not Found).", null, HttpStatusCode.NotFound));
         _pictures["/heroes/steam/990000010"] = [Hero("a.jpg") with { Mime = "image/jpeg" }];
+        Assert.Null(await Ask(game));
+        Assert.Empty(_web.Sent); // without a key
 
+        SaveKey(OnlineKey.SteamGridDb); // in the same run
         var hero = await Ask(game);
 
-        Assert.Equal([HeroAddresses + "990000010/library_hero.jpg"], Asked());
+        Assert.Equal([HeroAddresses + "990000010/library_hero.jpg"], Asked()); // Steam said so once
         Assert.Equal(["/api/v2/heroes/steam/990000010", "/hero/a.jpg"], Paths());
         Assert.Equal(FakeWeb.Art, File.ReadAllBytes(hero!));
         Assert.Equal(".jpg", Path.GetExtension(hero));
@@ -449,6 +476,22 @@ public sealed class HeroTests : IDisposable
         Assert.Empty(_library.GetGames());
         Assert.Null(await Ask(game)); // a page that still shows it
         Assert.Equal(open, Log().Contains($"The picture {Path.GetFileName(hero)} is no longer used and could not be deleted: "));
+    }
+
+    [Fact]
+    public async Task A_game_added_with_the_id_of_one_that_got_no_hero_art_in_this_run_has_its_own_looked_for()
+    {
+        SaveKey(OnlineKey.SteamGridDb);
+        _web.On("www.steamgriddb.com", "/api/v2/search/autocomplete/broken", FakeWeb.Status(HttpStatusCode.BadRequest));
+        Knows("Hollow", 7, Hero("a.png"));
+        var broken = AddByHand("Broken");
+        Assert.Null(await Ask(broken));
+        _library.RemoveManualGame(broken);
+
+        var next = AddByHand("Hollow");
+
+        Assert.Equal(broken.Id, next.Id); // SQLite gives it again
+        Assert.Equal(FakeWeb.Art, File.ReadAllBytes((await Ask(next))!));
     }
 
     [Fact]
@@ -591,7 +634,11 @@ public sealed class HeroTests : IDisposable
     }
 
     // A key, made up, and different each time.
-    void SaveKey(OnlineKey key) => _library.SetKey(key, Guid.NewGuid().ToString("N"));
+    void SaveKey(OnlineKey key)
+    {
+        _keys.Add(Guid.NewGuid().ToString("N"));
+        _library.SetKey(key, _keys[^1]);
+    }
 
     // A game added by hand, without a cover: its executable does not exist.
     Game AddByHand(string name) => _library.AddManualGame(Path.Combine(_root, name, "game.exe"), name).Game!;

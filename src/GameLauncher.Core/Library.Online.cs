@@ -819,8 +819,8 @@ public sealed partial class Library
             // A page that waits for a link does not wait for all the covers too (K6).
             await LinkWaitedForAsync(asked).ConfigureAwait(false);
             // ponytail: every pending game is read again before each cover, so that a link or a cover that came meanwhile
-            // counts: a millisecond or two for a thousand games, beside the requests of one. Read one row at a time if a
-            // library ever makes it show.
+            // counts: a millisecond for every thousand of them, beside the requests of one. Stop at the first row that may
+            // be asked about if a library ever makes it show.
             if (Online.IsStopped(OnlineSource.SteamGridDb) ||
                 PendingCovers().Find(pending => !tried.Contains(pending.Id)) is not { } game) break;
             tried.Add(game.Id);
@@ -1076,7 +1076,7 @@ public sealed partial class Library
     }
 
     // Callers hold _gate, and the game is in the library. One thing SteamGridDB said of it.
-    int SetArt(long game, string column, object value) => Execute(
+    void SetArt(long game, string column, object value) => Execute(
         $"INSERT INTO online (game_id, {column}) VALUES ($id, $value) ON CONFLICT (game_id) DO UPDATE SET {column} = excluded.{column}",
         ("$id", game), ("$value", value));
 

@@ -142,10 +142,18 @@ public sealed class SteamGridDbTests : IDisposable
         Assert.Equal(LinkState.NotAsked, _library.GetInfo(Now(doom)).Link);
     }
 
-    [Fact]
-    public async Task A_Steam_game_gets_its_cover_by_its_own_app_id_without_a_search()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // as nearly all are: a refresh wrote what Steam's own files say of it, and its row with that
+    public async Task A_Steam_game_gets_its_cover_by_its_own_app_id_without_a_search(bool hasFacts)
     {
         var portal = RawgTests.AddSteamGames(Data, ("620", "Portal 2"))[0];
+        if (hasFacts)
+        {
+            Sql($"INSERT INTO online (game_id, developer, released) VALUES ({portal}, 'Valve', 1303084800)");
+            Sql("INSERT INTO genres (id, name) VALUES (4, 'Action')");
+            Sql($"INSERT INTO game_genres (genre_id, game_id) VALUES (4, {portal})");
+        }
         _library.Online.SettleCovers("Steam");
         _pictures["/grids/steam/620"] = [Cover("p.jpg") with { Mime = "image/jpeg" }];
 
@@ -155,6 +163,9 @@ public sealed class SteamGridDbTests : IDisposable
         Assert.Equal(FakeWeb.Art, File.ReadAllBytes(Now(portal).Cover!));
         Assert.EndsWith(".jpg", Now(portal).Cover);
         Assert.Equal("1|1||0", Row(portal));
+        var info = _library.GetInfo(Now(portal)); // those are Steam's, and stay
+        Assert.Equal((hasFacts ? "Valve" : null, hasFacts ? new DateOnly(2011, 4, 18) : null), (info.Developer, info.Released));
+        Assert.Equal(hasFacts ? [4L] : [], info.Genres.Select(genre => genre.Id));
     }
 
     [Fact]
@@ -172,6 +183,25 @@ public sealed class SteamGridDbTests : IDisposable
         Assert.Equal($"{Api}/search/autocomplete/doom", Asked()[2]);
         Assert.Equal(FakeWeb.Art, File.ReadAllBytes(Now(doom).Cover!));
         Assert.Equal("My old shooter", Now(doom).Name);
+    }
+
+    [Fact]
+    public async Task A_game_found_by_its_own_name_is_looked_for_anew_once_it_is_linked()
+    {
+        var game = AddByHand("My old shooter");
+        Knows("My old shooter", 1, Cover("1.png"));
+        Knows("Doom", 5247, Cover("2.png"));
+        _web.On("cdn2.steamgriddb.com", "/grid/1.png", FakeWeb.Status(HttpStatusCode.Forbidden));
+        await Pass();
+        Assert.Equal("0|0|1|1", Row(game)); // found, but its picture did not come
+
+        Reopen();
+        _library.SetKey(OnlineKey.Rawg, _rawgKey);
+        _searches["My old shooter"] = [new(2454, "DOOM (2016)")];
+        await Pass();
+
+        Assert.Equal("/grid/2.png", Paths()[^1]);
+        Assert.Equal("1|1|5247|0", Row(game));
     }
 
     [Fact]
@@ -417,6 +447,8 @@ public sealed class SteamGridDbTests : IDisposable
         Assert.Empty(_failures);
         Assert.Contains("Online: a SteamGridDB answer about \"Broken\" could not be read (", Log());
         Assert.Contains("); asked again at the next start, after the others.", Log());
+        if (answer.Contains("cdn3"))
+            Assert.Contains("(its pictures are not on its own hosts: https://cdn3.steamgriddb.com)", Log());
         Reopen();
         Assert.Equal(1, _library.CountPending(OnlineSource.SteamGridDb));
     }
@@ -607,6 +639,20 @@ public sealed class SteamGridDbTests : IDisposable
         Assert.Equal("1|1|2|0", Row(quake));
     }
 
+    [Fact]
+    public async Task A_game_both_sources_fail_at_in_one_start_has_one_more_failed_start_and_not_two()
+    {
+        _library.SetKey(OnlineKey.Rawg, _rawgKey);
+        var broken = AddByHand("Broken");
+        _web.On("api.rawg.io", "/", FakeWeb.Status(HttpStatusCode.BadRequest));
+        _web.On("www.steamgriddb.com", "/", FakeWeb.Status(HttpStatusCode.BadRequest));
+
+        await Pass();
+
+        Assert.Equal(2, _web.Sent.Count);
+        Assert.Equal("0|0||1", Row(broken));
+    }
+
     // --- Fetched once (AC 16), and what a game keeps.
 
     [Fact]
@@ -681,6 +727,34 @@ public sealed class SteamGridDbTests : IDisposable
         var sent = _web.Sent.Count;
         await Pass();
         Assert.Equal(sent, _web.Sent.Count);
+    }
+
+    [Fact]
+    public async Task A_Steam_game_is_not_asked_about_while_a_later_refresh_has_its_own_cover_on_its_way()
+    {
+        _library.SetKey(OnlineKey.SteamGridDb, null);
+        _pictures["/grids/steam/620"] = [Cover("p.png")];
+        Find();
+        await _library.Refresh(); // Steam's cover cannot be had, and that is settled for the run
+        await _time.RunWithClock(Until(() => _library.Online.CoversSettled("Steam")));
+
+        var (asked, steams) = (new TaskCompletionSource(), new TaskCompletionSource<byte[]>());
+        _steamsCovers = _ =>
+        {
+            asked.TrySetResult();
+            return steams.Task;
+        };
+        await _library.Refresh();
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        _library.SetKey(OnlineKey.SteamGridDb, _key);
+        await Pass();
+        Assert.Empty(_web.Sent);
+
+        var picture = CoverTests.Png(60, 90, red: 200);
+        steams.SetResult(picture);
+        await _time.RunWithClock(Until(() => _library.GetGames().Single().Cover is not null && _library.Online.Pass.IsCompleted));
+        Assert.Equal(picture, File.ReadAllBytes(_library.GetGames().Single().Cover!));
+        Assert.Empty(_web.Sent);
     }
 
     [Fact]

@@ -444,6 +444,48 @@ public sealed class PassTests : IDisposable
         });
     }
 
+    // The moment those do not reach: the answer is here, and what came of it is not written yet.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Closing_the_library_while_it_looks_at_a_picture_that_came_keeps_and_logs_nothing_of_it(bool hero, bool broken)
+    {
+        await NothingUnobserved(async () =>
+        {
+            _library.SetKey(OnlineKey.SteamGridDb, _sgdbKey);
+            AddGames(1);
+            AnswerSteamGridDb(1);
+            var game = _library.GetGames().Single();
+            string? logAtClose = null;
+            _library.CheckPicture = _ =>
+            {
+                _library.Dispose();
+                logAtClose = Log();
+                if (broken) throw new InvalidDataException("This is no picture.");
+            };
+
+            if (hero)
+            {
+                Assert.Null(await _time.RunWithClock(_library.GetHeroAsync(game)));
+            }
+            else
+            {
+                _library.StartOnlineSources();
+                await _time.RunWithClock(_library.Online.Pass);
+            }
+
+            Assert.NotNull(logAtClose);
+            await NothingAfterTheClose(logAtClose);
+            Assert.Equal(0L, Sql("SELECT COUNT(*) FROM games WHERE cover IS NOT NULL"));
+            Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online WHERE sgdb_cover_asked = 1 OR sgdb_hero IS NOT NULL"));
+            Assert.False(Directory.Exists(Path.Combine(_dataFolder, "covers")));
+            var heroes = Path.Combine(_dataFolder, "heroes");
+            Assert.Empty(Directory.Exists(heroes) ? Directory.GetFiles(heroes) : []);
+        });
+    }
+
     // Runs a test, and then looks for failures of tasks that nobody saw.
     static async Task NothingUnobserved(Func<Task> test)
     {
