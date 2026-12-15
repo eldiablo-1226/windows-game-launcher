@@ -189,9 +189,7 @@ public sealed class WebTests : IDisposable
                 interactive: false),
             _library.AskAsync(OnlineSource.SteamGridDb, _ => new(HttpMethod.Get, "https://cdn2.steamgriddb.com/grid/a.png"),
                 interactive: false, picture: true),
-            _library.AskAsync(OnlineSource.SteamStore,
-                _ => new(HttpMethod.Get, "https://store.steampowered.com/api/appdetails?appids=620&l=english"),
-                interactive: true)));
+            _library.AskAsync(OnlineSource.SteamStore, _ => SteamStore.Request("620", "english"), interactive: true)));
 
         Assert.Equal(7, _web.Sent.Count);
         // RAWG's key is in its address; a picture and the Steam store need none.

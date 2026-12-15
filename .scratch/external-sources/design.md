@@ -145,8 +145,9 @@ find the code by name. A tag in parentheses (R1, K6, N14, item 2, 3b …) names 
   invariants of stops, pacing and single-flight would hold only by convention.
 - **B. An `internal sealed class Online` owned by `Library` (chosen).** It owns everything that is not in the
   database: the three `WebSource`s, per-run stops and the once-per-run notice, key generations, the pass's
-  running/again flags, the priority set (K6), the per-run skip set (R5), single-flight maps for descriptions and
-  searches, and the `CancellationTokenSource`. `Library.Online.cs` is SQL and orchestration only.
+  running/again flags, the priority set (K6), the per-run skip set (R5), a single-flight map for searches, and the
+  `CancellationTokenSource`. `Library.Online.cs` is SQL and orchestration only. What pages download, hero art and
+  descriptions, is shared by `Library.Fetched`, which also remembers what failed in the run (tickets 08 and 10).
 - **C. A separate `OnlineSources` class with its own database access.** Rejected: it would need `_gate`/`_db`
   (`Library.cs:298-310`) or a second connection, against one transactional store.
 
@@ -322,7 +323,7 @@ public IReadOnlyList<Game> GetGames(..., long? genre = null);
 sealed record GameFacts(string? Developer, DateOnly? Released, IReadOnlyList<Genre> Genres);
 sealed record Findings(..., IReadOnlyDictionary<string, GameFacts>? Facts = null);
 // ticket 10
-public Task<string?> GetSteamDescriptionAsync(Game game, StoreLanguage language);  // never throws
+public Task<string?> GetSteamDescriptionAsync(Game game, StoreLanguage language);  // "" none, null not had; never throws
 // ticket 11
 public Task<IReadOnlyList<RawgEntry>?> SearchRawgAsync(string name);  // null: RAWG not usable now; never throws
 public Task<bool> LinkAsync(Game game, long rawgId);                  // false for a Steam game (C14); never throws
@@ -470,10 +471,10 @@ as it was.
 - **Both sources count in one `failed_runs`.** A game at which both failed in a start has one more, not two. A success
   of SteamGridDB's puts it back to 0, except for a game RAWG has still to be asked about: the count is RAWG's then, and
   the game keeps its place after the others there.
-- **A hero that failed is its page's alone.** It is remembered for the run (`_heroFailures`), and nothing else is done
-  for it: the game's cover is asked for all the same, `failed_runs` and the breaker do not count it, and only a refused
-  key or a rate limit stops the source. A source that is stopped is no failure of the game: with another key its page
-  asks again.
+- **A hero or a description that failed is its page's alone.** It is remembered for the run (`_failedDownloads`), and
+  nothing else is done for it: the game's cover is asked for all the same, `failed_runs` and the breaker do not count
+  it, and only a refused key or a rate limit stops the source. A source that is stopped is no failure of the game: its
+  page asks again with another key, or, of the store, which has none, at the next start.
 - **A picture candidate counts as failed** (3b) only when its whole body arrived with a 200 and either
   `Pictures.Check` rejected those bytes or the body went over the picture cap. Anything else is not the picture's
   fault and never counts toward the certain "none": a transport error, a timeout or a 5xx is class 3; any other
@@ -511,7 +512,7 @@ There is no rule "RAWG writes require `link_rule IS NULL`": it would refuse thos
 A SteamGridDB write also needs the game's `source_key` to be the one read with the stamp (ticket 08): SQLite gives the
 id of the last game, once that is removed, to the next one added, and both may read `(0, null, null)`. RAWG's writes do
 not check it yet: ticket 11 adds it.
-`RemoveManualGame` takes the id out of the skip sets, the priority set and `_heroFailures` for the same reason.
+`RemoveManualGame` takes the id out of the skip sets, the priority set and `_failedDownloads` for the same reason.
 
 The pass's link write also clears `sgdb_id`, which was found by the game's own name. A cover, a hero or a "none" that
 was settled by that name stays: fetched once. Refresh data asks again (ticket 11).
@@ -649,8 +650,8 @@ kinds of software. A Steam id is never used as it is: Steam's 59 is Web Publishi
 | Game added by hand | 1. a saved SteamGridDB hero (`''` → null) 2. **`link_rule IS NULL`, RAWG usable, RAWG not stopped in this start, and `failed_runs = 0`: the game joins the priority set, a pass is started, and null is returned** (K6; 3b); the page asks again on `OnlineDataChanged`, which names the game also when no link will come in this run 3. SteamGridDB by the link, or by the game's own name while the link is undecided, written under the stamp; when the stamp changed meanwhile, this starts again from 1 4. null |
 
 - `DownloadHero` (`Library.cs:1081-1095`) tells a 404 (`HttpRequestException { StatusCode: NotFound }`, "Steam has
-  none") from other failures; both stay in `_heroFailures` for the run, and only the 404 opens step 5.
-- One fetch per game at a time through `_heroDownloads` (`Library.cs:309`), keyed `game-{id}` for SteamGridDB.
+  none") from other failures; both stay in `_failedDownloads` for the run, and only the 404 opens step 5.
+- One fetch per game at a time through `Fetched` and its `_downloads`, keyed `game-{id}` for SteamGridDB.
 - A saved SteamGridDB hero whose file is gone counts as not asked yet. One that SteamGridDB does not have raises no
   event: the page that asked has its answer.
 - Steam's folder is looked up for a Steam game alone: without a folder in the settings that is a look into the registry.
@@ -661,8 +662,15 @@ kinds of software. A Steam id is never used as it is: Steam's 59 is Web Publishi
 `SteamStore` in `Steam.cs`, beside `SteamCdn`.
 - `GET /api/appdetails?appids={key}&l=english|russian`, nothing else. `short_description` goes through the plain-text
   helper ("RAWG request shapes"); text or `''` into `steam_descriptions`.
-- One request per key and language at a time (single-flight in `Online`); failures remembered for the run, logged only
-  (C12); a game added by hand never asks the store.
+- `''` only for `success:false` and for a text that is there and has nothing in it. Anything else cannot be read and
+  stores nothing: no JSON object, no entry of the app asked about, a `success` that is neither true nor false, no
+  `data`, no `short_description`, or one that is no text.
+- One request per key and language at a time, through `Fetched`, as a hero ("Hero order"); failures remembered for the
+  run, logged only (C12); a game added by hand never asks the store.
+- The row is written only while the game is the one that was asked about, by its id and its `source_key`: no row for a
+  game that went, nor for the next one with its id. Then `OnlineDataChanged([id])`, also after a `''`.
+- The page gets the text; `''` when the store has none; null when it could not be had, for a game added by hand, and
+  once the library is closed.
 - The language comes from the interface (`StoreLanguage`, a resource string, ticket 12).
 
 ### Correcting the link
@@ -751,7 +759,11 @@ paths, and single values read from an answer. Every line below is asserted by su
   other failure, and after one of SteamGridDB's: `"Portal 2" has no hero art; it is not asked for again until the
   launcher is next started (…)`.
 - `The picture 12-….png is no longer used and could not be deleted: …` — a cover or hero art still open somewhere.
-- `Online: Steam store description of "Portal 2" (russian): kept.`
+- `Online: Steam store description of "Portal 2" (russian): kept.` / `…: the store has none.` / `…: could not be had; it
+  is not asked for again until the launcher is next started (503 from store.steampowered.com /api/appdetails).` — the
+  last once for each game and language in a run; a `200` in it is an answer that could not be read.
+- `Online: the Steam store stopped for this run: it asked for fewer requests (403 from store.steampowered.com
+  /api/appdetails).` — once, and no line for the games whose pages are opened after it.
 - `Setting: the SteamGridDB key was saved; check: Working (heroes of 220 on cdn2.steamgriddb.com: 1920x620 ×12,
   3840x1240 ×3).` — the hosts and sizes in the check's own answer, counted, never its body (N18).
 - `Setting: the RAWG key was saved; check: Working (19 genres: 1 Racing, 2 Shooter, …).` — every genre id and name in
@@ -1045,7 +1057,7 @@ design.md`, "Service Facts").
 | `SteamGridDbTests.cs` (08) | **AC 5/7/20 without RAWG:** a hand-added game with its icon gets a 600×900 static cover by name. **AC 5 with a refused RAWG key (item 3):** the RAWG key stored but `Refused`, and a SteamGridDB key: a hand-added game gets a cover by its own name, and nothing goes to RAWG. **By app id:** a Steam game by its own app id (C11). **Following the link:** a hand-added game by its entry's name, without the year at its end; with RAWG usable and the link undecided, nothing is asked (K6). **K7:** a game named "AC/DC Live" sends `/search/autocomplete/ac%20dc%20live`: the term holds no `%2F` and no `/`. **AC 9/S6:** every filter in the query; flagged items, other mimes and other hosts dropped before the max score; ties keep order. **AC 10:** a picture that arrives whole with a 200 and is rejected by `Pictures.Check`, or is over the cap → the next candidate, at most 3, then none. **Picture condition (3b):** a candidate that times out, answers 503, or answers 403 or 404 is not counted as failed: nothing is stored, `sgdb_cover_asked` stays 0, and the game is asked again at the next start. **AC 16:** a reopened library asks nothing. **Stand-in:** Steam's own cover replaces a SteamGridDB stand-in and clears the flag; the stand-in file goes. **Order:** a Steam game waits for its covers to settle. **AC 4:** without the key nothing goes to its hosts |
 | `CoverOriginTests.cs` (08, 11) | **R1:** a cover landing between a page snapshot and a rename (`EditManualGame` with the snapshot's icon) survives; a picture given at add wins over a SteamGridDB cover that landed first, whose file goes; an icon given at add gives way to it; a changed cover written by the player clears `cover_from_sgdb`. **R2 (ticket 11):** relink during a SteamGridDB fetch with an unchanged (icon) cover: the old download is not written and its file is deleted, the new link's cover is fetched. **R3:** a removed game's cover file is not left behind. **Source rule:** every `UPDATE games SET … cover` in `Library*.cs` names `cover_from_sgdb` |
 | `HeroTests.cs` (08, 11) | **AC 8:** a hand-added game gets SteamGridDB's hero, 1920×620 preferred. **R6:** a Steam game asks SteamGridDB after a CDN 404, and not after a CDN timeout (null, asked again next start). **K6:** an undecided link returns null without a request; after the pass writes, `OnlineDataChanged` names the game and the next call fetches by the link. **C9 (ticket 11):** after Unlink, null with no request. **Remembered:** "none" survives reopen. **Clean-up:** removing a hand-added game deletes its hero file; a file still open is left for later without an exception. **Shared fetch:** concurrent calls share one fetch (extends `:40-51`) |
-| `SteamStoreTests.cs` (10) | **AC 12/16:** asked once per language with only `appids` and `l`; kept. **Decoding:** entities, tags. **Unknown app:** `success:false` → `''`. **N6:** 403 → `RateLimited`, never `KeyRefused`. **C12:** failures logged, no `OnlineFailed`, remembered for the run only. **Shared request:** concurrent opens share one. **Scope:** a hand-added game never asks |
+| `SteamStoreTests.cs` (10) | **AC 12/16:** asked once per language with only `appids` and `l`; kept. **Decoding:** entities, tags. **Unknown app:** `success:false` → `''`, and so an empty text. **Never none:** an answer that cannot be read stores nothing. **N6:** 403 → `RateLimited`, never `KeyRefused`. **C12:** failures logged, no `OnlineFailed`, remembered for the run only. **Shared request:** concurrent opens share one. **Scope:** a hand-added game never asks; no row for a game that went meanwhile. **C1:** without keys the store and Steam's picture CDN are all that is asked |
 | `LinkTests.cs` (11) | **Search:** results with release years, and a `Title` that names a year once. **AC 21/22, relink:** RAWG data, genres and SteamGridDB art replaced; player art and the name kept. **Unlink:** link data cleared, the game's icon back, cover and hero settled to none (C9), no later pass undoes it. **C14:** Link and Unlink on a Steam game return false, send nothing and change nothing. **AC 17/C8:** Refresh data sends only that game's requests: RAWG and SteamGridDB for a game added by hand, SteamGridDB and the store for a Steam game, whose own facts stay; a player link is kept (C5); an automatic one matched again. **Whole stamp (item 1):** Refresh data on a player's link writes the new summary, genres and date (the one-game step reads the bumped stamp); a stale automatic write that lands after a relink is dropped. **S7:** `ClearLinkData` leaves bookkeeping, clears link data and art data. **K5:** Link, Unlink and Refresh data raise `OnlineDataChanged([id])` |
 | `ResourceTests.cs` (12) | **AC 13 (N8):** both `Resources.resw` files parse and hold a non-empty `Genre_{id}` for all 19 ids; every key in one exists in the other |
 
@@ -1120,7 +1132,7 @@ games, a fake world:
 | 16 | RAWG in place of IGDB | done | 04, 06 |
 | 17 | Core: a Steam game's information from Steam's own files | done | 16 |
 | 08 | Core: SteamGridDB covers and heroes | done | 16 |
-| 10 | Core: Steam store descriptions | ready-for-agent | 03, 16 |
+| 10 | Core: Steam store descriptions | done | 03, 16 |
 | 09 | Gate: live check of both keys | ready-for-human | 08, 16, 17 |
 | 11 | Core: correcting the link | ready-for-agent | 08, 09, 10 |
 | 12 | App: the game page | ready-for-agent | 04, 11, 17 |
@@ -1410,3 +1422,11 @@ rule and one link stamp; everything is tested in Core with fake handlers.
     is looked up for Steam games alone.
   - "Logging": the lines of the picks, of what SteamGridDB does not have, of refused and unusable pictures, of hero art,
     and of a file that could not be deleted.
+- 2026-12-15, ticket 10:
+  - D6 and "Steam store": descriptions share their requests, and remember their failures for the run, through
+    `Library.Fetched`, as heroes do, and not in a map of their own in `Online`. Its two fields are no longer named for
+    heroes: `_downloads` and `_failedDownloads`.
+  - "Steam store": which answers are no description, and which cannot be read; the write that also looks at
+    `source_key`; the event after a `''`; what the page gets.
+  - "Logging": the lines of a description the store does not have, of one that could not be had, and of the store's stop.
+  - "Test Plan": what `SteamStoreTests` checks besides.

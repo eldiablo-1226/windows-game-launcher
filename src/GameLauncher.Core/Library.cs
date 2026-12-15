@@ -363,10 +363,11 @@ public sealed partial class Library : IDisposable
     readonly HashSet<long> _running = []; // the games whose process this library started and has not seen exit
     readonly HashSet<long> _awaitingCover = []; // the games whose cover is being read or downloaded right now
     readonly string _heroes; // the folder of the hero art downloaded
-    // The downloads of hero art under way, and those that failed in this run: Steam's by the game's key, SteamGridDB's by
-    // "game-" and the game's id. A failure is true when it was Steam's CDN saying that it has none.
-    readonly Dictionary<string, Task<string?>> _heroDownloads = [];
-    readonly Dictionary<string, bool> _heroFailures = [];
+    // The downloads of hero art and descriptions under way, and those that failed in this run: Steam's hero art by the
+    // game's key, SteamGridDB's by "game-" and the game's id, a description by its language and the game's id. A failure
+    // is true when it was Steam's CDN saying that it has no such picture.
+    readonly Dictionary<string, Task<string?>> _downloads = [];
+    readonly Dictionary<string, bool> _failedDownloads = [];
     bool _disposed;
 
     Library(
@@ -842,7 +843,7 @@ public sealed partial class Library : IDisposable
             Execute("DELETE FROM games WHERE id = $id", ("$id", game.Id));
             // The next game added may get its id.
             Online.Forget(game.Id);
-            _heroFailures.Remove($"game-{game.Id}");
+            _failedDownloads.Remove($"game-{game.Id}");
         }
         if (row.Cover is { } cover) DeleteCover(cover);
         if (row.Hero is { Length: > 0 } hero) DeletePicture(Path.Combine(_heroes, hero));
@@ -1221,7 +1222,7 @@ public sealed partial class Library : IDisposable
                 lock (_gate)
                 {
                     // Only a 404 says that Steam has none (R6). After anything else Steam is asked again in the next run.
-                    if (!_heroFailures.GetValueOrDefault(row.Key)) return null;
+                    if (!_failedDownloads.GetValueOrDefault(row.Key)) return null;
                 }
             }
             return await Fetched($"game-{row.Id}", () => FindHeroAsync(row.Id)).ConfigureAwait(false);
@@ -1236,14 +1237,15 @@ public sealed partial class Library : IDisposable
         }
     }
 
-    // Fetches hero art, for everyone who asks for it meanwhile at once; none that failed in this run already.
+    // Fetches hero art or a description, for everyone who asks for it meanwhile at once; none that failed in this run
+    // already.
     async Task<string?> Fetched(string name, Func<Task<string?>> fetch)
     {
         Task<string?>? download;
         lock (_gate)
         {
-            if (_disposed || _heroFailures.ContainsKey(name)) return null;
-            if (!_heroDownloads.TryGetValue(name, out download))
+            if (_disposed || _failedDownloads.ContainsKey(name)) return null;
+            if (!_downloads.TryGetValue(name, out download))
             {
                 // On the thread pool: neither under the lock nor on the caller's thread, which may be the
                 // interface's. The download takes the lock to end, so it is in the list before it leaves it.
@@ -1255,10 +1257,10 @@ public sealed partial class Library : IDisposable
                     }
                     finally
                     {
-                        lock (_gate) _heroDownloads.Remove(name);
+                        lock (_gate) _downloads.Remove(name);
                     }
                 });
-                _heroDownloads[name] = download;
+                _downloads[name] = download;
             }
         }
         return await download.ConfigureAwait(false);
@@ -1308,7 +1310,7 @@ public sealed partial class Library : IDisposable
             var none = e is HttpRequestException { StatusCode: HttpStatusCode.NotFound };
             lock (_gate)
             {
-                _heroFailures[key] = none;
+                _failedDownloads[key] = none;
                 if (!_disposed)
                 {
                     Note(none
