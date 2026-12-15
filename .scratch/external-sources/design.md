@@ -328,7 +328,7 @@ public Task<string?> GetSteamDescriptionAsync(Game game, StoreLanguage language)
 public Task<IReadOnlyList<RawgEntry>?> SearchRawgAsync(string name);  // null: RAWG not usable now; never throws
 public Task<bool> LinkAsync(Game game, long rawgId);                  // false for a Steam game (C14); never throws
 public bool Unlink(Game game);                                        // false for a Steam game; never throws
-public Task<bool> RefreshDataAsync(Game game);                        // never throws
+public Task<bool> RefreshDataAsync(Game game, StoreLanguage language); // the page's language, for the store; never throws
 // ticket 14 — for the benchmark only
 internal void ForgetOnlineData();    // online, game_genres, genres and steam_descriptions emptied; covers untouched
 ```
@@ -683,10 +683,10 @@ kinds of software. A Steam id is never used as it is: Steam's 59 is Web Publishi
 - **`Unlink(game)`**: in one transaction, `generation + 1`, `link_rule = 'unlinked'`, `ClearLinkData`. The game's icon
   comes back and its SteamGridDB cover and hero are settled to none (C9): no later pass undoes it, and "Find this game"
   links again.
-- **`RefreshDataAsync(game)`**: `generation + 1`; every source of that game alone (C8): SteamGridDB art that came from
+- **`RefreshDataAsync(game, language)`**: `generation + 1`; every source of that game alone (C8): SteamGridDB art that came from
   SteamGridDB (and an empty or icon slot), never player or Steam art; for a game added by hand, RAWG with a player's
-  link kept (C5) and an automatic link matched again; for a Steam game, the Steam store text in the current language,
-  replaced only when a new answer arrives. Steam's own files are read at every refresh of the library, not here.
+  link kept (C5) and an automatic link matched again; for a Steam game, the Steam store text in the language its page
+  hands over, which Core does not know by itself, replaced only when a new answer arrives. Steam's own files are read at every refresh of the library, not here.
 - **`ClearLinkData`** is written once, from the S7 classification, for games added by hand: it leaves bookkeeping,
   clears link data and the game's genres, and clears art data.
 - **`SearchRawgAsync(name)`** asks nothing and returns null unless RAWG is usable (item 3); results carry release
@@ -1430,3 +1430,6 @@ rule and one link stamp; everything is tested in Core with fake handlers.
     `source_key`; the event after a `''`; what the page gets.
   - "Logging": the lines of a description the store does not have, of one that could not be had, and of the store's stop.
   - "Test Plan": what `SteamStoreTests` checks besides.
+- 2026-12-15, after ticket 10, for ticket 11:
+  - "Core API" and "Correcting the link": `RefreshDataAsync` is handed the language of the page, which Core does not know.
+  - "The whole link stamp": RAWG's writes get the `source_key` check that SteamGridDB's and the store's have.
