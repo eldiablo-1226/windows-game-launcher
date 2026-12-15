@@ -12,7 +12,8 @@
 #   - a folder that exists, and one reached through a junction or a link.
 # Then makes <folder>\steam: steamapps\libraryfolders.vdf and the manifests of apps 620 (Portal 2), 220 (Half-Life 2),
 # 570 (Dota 2), 730 (Counter-Strike 2) and 440 (Team Fortress 2), in the format of the benchmark's made-up Steam;
-# their covers and heroes by make-covers.ps1; then the library by seed.cs, which writes seeded.txt last.
+# their covers and heroes by make-covers.ps1; then, by seed.cs, the five's genres, developer and release dates in
+# appcache\appinfo.vdf, as the Steam store shows them, and the library. It writes seeded.txt last.
 # Works in Windows PowerShell 5.1 and in PowerShell 7. Deletes nothing, ever: a folder left half made is refused by
 # start.ps1 and by this script, and is deleted by hand.
 
