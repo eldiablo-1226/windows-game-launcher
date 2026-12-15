@@ -1,6 +1,6 @@
 # 08 — Core: SteamGridDB covers and heroes
 
-Status: ready-for-agent
+Status: done
 Blocked by: 16
 Spec: `.scratch/external-sources/spec.md` — acceptance criteria 4, 5 (SteamGridDB), 6, 7, 8 (core), 9, 10, 16, 20,
 24; C6, C11, C15
@@ -91,59 +91,137 @@ SteamGridDB on page open where Steam has none; every cover writer keeps track of
 
 ## Acceptance criteria
 
-- [ ] `SteamGridDbTests.cs`:
+- [x] `SteamGridDbTests.cs`:
   - **AC 5/7/20 without RAWG:** a hand-added game with its icon gets a 600×900 static cover by name;
+
+    *(`A_game_added_by_hand_gets_a_cover_by_its_name_in_place_of_its_icon_…`: its three requests whole, the key in the
+    API's header alone, the icon's file gone.)*
   - **AC 5 with a refused RAWG key (item 3):** the RAWG key stored but `Refused`, and a SteamGridDB key: a hand-added
     game gets a cover by its own name, and nothing goes to RAWG;
+
+    *(`With_a_RAWG_key_that_was_refused_…`.)*
   - **by app id:** a Steam game by its own app id (C11);
+
+    *(`A_Steam_game_gets_its_cover_by_its_own_app_id_without_a_search`, also for one that has Steam's own facts, which
+    stay.)*
   - **following the link:** a hand-added game by its entry's name without the year ("DOOM (2016)" → `doom`); with RAWG
     usable and the link undecided, nothing is asked (K6);
+
+    *(`The_cover_of_a_linked_game_follows_…`, for a game whose own name is another;
+    `While_a_games_link_may_still_come_…`; `A_game_found_by_its_own_name_is_looked_for_anew_once_it_is_linked`.)*
   - **K7:** a game named "AC/DC Live" sends `/search/autocomplete/ac%20dc%20live`: no `%2F` and no `/` in the term;
+
+    *(`A_name_with_signs_of_an_address_…`, which has a name with `?`, `#`, `&`, `%` and `é` too.)*
   - **AC 9/S6:** every filter in the query; flagged items, other mimes and other hosts dropped before the max score;
     ties keep order;
+
+    *(The query whole in the first test; `Pictures_that_are_flagged_of_another_format_or_elsewhere_…`, where each of the
+    seven to be passed over has a higher score, and two share the best of the rest.)*
   - **AC 10:** a picture that arrives whole with a 200 and is rejected by `Pictures.Check`, or is over the cap → the
     next candidate, at most 3, then none;
+
+    *(`A_picture_that_cannot_be_shown_or_is_over_the_cap_…`: one game takes its third, another has none after three of
+    four.)*
   - **picture condition (3b):** a candidate that times out, answers 503, or answers 403 or 404 is not counted as
     failed: nothing is stored, `sgdb_cover_asked` stays 0, and the game is asked again at the next start;
+
+    *(`A_picture_that_did_not_come_or_that_nothing_could_judge_…`: these four, a 302 and a failed WIC factory.)*
   - **AC 16:** a reopened library asks nothing;
+
+    *(`A_library_whose_covers_are_all_settled_…`; `NothingMoreIsAsked` closes the tests of every kind of "none" too.)*
   - **stand-in:** Steam's own cover replaces a SteamGridDB stand-in and clears the flag; the stand-in file goes;
+
+    *(`Steams_own_cover_takes_the_place_of_SteamGridDBs_…`, its `.tint` too.)*
   - **order:** a Steam game waits for its covers to settle;
+
+    *(`A_Steam_game_waits_until_Steams_own_covers_are_settled_in_this_run`;
+    `A_Steam_game_is_not_asked_about_while_a_later_refresh_…`.)*
   - **AC 4:** without the key nothing goes to its hosts.
-- [ ] `CoverOriginTests.cs`:
+
+    *(`Without_its_key_SteamGridDB_is_sent_nothing`, with a game of each kind and a working RAWG key.)*
+- [x] `CoverOriginTests.cs`:
   - **R1:** a cover landing between a page snapshot and a rename (`EditManualGame` with the snapshot's icon)
     survives; a picture given at add wins over a SteamGridDB cover that landed first, whose file goes; an icon given at
     add gives way to it; a changed cover written by the player clears `cover_from_sgdb`;
+
+    *(`A_cover_that_arrives_while_a_page_shows_the_icon_or_no_cover_…`, `A_picture_given_when_adding_wins_…`,
+    `An_icon_given_when_adding_gives_way_…`, `A_cover_the_player_changes_is_theirs_…`. Each lists the files in `covers`
+    at its end. And the other way round: `A_cover_the_player_chooses_while_a_picture_is_on_its_way_…`.)*
   - **the stamp check:** a SteamGridDB download whose game's stamp changed while it was in flight (an `internal`
     seam; Link lands in ticket 11) is not written and its file is deleted, even with an unchanged icon cover. The
     plan's public-call case, "relink during a SteamGridDB fetch", is written in ticket 11;
+
+    *(`A_picture_on_its_way_when_its_games_link_changes_…`, each of the stamp's three values alone;
+    `A_search_begun_before_…`, for a game that had no row. The row is changed in the database while the request is held,
+    as in ticket 05. The file is not written at all then: the stamp is looked at first.)*
   - **R3:** a removed game's cover file is not left behind;
+
+    *(`A_picture_for_a_game_that_was_removed_…`, also when the next game added got the removed one's id.)*
   - **source rule:** a test reads `Library.cs` and `Library.Online.cs`, takes each whole SQL string (a statement may
     span lines, as `:705-706` does), and fails if any `UPDATE games SET` that names `cover` does not also name
     `cover_from_sgdb` (N14).
-- [ ] `HeroTests.cs`:
+
+    *(`Every_statement_that_sets_a_games_cover_…`. It finds two such statements, so a pattern that finds none fails
+    it.)*
+- [x] `HeroTests.cs`:
   - **AC 8:** a hand-added game gets SteamGridDB's hero, 1920×620 preferred;
+
+    *(`A_game_added_by_hand_gets_the_best_hero_art_of_the_usual_size_…`: one of 3840×1240 has the highest score.)*
   - **R6:** a Steam game asks SteamGridDB after a CDN 404, and not after a CDN timeout (null, asked again next start);
+
+    *(`A_Steam_game_gets_SteamGridDBs_hero_art_by_its_app_id_…`;
+    `A_Steam_game_whose_hero_art_did_not_come_for_another_reason_…`, a 503, a 403 and something that is no picture
+    too.)*
   - **K6:** an undecided link returns null without a request; after the pass writes, `OnlineDataChanged` names the
     game and the next call fetches by the link;
+
+    *(`While_a_games_link_may_come_its_hero_art_waits_…`: the last of 25 games is looked for first, and alone;
+    `A_page_that_waits_for_a_link_while_no_pass_runs_has_one_started`.)*
   - **remembered:** "none" survives reopen;
+
+    *(`That_SteamGridDB_has_no_hero_art_for_a_game_is_kept_…`, and one for a Steam game.)*
   - **clean-up:** removing a hand-added game deletes its hero file; a file still open is left for later without an
     exception;
+
+    *(`Removing_a_game_deletes_its_hero_art_or_leaves_a_file_that_is_still_open`. Nothing deletes such a file later: no
+    row names it any more, and pruning is one of the design's follow-ups.)*
   - **shared fetch:** concurrent calls share one fetch (extends `:40-51`).
+
+    *(`Calls_at_the_same_time_share_one_search_of_SteamGridDB_too`, eight of them.)*
   - The plan's "C9: after Unlink, null with no request" is written in ticket 11.
-- [ ] `PassTests.cs`: **R7** for a SteamGridDB download and for `GetHeroAsync`: `Dispose` while `FakeWeb` holds the
+- [x] `PassTests.cs`: **R7** for a SteamGridDB download and for `GetHeroAsync`: `Dispose` while `FakeWeb` holds the
       request, then release: no exception, no log line after `Dispose`, no crash marker, nothing unobserved. **K1**
       now with the real SteamGridDB step. **N2** stays true with the cover step.
-- [ ] The fetched-once cases for SteamGridDB:
+
+  *(`Closing_the_library_while_the_pass_waits_for_SteamGridDB_…` and `…while_a_page_waits_for_its_hero_art_…`: the
+  search, the list and the picture each, with a server that sees the close and with one that answers late. K1: 60 games,
+  RAWG's pending count is 0 at each request to SteamGridDB. N2: each keyed source is sent one request by the pass, and
+  tells once.)*
+- [x] The fetched-once cases for SteamGridDB:
   - **never final:** a game whose SteamGridDB answer cannot be read → skipped for the start, `failed_runs = 1`, no
     "none" stored, asked after the others at the next start;
+
+    *(`An_answer_that_cannot_be_used_is_never_taken_for_none_…`, 15 answers;
+    `A_game_SteamGridDB_failed_at_is_asked_about_after_the_others_…`; `Three_games_in_a_row_…` for the breaker.)*
   - **RAWG's failure does not block SteamGridDB art (3b):** a 400 to every RAWG request and a working SteamGridDB key,
     across two starts, 20 hand-added games: in each start every hand-added game without a cover gets one by its own
     name (`/search/autocomplete/` with its normalised name), and no game is settled in RAWG (`link_rule` stays null).
     Its page's hero, asked while RAWG is stopped, is fetched by name, not held back;
+
+    *(`With_RAWG_failing_at_every_request_…`, ten games added before each of the two starts; the hero in
+    `HeroTests.A_page_whose_games_link_does_not_come_…`.)*
   - **certain none:** a 404 or an empty list is stored at once and never asked again;
+
+    *(`What_SteamGridDB_certainly_does_not_have_…`: a search and a list, each empty and each a 404, and a list of
+    nothing but flagged pictures and other formats.)*
   - **hero fallback (R6):** 404 vs timeout, as above.
-- [ ] Every log line above is asserted by substring in a test; no key appears in any.
-- [ ] `dotnet test` passes.
+- [x] Every log line above is asserted by substring in a test; no key appears in any.
+
+  *(`SteamGridDbTests` and `HeroTests` look for the keys in the whole log at the end of every one of their tests.)*
+- [x] `dotnet test` passes.
+
+  *(`dotnet test tests/GameLauncher.Tests/GameLauncher.Tests.csproj -p:Platform=x64`: 670 passed, 0 failed, 0
+  skipped (559 on `main` before).)*
 
 ## Verification
 
@@ -158,3 +236,135 @@ SteamGridDB on page open where Steam has none; every cover writer keeps track of
   between RAWG's chunks: a page that starts waiting while covers are fetched waits for that step to end. Serve it
   between covers too if it costs little.
 - Line numbers date from `89950c2`; find the code by name if they moved.
+
+## Comments
+
+### What was done
+
+- **`SteamGridDb.cs`** (new): the requests, the reading of the answers, the pick of the game and the order of its
+  pictures.
+- **`Library.Online.cs`**: the cover step (`FillCoversAsync`); `FindArtAsync`, which finds a cover or hero art of a game
+  for the step and for a page alike; `KeepCover`, which writes a cover; `FindHeroAsync`, for a page.
+- **`Library.cs`**: `PutCover`, through which every writer of `games.cover` goes but the one that takes schema 9 away;
+  `GetHeroAsync` in the order of "Hero order"; `RemoveManualGame` deletes the hero art too.
+- **`Online.cs`**: the reading of JSON that RAWG's answers had, shared now; `Forget`, for a game that is removed.
+  **`Pictures.cs`**: an imaging component that does not start throws `InvalidOperationException`.
+- **Tests**: `SteamGridDbTests.cs` and `CoverOriginTests.cs` are new; `HeroTests.cs` and `PassTests.cs` have the cases
+  of this ticket; `FakeWeb.AnswerSteamGridDb` answers from made-up records, as `AnswerRawg` does.
+- Commits on `external-sources/08-steamgriddb-art`: `e7a2886` the reading of JSON and the imaging component; `1a73e11`
+  the writers of covers; `11d8968` the cover step; `80cba36` the heroes; `2da7f20` more tests; then this docs commit.
+
+### A rule broken, and put right
+
+"The author's own Steam is never read" did not hold in two test runs on 2026-12-15. The first version of `GetHeroAsync`
+asked where Steam is for every game, and `PassTests` opened its library without a Steam folder. So its six hero cases
+looked the path of the author's Steam up in the registry, twelve times in all. The path was not used, shown or logged,
+and nothing in that folder was opened. Now only a Steam game's page asks for the folder, and `PassTests` and
+`CoverOriginTests` open their libraries with a made-up one.
+
+### Decisions
+
+Those the design left open are in it now (Changelog, "2026-12-15, ticket 08").
+- **A list that loses all its pictures is a "none" only when they were flagged or of another format.** Pictures that are
+  all on another host, or that cannot be read, say nothing about the game: class 2. Otherwise a CDN that moves would
+  settle a whole library as having no covers.
+- **`failed_runs` counts for both sources.** One start adds one, whichever failed. A cover found puts it back to 0, but
+  not for a game RAWG has still to be asked about: there the count is RAWG's, and it keeps the game's place after the
+  others.
+- **A link clears `sgdb_id`.** It was found by the game's own name. Art that was found by that name, or settled as none,
+  stays: it was fetched once, and Refresh data (ticket 11) asks again.
+- **A page whose game will get no link in this run is told so** by `OnlineDataChanged`. The design only had the case
+  where a link comes; without this the page would wait until it was opened again. Waiting pages are served between
+  covers too.
+- **Hero art that failed is its page's alone.** It is remembered for the run, and changes neither `failed_runs` nor the
+  skip set nor the breaker. A refused key or a stopped source is no failure of the game, so a new key brings the hero
+  art in the same run.
+- **SteamGridDB's writes check `source_key` beside the stamp.** SQLite gives the id of the last game, once it is
+  removed, to the next one added, and both have the stamp `(0, null, null)`.
+- **A redirected picture does not stop the source**, as the picture-candidate rule has it ("any other non-200 is class
+  2"); a redirected API answer does, as before.
+- **A picture the disk does not take is class 2**: the other games go on.
+- **A game without a cover takes the icon of its new executable**, as one with an icon does. Both are the launcher's
+  choice and not the player's.
+
+### That the tests can fail
+
+Each rule was broken once in a copy outside the repository, and the tests of SteamGridDB, the covers' origin, the
+heroes, the pass and the matching run against it: 72 rules, 71 noticed. Those that matter most:
+
+| Broken | What failed |
+|---|---|
+| a cover is written whatever the game has by then | `A_cover_the_player_chooses_while_a_picture_is_on_its_way_…` |
+| a file that was replaced or not kept stays: in the pass; when adding; when editing; with Steam's own cover | 6 cases; 3; 3; 1 |
+| a 403 or 404 on a picture counts as one that cannot be shown; so does one nothing could judge | `A_picture_that_did_not_come_…`, and for the first `Hero_art_that_SteamGridDB_did_not_send_…` too |
+| an answer that cannot be read counts as none; so do pictures that are all on another host | 17 cases; `An_answer_that_cannot_be_used_…` |
+| the stamp is not read again before a cover, or before hero art, is written | 5 cases; `Hero_art_on_its_way_when_its_games_link_changes_…` |
+| the id alone says which game it is | `A_picture_for_a_game_that_was_removed_…` |
+| a game RAWG failed at still waits for its link; so does one RAWG cannot be asked about at all | `A_game_RAWG_failed_at_…`; 79 cases |
+| pending goes by whether the `online` row is there | 43 cases |
+| any failure of Steam's CDN opens SteamGridDB | `A_Steam_game_whose_hero_art_did_not_come_for_another_reason_…` |
+| a picture's request carries the key | `A_game_added_by_hand_gets_a_cover_by_its_name_…` |
+
+The one not noticed: the pass writes a cover without asking whether the library is closed. It comes to the same, since
+the closed database refuses, and the pass ends without a word.
+
+Six tests came from this: a game linked after it was looked for by its own name; a Steam game whose own cover is on its
+way again; a start at which both sources fail; a page that waits while no pass runs; an id given again after hero art
+failed; and a library closed while it looks at a picture that came. The last also notices what ticket 16's tests could
+not: a line of the pass written to the log after a close.
+
+### For later tickets
+
+- **10**:
+  - `PassTests.NothingUnobserved(test)` around the case and `NothingAfterTheClose(logAtClose)` at its end are R7 as the
+    closing tests there have it.
+  - A test that opens a library and asks for hero art, or refreshes with the real integration, gives `steamFolder:`.
+    Without one, `SteamFolder` goes to the registry.
+  - `Fetched(name, fetch)` is how one request serves everyone who asks meanwhile, and how a failure is remembered for
+    the run; it is heroes' own, with `_heroDownloads` and `_heroFailures`.
+- **11**:
+  - The cover write of `ClearLinkData` is `PutCover(id, icon, isIcon: icon is not null, fromSgdb: false, when: "cover IS
+    $seen", sgdbFile)`. It returns the file to delete after the lock, the icon's own when it was not written.
+  - `SetArt(id, "sgdb_hero", "")` settles a hero as none; `sgdb_cover_asked = 1` does so for a cover. NULL and 0 ask
+    again, 0 also for a cover that came from SteamGridDB, which stays until another takes its place. The file of a hero
+    is deleted with `DeletePicture(Path.Combine(_heroes, name))`, after the lock.
+  - One game's cover outside the pass: `FindArtAsync(game, hero: false, interactive: true)`, then `KeepCover(game, art)`
+    when that `Came` to `Found` or `None`, with `game` from `ArtOf(id)`, read after the stamp was bumped.
+  - `_heroFailures` remembers `game-{id}` for the run: Link and Refresh data have to take it out, or the page gets
+    nothing until the next start. For a Steam game it remembers the Steam key too: `true` after a 404 of Steam's CDN,
+    `false` after any other failure.
+  - Bumping `generation` is enough to drop what is in flight; `FindHeroAsync` then looks again by the new link by
+    itself.
+  - A link written before its entry's name is known has `rawg_name` NULL, and art then goes by the game's own name:
+    write the two together, or fetch the art after the details.
+  - **RAWG's writes do not check `source_key`.** `Write` compares the stamp alone, so an answer about a game that was
+    removed meanwhile can reach the next game added, if that got its id: it would be linked to the wrong entry. That gap
+    is ticket 16's and older, and is left as it is; `IsStill` is what closes it here.
+- **12**:
+  - `GetHeroAsync` returns null for three reasons: there is none, it failed, or the link may still come.
+    `OnlineDataChanged` names the game after the last, and once its hero art was fetched. Asking again each time it does
+    comes to an end by itself: what is saved, settled or failed raises nothing.
+  - Two answers may be on their way to one page: the latest question counts.
+- **14**:
+  - `CountPending(OnlineSource.SteamGridDb)` is 0 while Steam's covers are not settled in this run, and leaves out games
+    that wait for a link: it can rise before it falls.
+  - `PendingCovers` reads every pending game again before each cover, under `_gate`: 1 ms for 1,000 games and 5 ms for
+    5,000 (of 200 readings the longest took 11), in a Release build on this machine. If that shows in the `genre-` pass,
+    stop at the first row that may be asked about.
+  - `FakeWeb.Sgdb` has the shapes a made-up SteamGridDB answers with. A picture has to be one Windows can decode, or
+    three of them settle the game as having none.
+- **09**, in `logs\`:
+  - Each cover: `Online: "DOOM" has a cover from SteamGridDB (/api/v2/grids/game/…): score …, the highest of its …
+    candidate(s) of 600x900 is ….` The two scores are the same, unless a line before it says that a picture `cannot be
+    shown`.
+  - Once the pass ends: `Online: SteamGridDB gave … cover(s) from cdn2.steamgriddb.com; … game(s) have none.` All four
+    games added by hand are asked about, `Character Map (test)` too, since it has an icon.
+  - Another host would show as `not on its own hosts: https://…`, in a line about refused pictures or about an answer
+    that could not be read; a redirect as `(302 from cdn2.steamgriddb.com …)`.
+  - Runs of 32 hexadecimal digits with `.png` or `.jpg` after them are file names, ours or SteamGridDB's, and no keys.
+
+### Not verified
+
+- No real answer of SteamGridDB was seen. Their shapes are from design "Service Facts", and that its pictures are on
+  `cdn2.steamgriddb.com` alone is from there too: gate 09.
+- The app was not run. A file that a page holds open is a file the test holds open.

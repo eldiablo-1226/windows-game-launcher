@@ -145,6 +145,9 @@ sealed class FakeWeb(TimeProvider? time = null) : HttpMessageHandler
     public static HttpResponseMessage Text(string body, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
+    /// <summary>An answer of these very bytes: a picture, or what is sent in place of one.</summary>
+    public static HttpResponseMessage Bytes(byte[] body) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
+
     // --- What each service answers, as its documentation and live answers show it.
 
     /// <summary>RAWG's API, <c>api.rawg.io/api</c>, which takes its key in the address.</summary>
@@ -220,6 +223,17 @@ sealed class FakeWeb(TimeProvider? time = null) : HttpMessageHandler
             string Url, int Width, int Height, int Score = 0, string Mime = "image/png", bool Nsfw = false,
             bool Humor = false, bool Epilepsy = false);
 
+        /// <summary>An answer of <c>/search/autocomplete/…</c>: the games found, in SteamGridDB's order.</summary>
+        public static HttpResponseMessage Search(params (long Id, string Name)[] found) => Json(new
+        {
+            success = true,
+            data = found.Select(game => new { id = game.Id, name = game.Name, types = new[] { "steam" }, verified = true }),
+        });
+
+        /// <summary>The answer about a game it does not know.</summary>
+        public static HttpResponseMessage NotFound() =>
+            Json(new { success = false, errors = new[] { "Game not found" } }, HttpStatusCode.NotFound);
+
         /// <summary>An answer of <c>/grids/…</c>.</summary>
         public static HttpResponseMessage Grids(params Picture[] pictures) => List(pictures);
 
@@ -237,6 +251,30 @@ sealed class FakeWeb(TimeProvider? time = null) : HttpMessageHandler
             }),
         });
     }
+
+    /// <summary>
+    /// SteamGridDB, answering from made-up records: the games a search for each name finds, in its order (none for a
+    /// name not in them), and the pictures at each path, such as "/grids/game/7" or "/heroes/steam/620" (a path not in
+    /// them is of a game it does not know). Every picture is there, and is <see cref="Art"/>. The records are read at
+    /// each request, so a test may change them between requests.
+    /// </summary>
+    public void AnswerSteamGridDb(
+        IReadOnlyDictionary<string, (long Id, string Name)[]> searches, IReadOnlyDictionary<string, Sgdb.Picture[]> pictures)
+    {
+        const string api = "/api/v2", search = api + "/search/autocomplete/";
+        On("www.steamgriddb.com", search, (request, _) => Task.FromResult(Sgdb.Search(searches.GetValueOrDefault(
+            Uri.UnescapeDataString(request.RequestUri!.AbsolutePath[search.Length..])) ?? [])));
+        Answer list = (request, _) => Task.FromResult(
+            pictures.TryGetValue(request.RequestUri!.AbsolutePath[api.Length..], out var known)
+                ? Sgdb.Grids(known)
+                : Sgdb.NotFound());
+        On("www.steamgriddb.com", api + "/grids/", list);
+        On("www.steamgriddb.com", api + "/heroes/", list);
+        On("cdn2.steamgriddb.com", "/", () => Bytes(Art));
+    }
+
+    /// <summary>The picture <see cref="AnswerSteamGridDb"/> has at every address.</summary>
+    public static readonly byte[] Art = CoverTests.Png(60, 90, green: 200);
 
     /// <summary>The Steam store, <c>store.steampowered.com/api/appdetails</c>.</summary>
     public static class Store
@@ -275,9 +313,9 @@ static class Clock
         await task;
     }
 
-    public static async Task<T> RunWithClock<T>(this FakeTimeProvider time, Task<T> task)
+    public static async Task<T> RunWithClock<T>(this FakeTimeProvider time, Task<T> task, int step = 50)
     {
-        await time.RunWithClock((Task)task);
+        await time.RunWithClock((Task)task, step);
         return await task;
     }
 }

@@ -2,6 +2,7 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace GameLauncher.Core;
 
@@ -304,6 +305,39 @@ static class Html
         }
         return at;
     }
+}
+
+/// <summary>The JSON that services answer in, read without trusting it: what is not as it should be is null.</summary>
+static class Json
+{
+    /// <summary>What an answer's JSON object says; null when there is no such thing to read.</summary>
+    public static T? Read<T>(byte[] body, Func<JsonElement, T?> read) where T : class
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            return json.RootElement.ValueKind == JsonValueKind.Object ? read(json.RootElement) : null;
+        }
+        // GetString throws the second at what is no text: half of a surrogate pair, or bytes that are not UTF-8.
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>A whole number, if that is what is there.</summary>
+    public static long? Number(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
+        value.TryGetInt64(out var number)
+            ? number
+            : null;
+
+    /// <summary>A text with something in it, without the spaces around it; null for anything else.</summary>
+    public static string? Text(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String &&
+        value.GetString()!.Trim() is { Length: > 0 } text
+            ? text
+            : null;
 }
 
 /// <summary>What one request to an online source came to (<see cref="WebSource.SendAsync"/>).</summary>
@@ -775,12 +809,22 @@ sealed class Online : IDisposable
         lock (_lock) return [.. _skipped[(int)source]];
     }
 
-    // --- The priority set (K6): games added by hand whose link a page waits for, searched one at a time before the
-    // pass's next chunk. Its hero waits for the link (external-sources ticket 08).
+    /// <summary>The game was removed. The next one added may get its id, and none of this is about that one.</summary>
+    public void Forget(long game)
+    {
+        lock (_lock)
+        {
+            foreach (var skipped in _skipped) skipped.Remove(game);
+            _priority.Remove(game);
+        }
+    }
+
+    // --- The priority set (K6): games added by hand whose link a page waits for, since its hero art follows the link.
+    // They are searched one at a time, before the pass's next chunk and before its next cover.
 
     /// <summary>
-    /// A page waits for the RAWG link of a game added by hand: the pass searches it before its next chunk, once it is
-    /// asked for a pass. False, and nothing changes, for a game RAWG skips for the rest of the run (3b): its page does
+    /// A page waits for the RAWG link of a game added by hand: the pass searches it before whatever it does next, once it
+    /// is asked for a pass. False, and nothing changes, for a game RAWG skips for the rest of the run (3b): its page does
     /// not wait for it again.
     /// </summary>
     public bool Prioritise(long game)
@@ -793,14 +837,14 @@ sealed class Online : IDisposable
         }
     }
 
-    /// <summary>The game a page has waited for longest, taken out of the priority set; null when none waits.</summary>
+    /// <summary>
+    /// The game a page has waited for longest, taken out of the priority set; null when none waits, and once closed.
+    /// </summary>
     public long? NextPriority()
     {
         lock (_lock)
         {
-            // One skipped since a page asked for it waits no more.
-            _priority.RemoveAll(_skipped[(int)OnlineSource.Rawg].Contains);
-            if (_priority.Count == 0) return null;
+            if (_closed || _priority.Count == 0) return null;
             var game = _priority[0];
             _priority.RemoveAt(0);
             return game;

@@ -40,7 +40,8 @@ public sealed class PassTests : IDisposable
 
     Library Open()
     {
-        var library = Library.Open(_dataFolder, time: _time, web: _web);
+        // Never the player's Steam: there is none at the folder given, and the registry is not asked.
+        var library = Library.Open(_dataFolder, time: _time, steamFolder: Path.Combine(_dataFolder, "no Steam"), web: _web);
         library.OnlineFailed += (source, failure) =>
         {
             lock (_failures) _failures.Add((source, failure));
@@ -70,6 +71,17 @@ public sealed class PassTests : IDisposable
     // RAWG finds "Game 1" to "Game {count}", each by its name, and has its number as its id there.
     void AnswerRawg(int count) => _web.AnswerRawg(Enumerable.Range(1, count)
         .ToDictionary(game => $"Game {game}", game => new[] { new FakeWeb.Rawg.Record(game, $"Game {game}") }));
+
+    // SteamGridDB finds them too, with the same numbers, and has one cover and one piece of hero art for each.
+    void AnswerSteamGridDb(int count) => _web.AnswerSteamGridDb(
+        Enumerable.Range(1, count).ToDictionary(game => $"game {game}", game => new[] { ((long)game, $"Game {game}") }),
+        Enumerable.Range(1, count).SelectMany(game => new[]
+        {
+            ($"/grids/game/{game}", Cover(game)),
+            ($"/heroes/game/{game}", new FakeWeb.Sgdb.Picture($"https://cdn2.steamgriddb.com/hero/{game}.png", 1920, 620)),
+        }).ToDictionary(art => art.Item1, art => new[] { art.Item2 }));
+
+    static FakeWeb.Sgdb.Picture Cover(int game) => new($"https://cdn2.steamgriddb.com/grid/{game}.png", 600, 900);
 
     // --- Start (R8).
 
@@ -151,17 +163,22 @@ public sealed class PassTests : IDisposable
 
         SaveBothKeys();
         Assert.Equal(3, _library.CountPending(OnlineSource.Rawg));
-        Assert.Equal(4, _library.CountPending(OnlineSource.SteamGridDb)); // none has a cover
+        // None has a cover, but the three wait for their links, and the fourth for Steam's own.
+        Assert.Equal(0, _library.CountPending(OnlineSource.SteamGridDb));
+        _library.Online.SettleCovers("Steam");
+        Assert.Equal(1, _library.CountPending(OnlineSource.SteamGridDb));
         Assert.Equal(0, _library.CountPending(OnlineSource.SteamStore)); // asked from a page only
 
         _library.Online.Skip(OnlineSource.Rawg, ids[0]);
         Assert.Equal(2, _library.CountPending(OnlineSource.Rawg));
-        Assert.Equal(4, _library.CountPending(OnlineSource.SteamGridDb)); // skipped by RAWG only
+        Assert.Equal(1, _library.CountPending(OnlineSource.SteamGridDb)); // skipped by RAWG only
 
         _web.FailAll(OnlineSource.Rawg, FakeWeb.Unreachable);
         await AskRawg();
         Assert.Equal(0, _library.CountPending(OnlineSource.Rawg));
-        Assert.Equal(4, _library.CountPending(OnlineSource.SteamGridDb));
+        Assert.Equal(4, _library.CountPending(OnlineSource.SteamGridDb)); // no link will come: each by its own name
+        _library.Online.Skip(OnlineSource.SteamGridDb, ids[1]);
+        Assert.Equal(3, _library.CountPending(OnlineSource.SteamGridDb));
     }
 
     // --- Source stops (class 3).
@@ -211,9 +228,10 @@ public sealed class PassTests : IDisposable
         Reopen();
 
         Assert.Equal(3, _library.CountPending(OnlineSource.Rawg));
-        Assert.Equal(3, _library.CountPending(OnlineSource.SteamGridDb));
         Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Rawg));
         Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.SteamGridDb));
+        _library.SetKey(OnlineKey.Rawg, null); // whose links SteamGridDB would wait for
+        Assert.Equal(3, _library.CountPending(OnlineSource.SteamGridDb));
     }
 
     [Fact]
@@ -223,7 +241,7 @@ public sealed class PassTests : IDisposable
         _web.FailAll(OnlineSource.SteamGridDb, FakeWeb.TimesOut);
 
         var answer = await _library.AskAsync(
-            OnlineSource.SteamGridDb, key => Library.SteamGridDbRequest(key, "/heroes/steam/570"), interactive: true);
+            OnlineSource.SteamGridDb, key => SteamGridDb.Request(key, "/heroes/steam/570"), interactive: true);
 
         Assert.Equal(WebResult.TimedOut, answer.Result);
         Assert.False(_library.Online.IsStopped(OnlineSource.SteamGridDb));
@@ -239,13 +257,13 @@ public sealed class PassTests : IDisposable
         AddGames(2);
         foreach (var source in Enum.GetValues<OnlineSource>()) _web.FailAll(source, FakeWeb.Unreachable);
 
-        // The pass searches RAWG for the first game, finds no connection, and RAWG stops. Nothing is written.
+        // The pass searches RAWG for the first game, finds no connection, and RAWG stops. No link will come, so it then
+        // looks for that game's cover by its own name, and SteamGridDB stops too.
         _library.StartOnlineSources();
         await _time.RunWithClock(_library.Online.Pass);
-        Assert.Equal(["api.rawg.io"], _web.Sent.Select(request => request.Uri.Host));
-        Assert.Equal([(OnlineSource.Rawg, OnlineFailure.Unreachable)], _failures);
+        Assert.Equal(["api.rawg.io", "www.steamgriddb.com"], _web.Sent.Select(request => request.Uri.Host));
 
-        // What the other steps send, as they will send it: each source asked twice.
+        // Asked again, and the store twice as a page will ask it.
         for (var each = 0; each < 2; each++)
         {
             await AskBoth();
@@ -256,17 +274,20 @@ public sealed class PassTests : IDisposable
 
         Assert.Equal(
             [(OnlineSource.Rawg, OnlineFailure.Unreachable), (OnlineSource.SteamGridDb, OnlineFailure.Unreachable)], _failures);
+        Assert.Contains("Online: SteamGridDB stopped for this run: it could not be reached (no connection to " +
+            "www.steamgriddb.com /api/v2/search/autocomplete/game%201).", Log());
         Assert.Contains(
             "Online: the Steam store stopped for this run: it could not be reached (no connection to " +
             "store.steampowered.com /api/appdetails).", Log());
         Assert.Contains("Online: RAWG stopped for this run: it could not be reached (no connection to api.rawg.io /api/games).", Log());
-        Assert.Single(_web.Sent, request => request.Uri.Host == "api.rawg.io"); // stopped: never asked again
+        Assert.Equal(3, _web.Sent.Count); // each stopped at its first: never asked again
         // The library goes on: its games, a search, a flag; and nothing was written by the sources.
         Assert.Equal(["Game 1", "Game 2"], _library.GetGames(search: "game").Select(game => game.Name));
         _library.SetFavorite(_library.GetGames()[0], true);
         Assert.Single(_library.GetGames(view: View.Favorites));
         Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online"));
         Assert.Equal(0L, Sql("SELECT COUNT(*) FROM game_genres"));
+        Assert.Equal(0L, Sql("SELECT COUNT(*) FROM games WHERE cover IS NOT NULL"));
         Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Rawg));
         Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.SteamGridDb));
     }
@@ -298,13 +319,7 @@ public sealed class PassTests : IDisposable
     public async Task Closing_the_library_while_a_key_check_waits_costs_nothing_and_writes_and_logs_nothing_after(
         OnlineSource source, bool seesCancel)
     {
-        var unseen = new List<Exception>();
-        void Unobserved(object? sender, UnobservedTaskExceptionEventArgs e)
-        {
-            lock (unseen) unseen.Add(e.Exception);
-        }
-        TaskScheduler.UnobservedTaskException += Unobserved;
-        try
+        await NothingUnobserved(async () =>
         {
             SaveBothKeys();
             var held = source == OnlineSource.SteamGridDb
@@ -319,19 +334,9 @@ public sealed class PassTests : IDisposable
             var state = await check.WaitAsync(TimeSpan.FromSeconds(10));
 
             Assert.Equal(KeyState.Missing, state); // what a closed library says of every key
-            await Task.Delay(100); // anything still to come would come by now
-            Assert.Equal(logAtClose, Log());
-            Assert.False(File.Exists(Path.Combine(_dataFolder, "crashed")));
+            await NothingAfterTheClose(logAtClose);
             Assert.Equal("Unchecked", Sql($"SELECT value FROM settings WHERE key = '{(source == OnlineSource.Rawg ? "rawg" : "sgdb")}_key_state'"));
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-            Assert.Empty(unseen);
-        }
-        finally
-        {
-            TaskScheduler.UnobservedTaskException -= Unobserved;
-        }
+        });
     }
 
     [Theory]
@@ -342,13 +347,7 @@ public sealed class PassTests : IDisposable
     public async Task Closing_the_library_while_the_pass_waits_for_RAWG_costs_nothing_and_writes_and_logs_nothing_after(
         string path, bool seesCancel)
     {
-        var unseen = new List<Exception>();
-        void Unobserved(object? sender, UnobservedTaskExceptionEventArgs e)
-        {
-            lock (unseen) unseen.Add(e.Exception);
-        }
-        TaskScheduler.UnobservedTaskException += Unobserved;
-        try
+        await NothingUnobserved(async () =>
         {
             SaveBothKeys();
             AddGames(2);
@@ -364,12 +363,141 @@ public sealed class PassTests : IDisposable
             held.Release(path == "/api/games" ? FakeWeb.Rawg.Search(_web.Sent[0].Uri, found) : FakeWeb.Rawg.Game(found));
             await pass.WaitAsync(TimeSpan.FromSeconds(10)); // ends, and without an exception
 
-            await Task.Delay(100); // anything still to come would come by now
-            Assert.Equal(logAtClose, Log());
-            Assert.False(File.Exists(Path.Combine(_dataFolder, "crashed")));
+            await NothingAfterTheClose(logAtClose);
             Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online"));
             Assert.Equal(path, _web.Sent[^1].Uri.AbsolutePath); // nothing was asked after it
-            Assert.Empty(_failures);
+        });
+    }
+
+    [Theory]
+    [InlineData("www.steamgriddb.com", "/api/v2/search/autocomplete/game%201", true)]
+    [InlineData("www.steamgriddb.com", "/api/v2/search/autocomplete/game%201", false)]
+    [InlineData("www.steamgriddb.com", "/api/v2/grids/game/1", true)]
+    [InlineData("www.steamgriddb.com", "/api/v2/grids/game/1", false)]
+    [InlineData("cdn2.steamgriddb.com", "/grid/1.png", true)]
+    [InlineData("cdn2.steamgriddb.com", "/grid/1.png", false)]
+    public async Task Closing_the_library_while_the_pass_waits_for_SteamGridDB_costs_nothing_and_writes_and_logs_nothing_after(
+        string host, string path, bool seesCancel)
+    {
+        await NothingUnobserved(async () =>
+        {
+            _library.SetKey(OnlineKey.SteamGridDb, _sgdbKey);
+            AddGames(2);
+            AnswerSteamGridDb(2);
+            var held = _web.Hold(host, path, seesCancel);
+            _library.StartOnlineSources();
+            await _time.RunWithClock(held.Arrived);
+            var pass = _library.Online.Pass;
+
+            _library.Dispose();
+            var logAtClose = Log();
+            held.Release(path switch
+            {
+                "/grid/1.png" => FakeWeb.Bytes(FakeWeb.Art),
+                "/api/v2/grids/game/1" => FakeWeb.Sgdb.Grids(Cover(1)),
+                _ => FakeWeb.Sgdb.Search((1, "Game 1")),
+            });
+            await pass.WaitAsync(TimeSpan.FromSeconds(10)); // ends, and without an exception
+
+            await NothingAfterTheClose(logAtClose);
+            Assert.Equal((host, path), (_web.Sent[^1].Uri.Host, _web.Sent[^1].Uri.AbsolutePath)); // nothing was asked after it
+            Assert.Equal(0L, Sql("SELECT COUNT(*) FROM games WHERE cover IS NOT NULL"));
+            Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online WHERE sgdb_cover_asked = 1"));
+            Assert.False(Directory.Exists(Path.Combine(_dataFolder, "covers")));
+        });
+    }
+
+    [Theory]
+    [InlineData("www.steamgriddb.com", "/api/v2/search/autocomplete/game%201", true)]
+    [InlineData("www.steamgriddb.com", "/api/v2/search/autocomplete/game%201", false)]
+    [InlineData("www.steamgriddb.com", "/api/v2/heroes/game/1", true)]
+    [InlineData("www.steamgriddb.com", "/api/v2/heroes/game/1", false)]
+    [InlineData("cdn2.steamgriddb.com", "/hero/1.png", true)]
+    [InlineData("cdn2.steamgriddb.com", "/hero/1.png", false)]
+    public async Task Closing_the_library_while_a_page_waits_for_its_hero_art_gives_it_none_and_writes_and_logs_nothing_after(
+        string host, string path, bool seesCancel)
+    {
+        await NothingUnobserved(async () =>
+        {
+            _library.SetKey(OnlineKey.SteamGridDb, _sgdbKey);
+            AddGames(1);
+            AnswerSteamGridDb(1);
+            var held = _web.Hold(host, path, seesCancel);
+            var hero = _library.GetHeroAsync(_library.GetGames().Single());
+            await _time.RunWithClock(held.Arrived);
+
+            _library.Dispose();
+            var logAtClose = Log();
+            held.Release(path switch
+            {
+                "/hero/1.png" => FakeWeb.Bytes(FakeWeb.Art),
+                "/api/v2/heroes/game/1" => FakeWeb.Sgdb.Heroes(new FakeWeb.Sgdb.Picture("https://cdn2.steamgriddb.com/hero/1.png", 1920, 620)),
+                _ => FakeWeb.Sgdb.Search((1, "Game 1")),
+            });
+            Assert.Null(await hero.WaitAsync(TimeSpan.FromSeconds(10)));
+
+            await NothingAfterTheClose(logAtClose);
+            Assert.Equal((host, path), (_web.Sent[^1].Uri.Host, _web.Sent[^1].Uri.AbsolutePath)); // nothing was asked after it
+            Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online WHERE sgdb_hero IS NOT NULL"));
+            var heroes = Path.Combine(_dataFolder, "heroes");
+            Assert.Empty(Directory.Exists(heroes) ? Directory.GetFiles(heroes) : []); // not even half of one
+        });
+    }
+
+    // The moment those do not reach: the answer is here, and what came of it is not written yet.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Closing_the_library_while_it_looks_at_a_picture_that_came_keeps_and_logs_nothing_of_it(bool hero, bool broken)
+    {
+        await NothingUnobserved(async () =>
+        {
+            _library.SetKey(OnlineKey.SteamGridDb, _sgdbKey);
+            AddGames(1);
+            AnswerSteamGridDb(1);
+            var game = _library.GetGames().Single();
+            string? logAtClose = null;
+            _library.CheckPicture = _ =>
+            {
+                _library.Dispose();
+                logAtClose = Log();
+                if (broken) throw new InvalidDataException("This is no picture.");
+            };
+
+            if (hero)
+            {
+                Assert.Null(await _time.RunWithClock(_library.GetHeroAsync(game)));
+            }
+            else
+            {
+                _library.StartOnlineSources();
+                await _time.RunWithClock(_library.Online.Pass);
+            }
+
+            Assert.NotNull(logAtClose);
+            await NothingAfterTheClose(logAtClose);
+            Assert.Equal(0L, Sql("SELECT COUNT(*) FROM games WHERE cover IS NOT NULL"));
+            Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online WHERE sgdb_cover_asked = 1 OR sgdb_hero IS NOT NULL"));
+            Assert.False(Directory.Exists(Path.Combine(_dataFolder, "covers")));
+            var heroes = Path.Combine(_dataFolder, "heroes");
+            Assert.Empty(Directory.Exists(heroes) ? Directory.GetFiles(heroes) : []);
+        });
+    }
+
+    // Runs a test, and then looks for failures of tasks that nobody saw.
+    static async Task NothingUnobserved(Func<Task> test)
+    {
+        var unseen = new List<Exception>();
+        void Unobserved(object? sender, UnobservedTaskExceptionEventArgs e)
+        {
+            lock (unseen) unseen.Add(e.Exception);
+        }
+        TaskScheduler.UnobservedTaskException += Unobserved;
+        try
+        {
+            await test();
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
@@ -381,6 +509,15 @@ public sealed class PassTests : IDisposable
         }
     }
 
+    // No line in the log since the library was closed, no crash, and no source that stopped.
+    async Task NothingAfterTheClose(string logAtClose)
+    {
+        await Task.Delay(100); // anything still to come would come by now
+        Assert.Equal(logAtClose, Log());
+        Assert.False(File.Exists(Path.Combine(_dataFolder, "crashed")));
+        Assert.Empty(_failures);
+    }
+
     // --- Order (K1): RAWG about every pending game, then SteamGridDB.
 
     [Fact]
@@ -389,15 +526,13 @@ public sealed class PassTests : IDisposable
         SaveBothKeys();
         AddGames(60);
         AnswerRawg(60);
-        _web.On("www.steamgriddb.com", "/api/v2/", () => FakeWeb.Sgdb.Grids());
-        // A stand-in for SteamGridDB's step, which asks for one grid and notes what RAWG had still to be asked.
+        // At each request to SteamGridDB, what RAWG had still to be asked. SteamGridDB knows none of the games.
         var pendingThen = new List<int>();
-        _library.SteamGridDbStep = async () =>
+        _web.On("www.steamgriddb.com", "/api/v2/", () =>
         {
-            pendingThen.Add(_library.CountPending(OnlineSource.Rawg));
-            await _library.AskAsync(
-                OnlineSource.SteamGridDb, key => Library.SteamGridDbRequest(key, "/grids/steam/1"), interactive: false);
-        };
+            pendingThen.Add(_library.CountPending(OnlineSource.Rawg)); // one request at a time
+            return FakeWeb.Sgdb.NotFound();
+        });
 
         _library.StartOnlineSources();
         await _time.RunWithClock(_library.Online.Pass, step: 250);
@@ -405,8 +540,8 @@ public sealed class PassTests : IDisposable
         var hosts = _web.Sent.Select(request => request.Uri.Host).ToList();
         Assert.Equal(120, hosts.Count(host => host == "api.rawg.io")); // a search and the details for each
         Assert.True(hosts.LastIndexOf("api.rawg.io") < hosts.IndexOf("www.steamgriddb.com"));
-        Assert.Equal([0], pendingThen);
-        Assert.Equal(60L, Sql("SELECT COUNT(*) FROM online WHERE link_rule = 'exact'"));
+        Assert.Equal(Enumerable.Repeat(0, 60), pendingThen);
+        Assert.Equal(60L, Sql("SELECT COUNT(*) FROM online WHERE link_rule = 'exact' AND sgdb_cover_asked = 1"));
     }
 
     // --- What starts a pass, once the online sources were started (D1).
@@ -506,7 +641,7 @@ public sealed class PassTests : IDisposable
     {
         await AskRawg();
         await _library.AskAsync(
-            OnlineSource.SteamGridDb, key => Library.SteamGridDbRequest(key, "/grids/steam/570"), interactive: false);
+            OnlineSource.SteamGridDb, key => SteamGridDb.Request(key, "/grids/steam/570"), interactive: false);
     }
 
     object? Sql(string sql)

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 
@@ -361,9 +362,11 @@ public sealed partial class Library : IDisposable
     readonly HashSet<ITimer> _timers = []; // one per open session
     readonly HashSet<long> _running = []; // the games whose process this library started and has not seen exit
     readonly HashSet<long> _awaitingCover = []; // the games whose cover is being read or downloaded right now
-    readonly string _heroes; // the folder of the hero art downloaded for Steam games
-    readonly Dictionary<string, Task<string?>> _heroDownloads = []; // the downloads of hero art under way, by Steam key
-    readonly HashSet<string> _heroFailures = []; // the Steam keys whose hero art could not be downloaded in this run
+    readonly string _heroes; // the folder of the hero art downloaded
+    // The downloads of hero art under way, and those that failed in this run: Steam's by the game's key, SteamGridDB's by
+    // "game-" and the game's id. A failure is true when it was Steam's CDN saying that it has none.
+    readonly Dictionary<string, Task<string?>> _heroDownloads = [];
+    readonly Dictionary<string, bool> _heroFailures = [];
     bool _disposed;
 
     Library(
@@ -581,10 +584,10 @@ public sealed partial class Library : IDisposable
 
     /// <summary>
     /// Raised after a session ends and the times of its game have changed, after a refresh that added or changed
-    /// games, and each time the cover of a game a refresh found has arrived. What the online sources find, or a store's
-    /// own files say, that no tile shows (a description, genres, a developer, a release date, a link, hero art) does not
-    /// raise it, so that it costs the library no new look: <see cref="OnlineDataChanged"/> tells of that. May come from
-    /// any thread.
+    /// games, and each time a cover has arrived: one of a game a refresh found, or one from SteamGridDB. What the online
+    /// sources find, or a store's own files say, that no tile shows (a description, genres, a developer, a release date, a
+    /// link, hero art) does not raise it, so that it costs the library no new look: <see cref="OnlineDataChanged"/> tells
+    /// of that. May come from any thread.
     /// </summary>
     public event Action? Changed;
 
@@ -700,7 +703,8 @@ public sealed partial class Library : IDisposable
     /// Adds a game by its executable. Its cover is <paramref name="coverImage"/>, copied into the data folder; or,
     /// with no image or one that cannot be shown, the icon of the executable; or, with no icon either, nothing.
     /// A cover that could not be made never keeps the game from being added: the log says why. Once the online sources
-    /// are started, RAWG is then asked about it by its name, in the background.
+    /// are started, they are then asked about it by its name, in the background: RAWG, and SteamGridDB for a cover if it
+    /// has none yet or an icon.
     /// </summary>
     /// <param name="arguments">Handed to the game at each launch exactly as given.</param>
     /// <param name="workingFolder">
@@ -731,18 +735,18 @@ public sealed partial class Library : IDisposable
 
         // Outside the lock: decoding a large picture takes a moment, and running games write their sessions.
         var (cover, isIcon) = SaveCover(added, name, path, coverImage);
+        string? unused = null;
         ManualGameResult result;
         lock (_gate)
         {
+            // A pass that runs may have given the new game a cover from SteamGridDB already: the picture the player
+            // gave takes its place, and an icon gives way to it (R1).
             if (cover is not null)
-            {
-                Execute("UPDATE games SET cover = $cover, cover_is_icon = $icon WHERE id = $id",
-                    ("$cover", cover), ("$icon", isIcon), ("$id", added));
-            }
+                (_, unused) = PutCover(added, cover, isIcon, fromSgdb: false, when: isIcon ? "cover IS NULL" : "TRUE");
             result = new(Find(added), null);
         }
-        // Only now, with its cover written, may the online sources ask about it (R1): RAWG by its name, once they
-        // are started.
+        if (unused is not null) DeleteCover(unused);
+        // Only now, with its cover written, are the online sources asked about it (R1), once they are started.
         AskOnlineAgain();
         return result;
     }
@@ -755,9 +759,10 @@ public sealed partial class Library : IDisposable
     /// changed, and launching says it is missing.
     /// </summary>
     /// <param name="coverImage">
-    /// The picture to be the cover: the game's own <see cref="Game.Cover"/> to keep it, another picture to copy into
-    /// the data folder in its place, or null for the icon of the executable. An icon is read again only when the
-    /// executable changed or the cover was not the icon.
+    /// The picture to be the cover: the <see cref="Game.Cover"/> of <paramref name="game"/> to keep it, another picture
+    /// to copy into the data folder in its place, or null for the icon of the executable. Null changes nothing for a
+    /// <paramref name="game"/> that has the icon, or no cover, already: what it has by now stays, a cover that arrived
+    /// since <paramref name="game"/> was read included, and the icon is read again only when the executable changed.
     /// </param>
     /// <exception cref="InvalidOperationException">The game was not added by hand, or is no longer in the library.</exception>
     public ManualGameResult EditManualGame(
@@ -783,55 +788,65 @@ public sealed partial class Library : IDisposable
                 return new(null, ManualGameFailure.AlreadyInLibrary);
         }
 
-        var keep = coverImage is null
-            ? wasIcon && path.Equals(executableWas, StringComparison.OrdinalIgnoreCase)
-            : !wasIcon && coverWas is not null && coverImage == Path.Combine(_covers, coverWas);
+        // Whether the player changed the cover is told by the game as they saw it, not by its row: a cover that arrived
+        // since then is not theirs to lose (R1). With no cover they are given null for it, as with the icon (N14).
+        var changed = coverImage is null
+            ? game is { Cover: not null, CoverIsIcon: false }
+            : game.CoverIsIcon || coverImage != game.Cover;
+        // The icon alone follows the executable, as does the want of one.
+        var follows = !changed && (wasIcon || coverWas is null) &&
+            !path.Equals(executableWas, StringComparison.OrdinalIgnoreCase);
         // Outside the lock, as when adding. A new cover is a new file, never the old one written over.
-        var (cover, isIcon) = keep ? (coverWas, wasIcon) : SaveCover(game.Id, name, path, coverImage);
+        var (cover, isIcon) = changed || follows ? SaveCover(game.Id, name, path, changed ? coverImage : null) : default;
+        var written = false;
+        string? unused = null;
         // A new name does not link the game to RAWG again: its link stays as the pass or the player made it, and the
         // player changes it on the game's page ("Not this game"). Nor does a link ever change the name (AC 22).
         lock (_gate)
         {
+            using var transaction = _db.BeginTransaction();
             Execute(
                 """
                 UPDATE games SET source_key = $key, name = $name, executable = $path, arguments = $arguments,
-                                 working_folder = $folder, cover = $cover, cover_is_icon = $icon
+                                 working_folder = $folder
                 WHERE id = $id
                 """,
                 ("$key", path.ToUpperInvariant()), ("$name", name), ("$path", path), ("$arguments", arguments),
-                ("$folder", (object?)workingFolder ?? DBNull.Value), ("$cover", (object?)cover ?? DBNull.Value),
-                ("$icon", isIcon), ("$id", game.Id));
+                ("$folder", (object?)workingFolder ?? DBNull.Value), ("$id", game.Id));
+            if (changed || follows)
+                (written, unused) = PutCover(game.Id, cover, isIcon, fromSgdb: false, when: changed ? "TRUE" : "cover IS $seen", coverWas);
+            transaction.Commit();
         }
-        if (!keep && coverWas is not null) DeleteCover(coverWas);
+        if (unused is not null) DeleteCover(unused);
         // Not the arguments: a game may be handed a password that way.
         Note($"\"{game.Name}\" edited: now \"{name}\", {path}, working folder " +
-            $"{workingFolder ?? "of the executable"}, cover {(keep ? "kept" : cover ?? "none")}.");
+            $"{workingFolder ?? "of the executable"}, cover {(written ? cover ?? "none" : "kept")}.");
         lock (_gate) return new(Find(game.Id), null);
     }
 
     /// <summary>
-    /// Takes a game added by hand out of the library, with its sessions and its cover in the data folder. Nothing
-    /// outside the data folder is touched: the game's files stay where they are. A game that is running is not
+    /// Takes a game added by hand out of the library, with its sessions, and its cover and hero art in the data folder.
+    /// Nothing outside the data folder is touched: the game's files stay where they are. A game that is running is not
     /// removed, so that its session is neither cut off nor lost: false then, and nothing changes.
     /// </summary>
     /// <exception cref="InvalidOperationException">The game was not added by hand, or is no longer in the library.</exception>
     public bool RemoveManualGame(Game game)
     {
-        string? cover;
+        ArtGame? row;
         lock (_gate)
         {
-            using (var command = Command("SELECT cover FROM games WHERE id = $id AND source = 'Manual'", ("$id", game.Id)))
-            using (var reader = command.ExecuteReader())
-            {
-                if (!reader.Read()) throw new InvalidOperationException($"\"{game.Name}\" is not a game added by hand.");
-                cover = reader[0] as string;
-            }
+            row = ArtOf(game.Id);
+            if (row is not { ByHand: true }) throw new InvalidOperationException($"\"{game.Name}\" is not a game added by hand.");
             if (_running.Contains(game.Id)) return false;
             // One statement, so one transaction: the sessions go with the game (ON DELETE CASCADE).
             Execute("DELETE FROM games WHERE id = $id", ("$id", game.Id));
+            // The next game added may get its id.
+            Online.Forget(game.Id);
+            _heroFailures.Remove($"game-{game.Id}");
         }
-        if (cover is not null) DeleteCover(cover);
-        Note($"\"{game.Name}\" was removed from the library, with its sessions and its cover.");
+        if (row.Cover is { } cover) DeleteCover(cover);
+        if (row.Hero is { Length: > 0 } hero) DeletePicture(Path.Combine(_heroes, hero));
+        Note($"\"{game.Name}\" was removed from the library, with its sessions and its pictures.");
         return true;
     }
 
@@ -902,6 +917,21 @@ public sealed partial class Library : IDisposable
         return (null, false);
     }
 
+    // Callers hold _gate. A cover becomes its game's here and nowhere else, in one write with whether it is an icon and
+    // whether SteamGridDB gave it, and only while `when` holds for the row as it is now: no writer takes away a cover it
+    // has not seen (R1). No file: no cover. Says whether it was written, and which file no game has from now on, for the
+    // caller to delete once it has let go of the lock: the one replaced, or the one given, if it was not written.
+    (bool Written, string? Unused) PutCover(
+        long game, string? file, bool isIcon, bool fromSgdb, string when, string? seen = null)
+    {
+        var replaced = Scalar("SELECT cover FROM games WHERE id = $id", ("$id", game)) as string;
+        var written = Execute(
+            $"UPDATE games SET cover = $cover, cover_is_icon = $icon, cover_from_sgdb = $sgdb WHERE id = $id AND ({when})",
+            ("$cover", (object?)file ?? DBNull.Value), ("$icon", isIcon), ("$sgdb", fromSgdb), ("$id", game),
+            ("$seen", (object?)seen ?? DBNull.Value)) > 0;
+        return (written, written ? replaced : file);
+    }
+
     // Writes a picture into the covers folder as the cover of this game and returns the file's name: the game's id
     // and a part never used before, since the interface keeps showing the picture it once read under a name. The
     // extension is that of where the picture came from, for whoever looks into the folder: Windows tells the format
@@ -916,18 +946,20 @@ public sealed partial class Library : IDisposable
         return file;
     }
 
-    // A cover no game uses any more, with the colour the interface keeps beside it (CoverTint, "<cover>.tint"). One
-    // that cannot be deleted stays behind, unused; the log says so.
-    void DeleteCover(string file)
+    void DeleteCover(string file) => DeletePicture(Path.Combine(_covers, file));
+
+    // A picture no game uses any more, with the colour the interface keeps beside a cover (CoverTint, "<cover>.tint").
+    // One that cannot be deleted, as while a page still holds it open, stays behind, unused; the log says so.
+    void DeletePicture(string path)
     {
         try
         {
-            File.Delete(Path.Combine(_covers, file));
-            File.Delete(Path.Combine(_covers, file + ".tint"));
+            File.Delete(path);
+            File.Delete(path + ".tint");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Note($"The cover file {file} is no longer used and could not be deleted: {e.Message}");
+            NoteIfOpen($"The picture {Path.GetFileName(path)} is no longer used and could not be deleted: {e.Message}");
         }
     }
 
@@ -1051,9 +1083,10 @@ public sealed partial class Library : IDisposable
         if (count > 0) NoteIfOpen($"Refresh: {source}'s files gave the genres, developer or release date of {count} game(s) anew.");
     }
 
-    // Gets the covers that the games an integration found still lack, a few at a time. Nobody waits for it: each
-    // cover is announced as it arrives. One that cannot be had is logged, leaves its game without a cover, and is
-    // asked for again by the next refresh. Whatever goes wrong here costs covers and nothing else.
+    // Gets the covers that the games an integration found still lack, or have from SteamGridDB for want of the store's
+    // own, a few at a time. Nobody waits for it: each cover is announced as it arrives. One that cannot be had is logged,
+    // leaves its game as it is, and is asked for again by the next refresh. Whatever goes wrong here costs covers and
+    // nothing else.
     async Task GetCovers(string source, IReadOnlyList<FoundGame> found)
     {
         try
@@ -1062,9 +1095,10 @@ public sealed partial class Library : IDisposable
             lock (_gate)
             {
                 if (_disposed) return;
-                var ids = new Dictionary<string, long>(); // the source's games that have no cover, by their key
+                var ids = new Dictionary<string, long>(); // the source's games without a cover of its own, by their key
                 using (var command = Command(
-                    "SELECT source_key, id FROM games WHERE source = $source AND cover IS NULL", ("$source", source)))
+                    "SELECT source_key, id FROM games WHERE source = $source AND (cover IS NULL OR cover_from_sgdb = 1)",
+                    ("$source", source)))
                 using (var reader = command.ExecuteReader())
                 {
                     while (reader.Read()) ids[reader.GetString(0)] = reader.GetInt64(1);
@@ -1101,15 +1135,19 @@ public sealed partial class Library : IDisposable
         try
         {
             var picture = await Picture().ConfigureAwait(false);
+            bool written;
+            string? unused;
             // Kept under the lock, the file too: once the library is closed, nothing more is written.
             lock (_gate)
             {
                 _awaitingCover.Remove(game);
                 if (_disposed) return;
-                Execute("UPDATE games SET cover = $cover WHERE id = $id",
-                    ("$cover", StoreCover(game, cover.File, picture)), ("$id", game));
+                // The store's own cover takes the place of one SteamGridDB stood in with, and of no other.
+                (written, unused) = PutCover(game, StoreCover(game, cover.File, picture), isIcon: false, fromSgdb: false,
+                    when: "cover IS NULL OR cover_from_sgdb = 1");
             }
-            Changed?.Invoke();
+            if (unused is not null) DeleteCover(unused);
+            if (written) Changed?.Invoke();
         }
         catch (Exception e)
         {
@@ -1140,50 +1178,53 @@ public sealed partial class Library : IDisposable
     }
 
     /// <summary>
-    /// The file of a Steam game's hero art, the wide picture across the top of its page in Steam; null for a game
-    /// added by hand, and for one whose hero art cannot be had now. Looked for when asked, in this order: the
-    /// launcher's own copy, Steam's cache of library pictures, which is read where it is, and Valve's public image
-    /// CDN, whose picture is checked as a cover is and kept as the launcher's own copy. A game's picture is
-    /// downloaded once however many ask for it at the same time; one that could not be downloaded is not asked for
-    /// again until the library is next opened. Never throws: whatever goes wrong costs the picture, and the log
-    /// says why.
+    /// The file of a game's hero art, the wide picture across the top of its page; null when it has none, or none that
+    /// can be had now. Looked for when asked. Of a Steam game, in this order: the launcher's own copy, Steam's cache of
+    /// library pictures, which is read where it is, and Valve's public image CDN, whose picture is checked as a cover is
+    /// and kept as the launcher's own copy; and only when that says that it has none, SteamGridDB. Of a game added by
+    /// hand: SteamGridDB, by what the game is linked to at RAWG, or else by its name. While that link may still come, it
+    /// is looked for before those of other games, and null is returned: <see cref="OnlineDataChanged"/> names the game
+    /// once it is time to ask again. What SteamGridDB has is kept, and that it has none too. A picture is downloaded once
+    /// however many ask for it at the same time; one that could not be downloaded is not asked for again until the
+    /// library is next opened. Never throws: whatever goes wrong costs the picture, and the log says why.
     /// </summary>
     public async Task<string?> GetHeroAsync(Game game)
     {
         try
         {
-            string key;
+            ArtGame? row;
             string? steam;
             lock (_gate)
             {
                 if (_disposed) return null;
-                // A game added by hand has none; nor has one that is no longer in the library.
-                if (Scalar("SELECT source_key FROM games WHERE id = $id AND source = 'Steam'", ("$id", game.Id))
-                    is not string found) return null;
-                (key, steam) = (found, SteamFolder);
+                row = ArtOf(game.Id);
+                // Only of a Steam game: where Steam is may have to be looked up in the registry.
+                steam = row is { ByHand: false } ? SteamFolder : null;
             }
+            if (row is null) return null; // no longer in the library
 
-            // Named by the key and not by the id: no row points to the file, and a library built again gives its
-            // games other ids, where a key always names the same game. Steam keys are digits only.
-            var saved = Path.Combine(_heroes, $"steam-{key}.jpg");
-            if (File.Exists(saved)) return saved;
-            if (steam is not null && InSteamsCache(steam, key) is { } cached) return cached;
-
-            Task<string?>? download;
-            lock (_gate)
+            if (row.ByHand)
             {
-                if (_disposed) return null;
-                if (File.Exists(saved)) return saved; // a download that ended since it was looked for
-                if (!_heroDownloads.TryGetValue(key, out download))
+                if (SavedHero(row) is { } kept) return kept;
+                if (row.Hero == "" || WaitsForLink(row)) return null;
+            }
+            else
+            {
+                // Named by the key and not by the id: no row points to the file, and a library built again gives its
+                // games other ids, where a key always names the same game. Steam keys are digits only.
+                var saved = Path.Combine(_heroes, $"steam-{row.Key}.jpg");
+                if (File.Exists(saved)) return saved;
+                if (steam is not null && InSteamsCache(steam, row.Key) is { } cached) return cached;
+                if (SavedHero(row) is { } stoodIn) return stoodIn;
+                if (await Fetched(row.Key, () => DownloadHero(row.Key, game.Name, saved)).ConfigureAwait(false) is { } steams)
+                    return steams;
+                lock (_gate)
                 {
-                    if (_heroFailures.Contains(key)) return null;
-                    // On the thread pool: neither under the lock nor on the caller's thread, which may be the
-                    // interface's. The download takes the lock to end, so it is in the list before it leaves it.
-                    download = Task.Run(() => DownloadHero(key, game.Name, saved));
-                    _heroDownloads[key] = download;
+                    // Only a 404 says that Steam has none (R6). After anything else Steam is asked again in the next run.
+                    if (!_heroFailures.GetValueOrDefault(row.Key)) return null;
                 }
             }
-            return await download.ConfigureAwait(false);
+            return await Fetched($"game-{row.Id}", () => FindHeroAsync(row.Id)).ConfigureAwait(false);
         }
         catch (Exception e)
         {
@@ -1193,6 +1234,34 @@ public sealed partial class Library : IDisposable
             }
             return null;
         }
+    }
+
+    // Fetches hero art, for everyone who asks for it meanwhile at once; none that failed in this run already.
+    async Task<string?> Fetched(string name, Func<Task<string?>> fetch)
+    {
+        Task<string?>? download;
+        lock (_gate)
+        {
+            if (_disposed || _heroFailures.ContainsKey(name)) return null;
+            if (!_heroDownloads.TryGetValue(name, out download))
+            {
+                // On the thread pool: neither under the lock nor on the caller's thread, which may be the
+                // interface's. The download takes the lock to end, so it is in the list before it leaves it.
+                download = Task.Run(async () =>
+                {
+                    try
+                    {
+                        return await fetch().ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        lock (_gate) _heroDownloads.Remove(name);
+                    }
+                });
+                _heroDownloads[name] = download;
+            }
+        }
+        return await download.ConfigureAwait(false);
     }
 
     // Where Steam's cache of library pictures has the hero art of this game, if it does: under the game's key, by
@@ -1224,45 +1293,55 @@ public sealed partial class Library : IDisposable
     // picture until the library is next opened; null then.
     async Task<string?> DownloadHero(string key, string name, string saved)
     {
+        if (File.Exists(saved)) return saved; // a download that ended since it was looked for
         var address = new Uri($"https://{SteamCdn.Host}/store_item_assets/steam/apps/{key}/library_hero.jpg");
-        var part = saved + ".tmp";
         try
         {
             // What the network sends is checked the way a cover is. Both the check and the writing take a moment,
             // so neither holds the lock.
             var picture = await _fetchCover(address).ConfigureAwait(false);
             Pictures.Check(picture);
-            Directory.CreateDirectory(_heroes);
-            File.WriteAllBytes(part, picture);
-            // Put in place whole, so that a half-written file is never served; and under the lock, so that once the
-            // library is closed nothing more is written.
-            lock (_gate)
-            {
-                _heroDownloads.Remove(key);
-                if (_disposed)
-                {
-                    File.Delete(part);
-                    return null;
-                }
-                File.Move(part, saved, overwrite: true);
-                return saved;
-            }
+            return KeepHero(saved, picture, () => true) ? saved : null;
         }
         catch (Exception e)
         {
-            // A part written before the failure is not left behind.
-            try { File.Delete(part); } catch (Exception gone) when (gone is IOException or UnauthorizedAccessException) { }
+            var none = e is HttpRequestException { StatusCode: HttpStatusCode.NotFound };
             lock (_gate)
             {
-                _heroDownloads.Remove(key);
-                _heroFailures.Add(key);
+                _heroFailures[key] = none;
                 if (!_disposed)
                 {
-                    Note($"\"{name}\" has no hero art; it is not asked for again until the launcher is next started " +
-                        $"({address}): {e.Message}");
+                    Note(none
+                        ? $"Steam has no hero art for \"{name}\" ({address})."
+                        : $"\"{name}\" has no hero art; it is not asked for again until the launcher is next started " +
+                            $"({address}): {e.Message}");
                 }
             }
             return null;
+        }
+    }
+
+    // Writes hero art to this file: put in place whole, so that a half-written one is never served, and under the lock,
+    // where `row` has the say too and writes what goes with it. False, and no file, when it says no, and once the
+    // library is closed.
+    bool KeepHero(string file, byte[] picture, Func<bool> row)
+    {
+        var part = file + ".tmp";
+        try
+        {
+            Directory.CreateDirectory(_heroes);
+            File.WriteAllBytes(part, picture);
+            lock (_gate)
+            {
+                if (_disposed || !row()) return false;
+                File.Move(part, file, overwrite: true);
+                return true;
+            }
+        }
+        finally
+        {
+            // A part that was not put in place is not left behind.
+            try { File.Delete(part); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 

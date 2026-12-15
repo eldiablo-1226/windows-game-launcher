@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using static GameLauncher.Core.Json;
 
 namespace GameLauncher.Core;
 
@@ -146,21 +147,6 @@ static class Rawg
         return found.Count > 0 ? (found[0].Entry, "first", 0) : (null, "none", 0);
     }
 
-    // What an answer's JSON object says; null when there is no such thing to read.
-    static T? Read<T>(byte[] body, Func<JsonElement, T?> read) where T : class
-    {
-        try
-        {
-            using var json = JsonDocument.Parse(body);
-            return json.RootElement.ValueKind == JsonValueKind.Object ? read(json.RootElement) : null;
-        }
-        // GetString throws the second at what is no text: half of a surrogate pair, or bytes that are not UTF-8.
-        catch (Exception e) when (e is JsonException or InvalidOperationException)
-        {
-            return null;
-        }
-    }
-
     // The objects in a list; null without the list.
     static IEnumerable<JsonElement>? Items(JsonElement item, string list) =>
         item.TryGetProperty(list, out var items) && items.ValueKind == JsonValueKind.Array
@@ -186,19 +172,5 @@ static class Rawg
         DateOnly.TryParseExact(
             Text(game, "released"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
             ? day
-            : null;
-
-    // A whole number, if that is what is there.
-    static long? Number(JsonElement item, string name) =>
-        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number &&
-        value.TryGetInt64(out var number)
-            ? number
-            : null;
-
-    // A text with something in it, without the spaces around it; null for anything else.
-    static string? Text(JsonElement item, string name) =>
-        item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String &&
-        value.GetString()!.Trim() is { Length: > 0 } text
-            ? text
             : null;
 }
