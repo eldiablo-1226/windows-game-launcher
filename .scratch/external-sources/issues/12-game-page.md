@@ -151,16 +151,25 @@ boxes above that need the app stay open, though much of it has been seen, for wh
 
 - **A wrong SteamGridDB key can show as "Working" in Settings.** The check asks for one address, and Cloudflare may
   answer that from its cache whatever the key: it did for the fake key `x`, twice. The pass's first search is refused
-  then, which says so a moment later. `design.md` had it that this cannot be ("Keys", "Service Facts"; corrected). A
-  check that is not cached has to be proved with a valid key, so it is not changed here.
+  then, which says so a moment later. `design.md` had it that this cannot be ("Keys", "Service Facts"; corrected). Ticket
+  19 changes the check.
 - **When the launcher's language is not the first of Windows' list, a screen reader is told the wrong one** for all its
   texts, the old ones too: here, with the launcher in Russian, that they are English. An element that says nothing of
   its language has the first of that list (WinUI's `GetDefaultLanguageString`), not the one chosen in the launcher.
-  RAWG's text is marked English and right in any case; the store's Russian one is as wrong as everything around it. What
-  would mend it all is a `Language` for the window's root, from the strings. Not tried.
+  RAWG's text is marked English and right in any case; the store's Russian one is as wrong as everything around it.
+  Mended after the review, below.
 - **`Requests_to_a_service_go_one_at_a_time_and_start_at_least_its_spacing_apart` (`WebTests`) can fail by chance**:
   once in the eight times it ran here, with 200 ms where 250 are asked for. The test's clock moves on between the moment
   that Core takes for the start and the one that the made-up web writes down. Core had kept its distance.
+
+### Added after the review (the main session)
+
+- **The window says what language its texts are in**: `Root.Language` in both strings files, on the window's content,
+  from where it goes down to everything inside. A dialog is not inside it, so the dialog that adds a game has its own
+  (`AddGameDialog.Language`), and the question before one is removed takes the window's. `ResourceTests` holds every such
+  text to the language of its file. Compiled, not seen running: 9 below.
+- **`_plain` is set only when the page asks anew.** Set by an ask that came again between the switch to high contrast and
+  `ActualThemeChanged`, it would have made the page take the switch for seen, and keep the blurred cover.
 
 ### Still to be looked at in the app
 
@@ -184,6 +193,10 @@ With a check build outside the repository, whose web is made up and which writes
    game's page says nothing there.
 8. A Steam game's page: a kept text comes with the rest, at once; one that the store has no text for shows none; after a
    page with RAWG's text, the store's is not marked English.
+
+With the published build again:
+9. The launcher in Russian, on a Windows whose first language is English: the language that UI Automation gives for a
+   text of the library, of a page, of a menu and of both dialogs is Russian, and RAWG's text is English.
 
 ### For later tickets
 

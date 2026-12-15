@@ -909,6 +909,11 @@ beside the benchmark switches. Texts `UndoSchema9_{Done|NothingToUndo|TooNew|Fai
 - `StoreLanguage` comes from a resource string `StoreLanguage` (`english`/`russian`), so it follows the resolved
   language (`App.xaml.cs:53-65`).
 
+**The language of the texts** (ticket 12): `Root.Language` in both `Resources.resw`, on the window's content, and the
+same for each dialog, which is not inside it (`AddGameDialog.Language`). An element that is told none says that it is
+in the first language of Windows, whatever the launcher is shown in, and a screen reader goes by that. RAWG's texts are
+marked English.
+
 **The link dialog** (ticket 13): `LinkDialog.xaml(.cs)` (pattern `GameDialog.xaml`), a `ContentDialog` with a search
 `TextBox` prefilled with the name and a Search button; a `ListView` of the entries' `Title`s with accessible names; Link
 and Cancel. Link closes the dialog → `LinkAsync` → the page re-asks (K5), or says that it did not work (C21). One
@@ -1549,6 +1554,6 @@ rule and one link stamp; everything is tested in Core with fake handlers.
   - Ticket 15's steps 6 and 11 go by C20 and C21: Refresh data before Unlink, and a game added offline for the notices.
 - 2026-12-15, ticket 12:
   - "App Changes": `Info` says which keys are saved, too; the page asks again for the hero of every game, not only of
-    one added by hand; what stays while it asks; it opens at its top.
+    one added by hand; what stays while it asks; it opens at its top. After the review: the language of the texts.
   - "Keys" and "Service Facts": the check of a SteamGridDB key can be answered from Cloudflare's cache, whatever the key,
     where the text said that it cannot.
