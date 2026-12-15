@@ -31,7 +31,9 @@ links the chosen entry.
 - The page's stub of ticket 12 opens this dialog for both commands.
 - Every `await` in an `async void` path of the dialog sits in a `try` that drops `COMException` and
   `ObjectDisposedException`, as the page does (R7; the plan lists ticket 13 under R7).
-- Strings (en-US, ru-RU) for every label, button and bar text.
+- Strings (en-US, ru-RU) for every label, button and bar text, and `LinkDialog.Language`: a dialog is not inside the
+  window's content and has to say itself what language it is in (ticket 12). RAWG's names in the list are English, and
+  say so.
 
 ## Acceptance criteria
 

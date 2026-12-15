@@ -10,7 +10,7 @@
     <Grid>
         <!-- Behind the page and across its width, the game's art, faded into the page so that the window's backdrop
              shows through (code: ShowCoverColour, ShowHero). Two layers: the fallback, painted as soon as the page shows a
-             game (the cover blurred, or its colour alone), and over it the hero art of a Steam game, which fades in
+             game (the cover blurred, or its colour alone), and over it the game's hero art, which fades in
              once it is found. It moves half as far as the page scrolls: half the header's height (its top padding and
              the cover) as the page goes by the header, and on at that pace. The view lays its child out at the size
              the child asks for, so the code gives it the page's width. Not for a screen reader. -->
@@ -30,6 +30,7 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
@@ -120,17 +121,58 @@
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                     <!-- Why the game did not start, or was not removed; announced as it opens, the keyboard staying where it
-                         is. -->
+                         is. So are the bars after them. -->
                     <InfoBar x:Name="LaunchFailedBar" x:FieldModifier="internal" Margin="0,8,0,0" Severity="Error" />
                     <InfoBar x:Name="RemoveFailedBar" x:FieldModifier="internal" Margin="0,8,0,0" Severity="Warning" />
+                    <!-- Why a command on the game's link or data did not get all it was to. -->
+                    <InfoBar x:Name="DataFailedBar" x:FieldModifier="internal" Margin="0,8,0,0" Severity="Warning" />
+                    <!-- The online sources that stopped for the run: the library's own notice, and closing either closes
+                         both. -->
+                    <InfoBar x:Name="OnlineFailedBar" x:FieldModifier="internal" Margin="0,8,0,0" Severity="Warning"
+                             Message="{x:Bind ViewModel.OnlineFailures, Mode=OneWay}"
+                             IsOpen="{x:Bind ViewModel.OnlineFailed, Mode=TwoWay}" />
                 </StackPanel>
+
+                <!-- What is known of the game, each on a line of its own that is there only when it is known, and the
+                     commands on where that comes from (code: ShowAbout). With nothing to show there is no section.
+                     The description is the Steam store's, in the language of the interface, or RAWG's, in English.
+                     In a line of runs no break may come between them: it would be shown as a space, and the strings
+                     carry their own. -->
+                <Grid x:Name="About" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,32,0,0" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MaxWidth="1000" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Uid="GameAboutHeader" Margin="0,0,0,4" Style="{StaticResource BodyStrongTextBlockStyle}"
+                                   AutomationProperties.HeadingLevel="Level2" />
+                        <TextBlock x:Name="DescriptionBlock" Margin="0,0,0,8" Style="{StaticResource BodyTextBlockStyle}"
+                                   IsTextSelectionEnabled="True" />
+                        <TextBlock x:Name="GenresLine" Style="{StaticResource BodyTextBlockStyle}"><Run x:Uid="GameGenresTitle"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" /><Run x:Name="GenresText" /></TextBlock>
+                        <TextBlock x:Name="DeveloperLine" Style="{StaticResource BodyTextBlockStyle}"><Run x:Uid="GameDeveloperTitle"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" /><Run x:Name="DeveloperText" /></TextBlock>
+                        <TextBlock x:Name="ReleasedLine" Style="{StaticResource BodyTextBlockStyle}"><Run x:Uid="GameReleasedTitle"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" /><Run x:Name="ReleasedText" /></TextBlock>
+                        <!-- The page of RAWG's that this came from, which RAWG asks for, by the name it has there: so the
+                             player sees which game this one was taken for. -->
+                        <HyperlinkButton x:Name="EntryLink" Padding="0" BorderThickness="0">
+                            <TextBlock x:Name="EntryText" TextWrapping="Wrap" />
+                        </HyperlinkButton>
+                        <!-- Disabled while one of them is on its way; the keyboard stays on its button all the same. -->
+                        <local:WrapPanel x:Name="DataCommands" Margin="0,8,0,0">
+                            <Button x:Name="LinkButton" AllowFocusWhenDisabled="True" Click="Link_Click" />
+                            <Button x:Name="UnlinkButton" x:Uid="UnlinkButton" AllowFocusWhenDisabled="True" Click="Unlink_Click" />
+                            <Button x:Name="RefreshDataButton" x:Uid="RefreshDataButton" AllowFocusWhenDisabled="True" Click="RefreshData_Click" />
+                        </local:WrapPanel>
+                    </StackPanel>
+                </Grid>
 
                 <!-- The details of a game added by hand, in the rows of the settings page: what each is on the left, its
                      field on the right, as wide as the window allows. Each is saved on its own, with the others as they
                      are saved: a text field when the keyboard leaves it or on Enter, a path once it is picked, "Use the
                      icon" at once. Esc puts back what is saved. A refusal is said under the field it is about, and the
                      typed text stays until it is corrected or Esc is pressed. A store's game has no details here. -->
-                <Grid x:Name="Details" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,32,0,0">
+                <Grid x:Name="Details" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,32,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" MaxWidth="1000" />
                     </Grid.ColumnDefinitions>

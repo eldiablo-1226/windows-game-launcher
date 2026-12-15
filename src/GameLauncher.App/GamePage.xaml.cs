@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -40,9 +41,12 @@ public sealed partial class GamePage : UserControl
     // for either counts on, so that an answer that comes late, for a game or a cover shown before, is dropped.
     LoadedImageSurface? _fallback, _hero;
     int _fallbackAsked, _heroAsked;
+    string? _heroFile; // the hero that shows, or is on its way; none when the game has none
     bool _heroShown;
     bool _plain; // the art was last asked for with high contrast on: none
     string? _coloured; // the cover the fallback and Play's colours are of, or wait for
+    int _aboutAsked; // as _heroAsked, for what is known of the game
+    readonly HashSet<long> _commanded = []; // the games with a command on their link or data on its way
     // The masks that fade the art into the page: down the page for both layers, and for the hero across it as well.
     // A mask brush takes no mask brush, so the hero's is the two gradients drawn together on a visual of the art's size
     // (_shape), taken as a surface.
@@ -50,8 +54,10 @@ public sealed partial class GamePage : UserControl
     SpriteVisual? _shape;
     CompositionSurfaceBrush? _heroMask;
 
-    public GamePage()
+    /// <param name="viewModel">Has the notice of the online sources, which the page shows as the library does.</param>
+    public GamePage(LibraryViewModel viewModel)
     {
+        ViewModel = viewModel;
         InitializeComponent();
         Say(RemoveButton, RemoveIcon, ("RemoveMenuItem", "\uE74D"));
         // A refusal is read with the field it is about.
@@ -80,6 +86,8 @@ public sealed partial class GamePage : UserControl
         };
     }
 
+    public LibraryViewModel ViewModel { get; }
+
     /// <summary>The game is to be started: Play, or the second press of a double-click on its tile.</summary>
     public event Action<Game>? Play;
 
@@ -92,11 +100,25 @@ public sealed partial class GamePage : UserControl
     /// </summary>
     public Func<Game, Game, ManualGameFailure?>? SaveDetails { get; set; }
 
-    /// <summary>
-    /// Finds a game's hero art: given the game, returns a picture file, or null when it has none. The page asks it
-    /// each time it opens a Steam game, and shows the answer if it still shows that game.
-    /// </summary>
+    // What the page asks each time it opens a game, and again when the answer may have changed (AskAgain). It shows an
+    // answer if it still shows that game and has not asked since.
+
+    /// <summary>Finds a game's hero art: given the game, returns a picture file, or null when it has none.</summary>
     public Func<Game, Task<string?>>? Hero { get; set; }
+
+    /// <summary>Returns what is known of a game, and whether a key of RAWG's and one of SteamGridDB's are saved.</summary>
+    public Func<Game, Task<(GameInfo Known, bool RawgKey, bool SteamGridDbKey)>>? Info { get; set; }
+
+    /// <summary>Returns the Steam store's description of a Steam game; null or empty when there is none to show.</summary>
+    public Func<Game, Task<string?>>? Description { get; set; }
+
+    /// <summary>Takes the link to RAWG of a game added by hand away, with what came with it.</summary>
+    public Func<Game, Task>? Unlink { get; set; }
+
+    /// <summary>
+    /// Has a game's data asked for again. Returns null when all of it was answered, otherwise what the page is to say.
+    /// </summary>
+    public Func<Game, Task<string?>>? RefreshData { get; set; }
 
     /// <summary>
     /// Shows a game's page, after the press on its tile that opened it, if a press did: a second press near it soon
@@ -105,15 +127,29 @@ public sealed partial class GamePage : UserControl
     public void Open(Game game, PointerPoint? press)
     {
         _opening = press;
-        LaunchFailedBar.IsOpen = RemoveFailedBar.IsOpen = CoverUnreadableBar.IsOpen = false; // another game, or an earlier try
+        Scroller.ChangeView(null, 0, null, disableAnimation: true); // it was left where the last page was scrolled to
+        // Another game, or an earlier try.
+        LaunchFailedBar.IsOpen = RemoveFailedBar.IsOpen = DataFailedBar.IsOpen = CoverUnreadableBar.IsOpen = false;
         ShowHero(game); // anew, even for the game shown last
         ShowCoverColour(game);
+        ShowAbout(game);
         Show(game);
         Motion.Raise(CoverShadow, this, opening: true);
         Details.Visibility = game.Manual is null ? Visibility.Collapsed : Visibility.Visible;
         if (game.Manual is null) return;
         foreach (var box in Fields) Restore(box);
         ShowCoverChoice(game);
+    }
+
+    /// <summary>
+    /// Asks again for what is known of the game shown and for its hero art: some of it may have come, changed or gone.
+    /// What the page shows stays until an answer differs from it.
+    /// </summary>
+    public void AskAgain()
+    {
+        if (Game is not { } game) return;
+        ShowHero(game, again: true);
+        ShowAbout(game, again: true);
     }
 
     /// <summary>Shows the game as it is now: the page follows every change to it.</summary>
@@ -143,7 +179,7 @@ public sealed partial class GamePage : UserControl
         Say(HideButton, HideIcon, game.Hidden ? ("UnhideMenuItem", "\uE7B3") : ("HideMenuItem", "\uED1A"));
         RemoveButton.Visibility = game.Manual is null ? Visibility.Collapsed : Visibility.Visible;
 
-        if (_coloured != game.Cover) ShowCoverColour(game);
+        if (_coloured != game.Cover) ShowCoverColour(game, again: true);
         if (_cover == (game.Cover, game.CoverIsIcon)) return;
         _cover = (game.Cover, game.CoverIsIcon);
         Put(CoverImage, game.Cover is null || game.CoverIsIcon ? null : LibraryViewModel.Picture(game.Cover, 300));
@@ -153,38 +189,56 @@ public sealed partial class GamePage : UserControl
     }
 
     // The art's fallback and Play's colour, from the cover, painted as soon as the page shows a game and again when its
-    // cover changes: the cover blurred and faded into the page; an icon, its colour alone; a cover with no colour of its
-    // own, or no cover, nothing. Once a hero shows, the fallback is not wanted, and only Play changes.
-    async void ShowCoverColour(Game game)
+    // cover changes, or its hero goes: the cover blurred and faded into the page; an icon, its colour alone; a cover
+    // with no colour of its own, or no cover, nothing. Once a hero shows, the fallback is not wanted, and only Play
+    // changes. For the same game again, what shows stays until what takes its place is ready.
+    async void ShowCoverColour(Game game, bool again = false)
     {
         var asked = ++_fallbackAsked;
         _coloured = game.Cover;
-        ShowPlayColour(null);
-        if (!_heroShown) Let(FallbackHost, ref _fallback);
-        if (Contrast.HighContrast || game.Cover is not { } cover || await CoverTint.Of(cover) is not { } colour
-            || asked != _fallbackAsked) return;
-        ShowPlayColour(colour);
-        if (_heroShown) return;
-        var picture = game.CoverIsIcon ? null : await Blurred(cover);
-        if (asked != _fallbackAsked || _heroShown)
+        if (!again)
         {
-            picture?.Dispose();
-            return;
+            ShowPlayColour(null);
+            Let(FallbackHost, ref _fallback);
         }
-        Motion.GiveWay(FallbackHost, away: false);
-        if (picture is null)
+        try
         {
-            Paint(FallbackHost, Compositor.CreateColorBrush(colour));
-            return;
+            var tint = Contrast.HighContrast || game.Cover is null ? null : await CoverTint.Of(game.Cover);
+            if (asked != _fallbackAsked) return;
+            ShowPlayColour(tint);
+            if (_heroShown) return;
+            if (tint is not { } colour)
+            {
+                Let(FallbackHost, ref _fallback);
+                return;
+            }
+            using var picture = game.CoverIsIcon ? null : await Blurred(game.Cover!);
+            var surface = picture is null ? null : LoadedImageSurface.StartLoadFromStream(picture);
+            var decoded = surface is not null && await Decoded(surface);
+            if (asked != _fallbackAsked || _heroShown)
+            {
+                surface?.Dispose();
+                return;
+            }
+            Motion.GiveWay(FallbackHost, away: false);
+            Paint(FallbackHost, decoded ? Picture(surface!) : Compositor.CreateColorBrush(colour));
+            _fallback?.Dispose();
+            _fallback = surface;
         }
-        var surface = _fallback = LoadedImageSurface.StartLoadFromStream(picture);
-        surface.LoadCompleted += (_, e) =>
-        {
-            picture.Dispose();
-            if (surface != _fallback) return; // let go already
-            Paint(FallbackHost, e.Status == LoadedImageSourceLoadStatus.Success ? Picture(surface) : Compositor.CreateColorBrush(colour));
-        };
+        catch (Exception e) when (Gone(e)) { }
     }
+
+    // Once a picture has been decoded, whether it could be. Nothing promises that the surface says so only once.
+    static Task<bool> Decoded(LoadedImageSurface surface)
+    {
+        var decoded = new TaskCompletionSource<bool>();
+        surface.LoadCompleted += (_, e) => decoded.TrySetResult(e.Status == LoadedImageSourceLoadStatus.Success);
+        return decoded.Task;
+    }
+
+    // What an answer that comes once the window has closed throws when it touches the page: there is nothing left to
+    // show it on.
+    static bool Gone(Exception e) => e is COMException or ObjectDisposedException;
 
     // The cover at 32 by 48 pixels (CoverTint.Small), blurred, as a PNG in memory; none when it cannot be read.
     static Task<IRandomAccessStream?> Blurred(string cover) => Task.Run(async () =>
@@ -198,36 +252,169 @@ public sealed partial class GamePage : UserControl
         return (IRandomAccessStream?)stream;
     });
 
-    // The hero art of a Steam game, over the fallback: asked for each time the page opens a game, and shown if the
-    // page still shows that game once it is found and decoded, at the page's width, fading in as the fallback fades
-    // out. A game added by hand has none, and with high contrast none is asked for.
-    async void ShowHero(Game game)
+    // The game's hero art, over the fallback: asked for each time the page opens a game, and shown if the page still
+    // shows that game once it is found and decoded, at the page's width, fading in as the fallback fades out. Asked for
+    // again, the one that shows stays until another has been decoded, which takes its place at once; when there is none
+    // any more it fades out, and the fallback is back. With high contrast none is asked for.
+    async void ShowHero(Game game, bool again = false)
     {
         var asked = ++_heroAsked;
-        _heroShown = false;
-        _plain = Contrast.HighContrast;
-        Let(HeroHost, ref _hero);
-        if (Hero is null || game.Manual is not null || Contrast.HighContrast
-            || await Hero(game) is not { } file || asked != _heroAsked || XamlRoot is not { } root) return;
-        // ponytail: decoded at the page's width when it shows; a window made wider afterwards stretches it.
-        var width = Math.Max(ActualWidth, 1) * root.RasterizationScale;
-        var surface = _hero = LoadedImageSurface.StartLoadFromUri(new Uri(file), new Size(width, width));
-        surface.LoadCompleted += async (_, e) =>
+        if (!again)
         {
-            if (surface != _hero) return; // let go already
-            if (e.Status != LoadedImageSourceLoadStatus.Success)
+            _plain = Contrast.HighContrast;
+            (_heroFile, _heroShown) = (null, false);
+            Let(HeroHost, ref _hero);
+        }
+        try
+        {
+            var file = Hero is null || Contrast.HighContrast ? null : await Hero(game);
+            if (asked != _heroAsked || file == _heroFile || XamlRoot is not { } root) return;
+            _heroFile = file;
+            if (file is null)
             {
-                Let(HeroHost, ref _hero); // the fallback stays
-                return;
+                if (!_heroShown) return;
+                _heroShown = false;
+                Motion.GiveWay(HeroHost, away: true);
+                ShowCoverColour(Game!, again: true);
             }
-            Paint(HeroHost, Picture(surface), across: true);
-            _heroShown = true;
-            Motion.Appear(HeroHost);
-            Motion.GiveWay(FallbackHost, away: true);
-            // ponytail: let go once the fade is surely over, rather than on its end.
+            else
+            {
+                // ponytail: decoded at the page's width when it shows; a window made wider afterwards stretches it.
+                var width = Math.Max(ActualWidth, 1) * root.RasterizationScale;
+                var surface = LoadedImageSurface.StartLoadFromUri(new Uri(file), new Size(width, width));
+                if (!await Decoded(surface) || file != _heroFile)
+                {
+                    surface.Dispose(); // what shows stays, the fallback or the hero before
+                    return;
+                }
+                Paint(HeroHost, Picture(surface), across: true);
+                _hero?.Dispose();
+                _hero = surface;
+                if (!_heroShown)
+                {
+                    _heroShown = true;
+                    Motion.Appear(HeroHost);
+                    Motion.GiveWay(FallbackHost, away: true);
+                }
+            }
+            // ponytail: what gave way is let go once the fade is surely over, rather than on its end.
+            var hero = _hero;
             await Task.Delay(1000);
-            if (asked == _heroAsked) Let(FallbackHost, ref _fallback);
-        };
+            if (hero != _hero) return; // another has come since, or another page
+            if (_heroShown) Let(FallbackHost, ref _fallback);
+            else Let(HeroHost, ref _hero);
+        }
+        catch (Exception e) when (Gone(e)) { }
+    }
+
+    // What is known of the game, and the commands on where that comes from: asked for each time the page opens a game,
+    // and again as the hero art is. Nothing stands for what is not known. A game added by hand has its description from
+    // RAWG, with all the rest; a Steam game's is the store's, which comes when it comes: it is asked for first, so that
+    // one that is kept is there with the rest, rather than push it down a moment later.
+    async void ShowAbout(Game game, bool again = false)
+    {
+        var asked = ++_aboutAsked;
+        if (!again)
+        {
+            About.Visibility = Visibility.Collapsed;
+            Describe(null);
+        }
+        try
+        {
+            if (Info is null || Description is null) return;
+            var store = game.Manual is null ? Description(game) : null;
+            var (known, rawgKey, steamGridDbKey) = await Info(game);
+            if (asked != _aboutAsked) return;
+            Put(GenresLine, GenresText, string.Join(", ", known.Genres.Select(LibraryViewModel.GenreName)));
+            Put(DeveloperLine, DeveloperText, known.Developer);
+            Put(ReleasedLine, ReleasedText, known.Released?.ToString("d")); // the day itself, in no time zone
+            EntryLink.Visibility = known.Entry is null ? Visibility.Collapsed : Visibility.Visible;
+            if (known.Entry is { } entry) (EntryText.Text, EntryLink.NavigateUri) = ($"RAWG: {entry.Title}", entry.Page);
+            ShowCommands(game, known.Link, rawgKey, steamGridDbKey);
+            if (store is null) Describe(known.Summary, english: true);
+            About.Visibility = new UIElement[] { DescriptionBlock, GenresLine, DeveloperLine, ReleasedLine, EntryLink, DataCommands }
+                .Any(line => line.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
+            if (store is null) return;
+            var text = await store;
+            if (asked == _aboutAsked) Describe(text);
+        }
+        catch (Exception e) when (Gone(e)) { }
+    }
+
+    // A line of what is known, folded away while there is nothing to put in it.
+    static void Put(TextBlock line, Run value, string? text)
+    {
+        value.Text = text ?? "";
+        line.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // RAWG's text is in English whatever the interface is in, and says so, for a screen reader to read it as such. The
+    // same text is not put in again: the player may have marked a part of it.
+    void Describe(string? text, bool english = false)
+    {
+        if (english) DescriptionBlock.Language = "en-US";
+        else DescriptionBlock.ClearValue(LanguageProperty);
+        if (DescriptionBlock.Text != (text ?? "")) DescriptionBlock.Text = text ?? "";
+        DescriptionBlock.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // The commands on the game's link, for a game added by hand, whenever a key of RAWG's is saved: with one that is
+    // refused, searching says so. And the one that asks for its data again: not once the player took its link away, for
+    // the same name would find the same wrong game.
+    void ShowCommands(Game game, LinkState link, bool rawgKey, bool steamGridDbKey)
+    {
+        var links = rawgKey && game.Manual is not null;
+        var linked = links && link is LinkState.Linked or LinkState.LinkedByPlayer;
+        var refreshes = game.Manual is null || (rawgKey || steamGridDbKey) && link != LinkState.UnlinkedByPlayer;
+        LinkButton.Content = Strings.GetString(linked ? "NotThisGame" : "FindThisGame");
+        LinkButton.Visibility = links ? Visibility.Visible : Visibility.Collapsed;
+        // A button that goes while the keyboard is on it hands the keyboard to its neighbour.
+        if (!linked && UnlinkButton.FocusState != FocusState.Unfocused
+            || !refreshes && RefreshDataButton.FocusState != FocusState.Unfocused) LinkButton.Focus(FocusState.Programmatic);
+        UnlinkButton.Visibility = linked ? Visibility.Visible : Visibility.Collapsed;
+        RefreshDataButton.Visibility = refreshes ? Visibility.Visible : Visibility.Collapsed;
+        DataCommands.Visibility = links || refreshes ? Visibility.Visible : Visibility.Collapsed;
+        EnableCommands(game);
+    }
+
+    void EnableCommands(Game game) =>
+        LinkButton.IsEnabled = UnlinkButton.IsEnabled = RefreshDataButton.IsEnabled = !_commanded.Contains(game.Id);
+
+    // "Not this game" and "Find this game": the dialog that searches RAWG for the game to link this one to opens here
+    // (ticket 13).
+    void Link_Click(object sender, RoutedEventArgs e)
+    {
+    }
+
+    void Unlink_Click(object sender, RoutedEventArgs e) => Command(async game =>
+    {
+        await Unlink!(game);
+        return null;
+    });
+
+    void RefreshData_Click(object sender, RoutedEventArgs e) => Command(RefreshData!);
+
+    // A command on the game's link or data, one at a time for each game: of two that overlap, one comes to nothing. It
+    // may take some seconds, and its buttons are disabled meanwhile. Then the page asks again, also after a command that
+    // did not get all it was to, for it may have got some; and says what the command returned, if anything. A page that
+    // shows another game by then, or none, says nothing.
+    async void Command(Func<Game, Task<string?>> command)
+    {
+        if (Game is not { } game || !_commanded.Add(game.Id)) return;
+        EnableCommands(game);
+        DataFailedBar.IsOpen = false;
+        try
+        {
+            var failure = await command(game);
+            _commanded.Remove(game.Id);
+            if (Visibility != Visibility.Visible || Game.Id != game.Id) return;
+            AskAgain();
+            if (failure is null) return;
+            DataFailedBar.Message = failure;
+            DataFailedBar.IsOpen = true;
+            DataFailedBar.StartBringIntoView(); // the page may be scrolled down to the command
+        }
+        catch (Exception e) when (Gone(e)) { }
     }
 
     // Play in the cover's colour (CoverTint.ForButton), or in the accent's as the accent style has them: on the brushes
@@ -463,13 +650,21 @@ public sealed partial class GamePage : UserControl
     {
         var picker = new FileOpenPicker(XamlRoot.ContentIslandEnvironment.AppWindowId);
         picker.FileTypeFilter.Add(".exe");
-        if (await picker.PickSingleFileAsync() is { } file) Pick(ExecutableBox, file.Path);
+        try
+        {
+            if (await picker.PickSingleFileAsync() is { } file) Pick(ExecutableBox, file.Path);
+        }
+        catch (Exception gone) when (Gone(gone)) { }
     }
 
     async void ChooseWorkingFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (await new FolderPicker(XamlRoot.ContentIslandEnvironment.AppWindowId).PickSingleFolderAsync() is { } folder)
-            Pick(WorkingFolderBox, folder.Path);
+        var picker = new FolderPicker(XamlRoot.ContentIslandEnvironment.AppWindowId);
+        try
+        {
+            if (await picker.PickSingleFolderAsync() is { } folder) Pick(WorkingFolderBox, folder.Path);
+        }
+        catch (Exception gone) when (Gone(gone)) { }
     }
 
     // The cover row: the saved cover in the preview, and "Use the icon" while the cover is something else.
@@ -490,9 +685,13 @@ public sealed partial class GamePage : UserControl
     {
         var picker = new FileOpenPicker(XamlRoot.ContentIslandEnvironment.AppWindowId);
         foreach (var type in GameDialog.CoverTypes) picker.FileTypeFilter.Add(type);
-        if (await picker.PickSingleFileAsync() is not { } file) return;
-        _pickedCover = file.Path;
-        Preview(file.Path);
+        try
+        {
+            if (await picker.PickSingleFileAsync() is not { } file) return;
+            _pickedCover = file.Path;
+            Preview(file.Path);
+        }
+        catch (Exception gone) when (Gone(gone)) { }
     }
 
     // The keyboard was on the button, which the icon now disables: it goes on from its neighbour.
@@ -545,8 +744,8 @@ public sealed partial class GamePage : UserControl
     }
 
     // The second press of a double-click on a tile, the first having opened the page, starts the game as Play would.
-    // On Play itself, Play's own click does; on another button or in a field the press is the double-click's: the
-    // button lets it go unclicked, and a field that took the keyboard gives it back. Any other press only ends the wait
+    // On Play itself, Play's own click does; on another button or in a text the press is the double-click's: the
+    // button lets it go unclicked, and a text that took the keyboard gives it back. Any other press only ends the wait
     // for it.
     void Page_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
@@ -563,9 +762,9 @@ public sealed partial class GamePage : UserControl
             && Math.Abs(second.Position.Y - first.Position.Y) * scale <= GetSystemMetricsForDpi(SM_CYDOUBLECLK, dpi) / 2.0)
         {
             for (var element = e.OriginalSource as DependencyObject; element is not null; element = VisualTreeHelper.GetParent(element))
-                if (element is ButtonBase or TextBox) ((UIElement)element).ReleasePointerCaptures();
+                if (element is ButtonBase or TextBox or TextBlock) ((UIElement)element).ReleasePointerCaptures();
             Play?.Invoke(game);
-            if (FocusManager.GetFocusedElement(XamlRoot) is TextBox) FocusFirstAction();
+            if (FocusManager.GetFocusedElement(XamlRoot) is TextBox or TextBlock) FocusFirstAction();
         }
     }
 

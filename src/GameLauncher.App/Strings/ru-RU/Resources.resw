@@ -65,6 +65,36 @@
   <data name="GameSource_Steam" xml:space="preserve"><value>Steam</value></data>
   <data name="GameSource_Manual" xml:space="preserve"><value>Добавлена вручную</value></data>
   <data name="GameLastPlayed" xml:space="preserve"><value>Последний запуск {0:d}</value></data>
+  <data name="GameAboutHeader.Text" xml:space="preserve"><value>Об игре</value></data>
+  <data name="GameGenresTitle.Text" xml:space="preserve"><value>Жанры: </value></data>
+  <data name="GameDeveloperTitle.Text" xml:space="preserve"><value>Разработчик: </value></data>
+  <data name="GameReleasedTitle.Text" xml:space="preserve"><value>Дата выхода: </value></data>
+  <data name="NotThisGame" xml:space="preserve"><value>Не та игра</value></data>
+  <data name="FindThisGame" xml:space="preserve"><value>Найти эту игру</value></data>
+  <data name="UnlinkButton.Content" xml:space="preserve"><value>Отвязать</value></data>
+  <data name="RefreshDataButton.Content" xml:space="preserve"><value>Обновить данные</value></data>
+  <data name="GameDataFailed" xml:space="preserve"><value>Удалось получить не все данные. Подробности — в папке журналов.</value></data>
+  <data name="KeyFailed_Refused" xml:space="preserve"><value>Ключ {0} отклонён. Проверьте его в параметрах.</value></data>
+  <data name="KeyFailed_Unreadable" xml:space="preserve"><value>Сохранённый ключ {0} нельзя прочитать. Введите его снова в параметрах.</value></data>
+  <data name="Genre_1" xml:space="preserve"><value>Гонки</value></data>
+  <data name="Genre_2" xml:space="preserve"><value>Шутер</value></data>
+  <data name="Genre_3" xml:space="preserve"><value>Приключения</value></data>
+  <data name="Genre_4" xml:space="preserve"><value>Экшен</value></data>
+  <data name="Genre_5" xml:space="preserve"><value>Ролевая</value></data>
+  <data name="Genre_6" xml:space="preserve"><value>Файтинг</value></data>
+  <data name="Genre_7" xml:space="preserve"><value>Головоломка</value></data>
+  <data name="Genre_10" xml:space="preserve"><value>Стратегия</value></data>
+  <data name="Genre_11" xml:space="preserve"><value>Аркада</value></data>
+  <data name="Genre_14" xml:space="preserve"><value>Симулятор</value></data>
+  <data name="Genre_15" xml:space="preserve"><value>Спорт</value></data>
+  <data name="Genre_17" xml:space="preserve"><value>Карточная</value></data>
+  <data name="Genre_19" xml:space="preserve"><value>Семейная</value></data>
+  <data name="Genre_28" xml:space="preserve"><value>Настольная</value></data>
+  <data name="Genre_34" xml:space="preserve"><value>Обучающая</value></data>
+  <data name="Genre_40" xml:space="preserve"><value>Казуальная</value></data>
+  <data name="Genre_51" xml:space="preserve"><value>Инди</value></data>
+  <data name="Genre_59" xml:space="preserve"><value>Массовая многопользовательская</value></data>
+  <data name="Genre_83" xml:space="preserve"><value>Платформер</value></data>
   <data name="GameDetailsHeader.Text" xml:space="preserve"><value>Сведения</value></data>
   <data name="GameNameTitle.Text" xml:space="preserve"><value>Название</value></data>
   <data name="GameCoverTitle.Text" xml:space="preserve"><value>Обложка</value></data>
@@ -194,6 +224,9 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="RemoveRawgKeyButton.Content" xml:space="preserve"><value>Удалить</value></data>
   <data name="RemoveRawgKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Удалить ключ RAWG</value></data>
   <data name="SteamStoreHint.Text" xml:space="preserve"><value>Магазин Steam: описания игр Steam, ключ не нужен</value></data>
+  <data name="Root.Language" xml:space="preserve"><value>ru-RU</value><comment>Not shown: the language of these texts, for a screen reader.</comment></data>
+  <data name="AddGameDialog.Language" xml:space="preserve"><value>ru-RU</value><comment>Not shown: as Root.Language, for a dialog is not inside the window's content.</comment></data>
+  <data name="StoreLanguage" xml:space="preserve"><value>russian</value><comment>Not shown: the language the Steam store is asked for its descriptions in, one of Core's StoreLanguage.</comment></data>
   <data name="AttributionData.Text" xml:space="preserve"><value>Данные об играх: </value></data>
   <data name="AttributionArt.Text" xml:space="preserve"><value>. Изображения: </value></data>
   <data name="AttributionStore.Text" xml:space="preserve"><value>. Описания игр Steam: </value></data>

@@ -1,0 +1,69 @@
+using System.Runtime.CompilerServices;
+using System.Xml.Linq;
+using GameLauncher.Core;
+
+namespace GameLauncher.Tests;
+
+// The texts of the interface, read from the two files App has them in, without a window: that one of them is missing
+// would come out no sooner than on the page that asks for it.
+public sealed class ResourceTests
+{
+    static readonly Dictionary<string, string> English = Texts("en-US"), Russian = Texts("ru-RU");
+
+    [Fact]
+    public void Every_text_is_there_in_both_languages()
+    {
+        Assert.Empty(English.Keys.Except(Russian.Keys));
+        Assert.Empty(Russian.Keys.Except(English.Keys));
+    }
+
+    // RAWG has these nineteen, and names them in English.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(10)]
+    [InlineData(11)]
+    [InlineData(14)]
+    [InlineData(15)]
+    [InlineData(17)]
+    [InlineData(19)]
+    [InlineData(28)]
+    [InlineData(34)]
+    [InlineData(40)]
+    [InlineData(51)]
+    [InlineData(59)]
+    [InlineData(83)]
+    public void Each_of_RAWGs_genres_has_a_name_in_both_languages(int id)
+    {
+        Assert.False(string.IsNullOrWhiteSpace(English.GetValueOrDefault($"Genre_{id}")));
+        Assert.False(string.IsNullOrWhiteSpace(Russian.GetValueOrDefault($"Genre_{id}")));
+    }
+
+    [Fact]
+    public void The_Steam_store_is_asked_in_the_language_of_the_texts()
+    {
+        Assert.Equal(StoreLanguage.English, Enum.Parse<StoreLanguage>(English["StoreLanguage"], ignoreCase: true));
+        Assert.Equal(StoreLanguage.Russian, Enum.Parse<StoreLanguage>(Russian["StoreLanguage"], ignoreCase: true));
+    }
+
+    // Root.Language and each dialog's own: by them a screen reader picks the voice.
+    [Fact]
+    public void The_texts_say_what_language_they_are_in()
+    {
+        Assert.All(English.Where(Says), text => Assert.Equal("en-US", text.Value));
+        Assert.All(Russian.Where(Says), text => Assert.Equal("ru-RU", text.Value));
+        Assert.Contains("Root.Language", English.Keys);
+
+        static bool Says(KeyValuePair<string, string> text) => text.Key.EndsWith(".Language");
+    }
+
+    static Dictionary<string, string> Texts(string language, [CallerFilePath] string here = "") =>
+        XDocument.Load(Path.Combine(
+            Path.GetDirectoryName(here)!, "..", "..", "src", "GameLauncher.App", "Strings", language, "Resources.resw"))
+            .Root!.Elements("data").ToDictionary(text => text.Attribute("name")!.Value, text => text.Element("value")!.Value);
+}

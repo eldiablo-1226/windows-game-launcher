@@ -65,7 +65,7 @@
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             </Style>
 
-            <!-- A game page's art: the Steam game's hero art, or else its cover blurred, or its colour alone, across
+            <!-- A game page's art: the game's hero art, or else its cover blurred, or its colour alone, across
                  the top of the page and this high, faded out toward its bottom into the page. Under the page's text,
                  the name, the played line and the actions beside the cover (no wider than GameTextWidth), the art is
                  held at this opacity at most: a white picture in the dark theme, and a black one in the light theme,
