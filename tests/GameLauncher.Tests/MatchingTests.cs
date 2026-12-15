@@ -66,6 +66,7 @@ public sealed class MatchingTests : IDisposable
     [InlineData("Baldur's Gate", "Baldurs Gate", "baldurs gate")]
     [InlineData("Baldur\u2019s Gate", "Baldurs Gate", "baldurs gate")] // the apostrophe as a word processor types it
     [InlineData("Portal™", "Portal", "portal")]
+    [InlineData("Portal\uFFFE2", "Portal\uFFFF2", "portal 2")] // no characters: .NET's normalisation throws at the first
     public void Names_that_differ_in_case_punctuation_apostrophes_or_trademark_signs_are_the_same_name(
         string one, string other, string normal)
     {

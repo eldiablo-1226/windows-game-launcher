@@ -95,8 +95,10 @@ static class Rawg
     /// </summary>
     public static string Normalise(string name)
     {
-        // The signs go first: NFKC would make ™ the letters "TM".
-        var composed = name.Replace("™", "").Replace("®", "").Replace("©", "").Normalize(NormalizationForm.FormKC);
+        // The signs go first: NFKC would make ™ the letters "TM". U+FFFE too, which is no character: it would throw, and
+        // a name RAWG or the player gives is never to end the pass.
+        var composed = name.Replace("™", "").Replace("®", "").Replace("©", "").Replace('\uFFFE', ' ')
+            .Normalize(NormalizationForm.FormKC);
         var normal = new StringBuilder(composed.Length);
         foreach (var rune in composed.EnumerateRunes())
         {
