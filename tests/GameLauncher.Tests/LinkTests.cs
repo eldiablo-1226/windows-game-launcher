@@ -889,12 +889,12 @@ public sealed class LinkTests : IDisposable
 
     // --- Helpers.
 
-    static FakeWeb.Sgdb.Picture Grid(int number) => new($"https://cdn2.steamgriddb.com/grid/{number}.png", 600, 900);
+    internal static FakeWeb.Sgdb.Picture Grid(int number) => new($"https://cdn2.steamgriddb.com/grid/{number}.png", 600, 900);
 
-    static FakeWeb.Sgdb.Picture Hero(int number) => new($"https://cdn2.steamgriddb.com/hero/{number}.png", 1920, 620);
+    internal static FakeWeb.Sgdb.Picture Hero(int number) => new($"https://cdn2.steamgriddb.com/hero/{number}.png", 1920, 620);
 
     // The picture at an address of SteamGridDB's: another one at each.
-    static byte[] PictureAt(string path)
+    internal static byte[] PictureAt(string path)
     {
         var number = int.Parse(Path.GetFileNameWithoutExtension(path));
         return CoverTests.Png(path.StartsWith("/hero/") ? 96 : 60, 90, red: (byte)number, green: (byte)(number >> 8));
