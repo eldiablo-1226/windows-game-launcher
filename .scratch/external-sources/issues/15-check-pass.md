@@ -1,7 +1,7 @@
 # 15 — The check pass
 
 Status: ready-for-agent, then ready-for-human
-Blocked by: 01, 02, 03, 04, 05, 06, 08, 09, 10, 11, 12, 13, 14, 16, 17
+Blocked by: 01, 02, 03, 04, 05, 06, 08, 09, 10, 11, 12, 13, 14, 16, 17, 18, 19
 Spec: `.scratch/external-sources/spec.md` — all 24 acceptance criteria, each closed with evidence in the spec's
 checklist
 Design: `.scratch/external-sources/design.md` — Test Plan (end to end, by hand); Agent Runs of the App; Service Facts

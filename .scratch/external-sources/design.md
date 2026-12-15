@@ -400,12 +400,12 @@ rule, and whether `SearchRawgAsync` asks anything. "SteamGridDB usable" is the s
 **Saving and checking (R10, C10)**
 - `SetKey` encrypts or removes the row and, **in the same `_gate` hold**, sets the state to `Unchecked`/`Missing` and
   bumps the source's key generation in `Online`; it clears that source's stop for the run. `SetKey` sends nothing.
-- `CheckKeyAsync` sends one request. SteamGridDB: one GET `/api/v2/heroes/steam/220` plus the filter params (a hero
-  request's, "SteamGridDB request shapes"), `Bearer` only: 200 → `Working`, 401 → `Refused`, a timeout →
-  `CouldNotCheck`. RAWG: one GET `/api/genres`: 200 → `Working`; a refused key (below) → `Refused`; anything else →
-  `CouldNotCheck`.
-  - **The 200 may come from Cloudflare's cache, whatever the key** ("Service Facts"; found in ticket 12, not changed).
-    A wrong SteamGridDB key then shows as `Working` until the pass's first search is answered 401.
+- `CheckKeyAsync` sends one request. SteamGridDB: one GET `/api/v2/search/autocomplete/{term}`, `Bearer` only, the term
+  being "key check" and a random number: 200, whatever was found, and 404, no such game, → `Working`; 401, 403 →
+  `Refused`; anything else → `CouldNotCheck`. RAWG: one GET `/api/genres`: 200 → `Working`; a refused key (below) →
+  `Refused`; anything else → `CouldNotCheck`.
+  - **No two checks of SteamGridDB's key ask for one address** (ticket 19): Cloudflare may answer an address that was
+    asked for before from its cache, whatever the key ("Service Facts"). RAWG's has the key in it.
 - `CheckKeyAsync` captures the key generation; its result is recorded only if the generation is still the same. A pass
   request that fails under an older generation sets nothing and fires no `OnlineFailed`.
 - A refused key at run time (SteamGridDB: 401/403; RAWG: below) also sets `KeyState = Refused` if the key generation
@@ -836,8 +836,9 @@ paths, and single values read from an answer. Every line below is asserted by su
   - What nobody foresaw, with the whole exception: `Online: "Doom" could not be linked to RAWG 2454: …`, `Online: "Doom"
     could not be unlinked: …`, `Online: the data of "Doom" could not be asked for again: …`, `Online: RAWG could not be
     searched for "Doom": …`.
-- `Setting: the SteamGridDB key was saved; check: Working (heroes of 220 on cdn2.steamgriddb.com: 1920x620 ×12,
-  3840x1240 ×3).` — the hosts and sizes in the check's own answer, counted, never its body (N18).
+- `Setting: the SteamGridDB key was saved; check: Working (200 from www.steamgriddb.com
+  /api/v2/search/autocomplete/key%20check%205577006791947779410).` Until ticket 19 it counted the hosts and the sizes of
+  some hero art, for gate 09 (N18).
 - `Setting: the RAWG key was saved; check: Working (19 genres: 1 Racing, 2 Shooter, …).` — every genre id and name in
   the check's answer, so that gate 09 can compare them with "Genre names". A 200 says that the key works, whatever is in
   it: `… check: Working (its answer has no genres that could be read).`
@@ -1094,8 +1095,9 @@ design.md`, "Service Facts").
 | Image objects carry `id, score, style, url, thumb, width, height, mime, nsfw, humor, epilepsy, lock, …` (live, a cached answer for Half-Life 2) | VERIFIED (live) | live probe | — |
 | Results are sorted by score. Live: the first 50 grids of Half-Life 2 all score 0. The launcher takes the max client-side; ties keep the API order | Still UNVERIFIED: at gate 09 all 34, 50 and 50 covers of three games score 0 too, so the first in the API's order was taken | the gate's log | — |
 | Image URLs are on `cdn2.steamgriddb.com` (live: all 50); `200 image/*`, no redirect, no User-Agent needed | VERIFIED (live), heroes too (gate 09: 50 heroes of Half-Life 2, 31 of 1920x620 and 19 of 3840x1240) | live probe; the key check's line (N18) | — |
-| Some keyless GETs (`/games/steam/220`, `/grids/steam/220?dimensions=600x900`) answer **200 from Cloudflare's edge cache**. The same grid URL with filter params, and `/heroes/…`, answer 401, though not always: see the key check | VERIFIED (live) | live probe | — |
-| The key check uses `/heroes/steam/220` plus the filter params: 200 for a valid key, 401 for a fake one, when SteamGridDB itself answers. **Cloudflare may answer it from its cache, 200 whatever the key**: on 2026-12-15 it did for the launcher's request, which has no User-Agent (`cf-cache-status: HIT`, `Age: 8982`), and the launcher called the fake key `x` working, twice; the same address asked with curl's User-Agent got 401 (`DYNAMIC`) | VERIFIED (live, ticket 12; the valid key at gate 09) | live probe; the app; the gate's log | another check needs a valid key to prove it: the author |
+| **Cloudflare answers an address that was asked for before from its cache, 200 whatever the key**, for hours, though the answer itself says `no-store`. `/games/steam/220` and `/grids/steam/220?dimensions=600x900` are answered so without any key. The hero list that the author's key got at gate 09 (2026-12-15, 18:23) was given to the fake key `x` at 20:53 and at 21:28 (`cf-cache-status: HIT`, `Age: 11136`), and the launcher, which checked keys with it, called `x` working | VERIFIED (live, tickets 12 and 19) | live probes; the app | — |
+| A search for a name that nobody has asked for is not answered from that cache: with the fake key `x`, 401 `"Invalid key format"` (`BYPASS`), twice | VERIFIED (live, ticket 19) | live probe | — |
+| What a valid key gets for a search that finds nothing: a 200 with an empty list, or a 404. Either counts as a working key, for a fake one gets a 401 there | UNVERIFIED which | — | 15, step 2 |
 | Rate limits: none documented. The launcher paces itself at 4/s | UNVERIFIED | — | default only |
 | Terms: "personal, non-commercial use", no "unreasonable … load". Launchers are listed among the API's users | VERIFIED | steamgriddb.com/terms; openapi.yml | — |
 | The key is obtained at `https://www.steamgriddb.com/profile/preferences/api` | VERIFIED | that page | — |
@@ -1135,7 +1137,7 @@ design.md`, "Service Facts").
 
 | File (ticket) | Cases |
 |---|---|
-| `KeyTests.cs` (02, 03, 16) | **At rest (AC 3):** a key is found in no file of the data folder, UTF-8 or UTF-16LE, the logs after answers and refusals of RAWG's included. **DPAPI:** round trip; damaged blob → `Unreadable`, no crash; empty value removes. **R10:** a 401 for a request begun under the old key leaves the new key `Unchecked` and fires no `OnlineFailed`. **Checks (AC 2):** SteamGridDB: one GET `/heroes/steam/220` with filters, Bearer only; 200 → Working, 401 → Refused, timeout → CouldNotCheck. RAWG: one GET `/api/genres` with the key in the query and no header; 200 → Working, its log line with the genres; 401 naming the key → Refused; any other 401, a 403, a 5xx → CouldNotCheck. **C10:** a `Refused` or `Unreadable` source sends nothing at the next start |
+| `KeyTests.cs` (02, 03, 16, 19) | **At rest (AC 3):** a key is found in no file of the data folder, UTF-8 or UTF-16LE, the logs after answers and refusals of RAWG's included. **DPAPI:** round trip; damaged blob → `Unreadable`, no crash; empty value removes. **R10:** a 401 for a request begun under the old key leaves the new key `Unchecked` and fires no `OnlineFailed`. **Checks (AC 2):** SteamGridDB: one search for a made-up name, Bearer only, another address each time; 200 and 404 → Working, 401 and 403 → Refused, anything else and a timeout → CouldNotCheck. RAWG: one GET `/api/genres` with the key in the query and no header; 200 → Working, its log line with the genres; 401 naming the key → Refused; any other 401, a 403, a 5xx → CouldNotCheck. **C10:** a `Refused` or `Unreadable` source sends nothing at the next start |
 | `SchemaTests.cs` (02) | v8 → v9 keeps games, sessions, covers and imports; `library.v8.db` kept; v99 refused untouched (extends `LibraryTests.cs:97-137`). **R9:** `UndoSchema9` on a v9 library with online rows, genres, store texts, a hand-added game's SteamGridDB cover and a Steam stand-in → `Done`; tables, columns and indexes (`PRAGMA table_info`, `index_list`) equal a database built by `Migrations[0..8]`; every game, session, hour, favourite and the hand-added cover kept; the stand-in `NULL` and its file gone; `library.v9.db` present; `Library.Open` migrates it to 9 again and the keys still read. v8 → `NothingToUndo`, v10 → `TooNew`, both byte-identical after. **S7:** every column of `PRAGMA table_info(online)` is in the classification |
 | `WebTests.cs` (03) | **Refused before sending:** http, another host, another port; a 3xx; an answer over 16 MB. **Headers:** no User-Agent or Cookie, only the service's credentials. **429:** `Retry-After: 60` waits 10 s; three 429s → `RateLimited`, one event. **Priority lane:** an interactive request queued behind a running pass is sent before the pass's next request. **Lazy clients:** a run without keys creates no `HttpClient` |
 | `PassTests.cs` (03, 05, 08, 10, 11) | **R8:** nothing is sent before `StartOnlineSources`; it returns within 50 ms while another thread holds `_gate` (made `internal` for this test) for 500 ms. **N1:** a trigger during a pass runs it once more, then it stops; stopped sources and skipped games are not pending. **R7:** for each in-flight call (`CheckKeyAsync`, a pass request, a SteamGridDB download, `GetHeroAsync`, `GetSteamDescriptionAsync`, `SearchRawgAsync`, `LinkAsync`, `RefreshDataAsync`), `Dispose` while `FakeWeb` holds it, then release: the call completes without an exception, no log line is written after `Dispose`, no crash marker exists, and `TaskScheduler.UnobservedTaskException` sees nothing after a forced GC (these run in a non-parallel test collection, so another test's tasks cannot be seen). Each ticket adds the case for the calls it brings. **K1:** 60 games added by hand: every RAWG request precedes the first SteamGridDB request; `CountPending(Rawg)` reaches 0 before it. **N2:** every host unreachable: one `OnlineFailed` per keyed source, the Steam store only logged (C12), the library and its queries work, nothing written |
@@ -1202,8 +1204,8 @@ games, a fake world:
   branch `external-sources/NN-slug` (the ticket's file name). A verified branch merges into local `main` without
   asking; pushing asks.
 - The run order is the order of the table below. `Blocked by` lists real dependencies, but 02, 03, 05, 06, 08, 10, 11,
-  16, 17 and 18 all edit `Library.cs`/`Library.Online.cs`, so none runs early even where its blockers would allow. A
-  ticket can start when every ticket it lists is `Status: done`.
+  16, 17, 18 and 19 all edit `Library.cs`/`Library.Online.cs`, so none runs early even where its blockers would allow.
+  A ticket can start when every ticket it lists is `Status: done`.
 - Verification is light (see "Light verification"). Every app run follows "Agent runs of the app".
 - The ticket's report goes under `## Comments` at the bottom of its file; a finished ticket gets `Status: done`
   (`docs/agents/issue-tracker.md`).
@@ -1229,7 +1231,8 @@ games, a fake world:
 | 18 | Core: only a result whose name is alike | done | 09 |
 | 11 | Core: correcting the link | done | 08, 09, 10, 18 |
 | 12 | App: the game page | ready-for-agent | 04, 11, 17 |
-| 13 | App: the link dialog | ready-for-agent | 12 |
+| 19 | Core: a wrong SteamGridDB key is never called working | done | 12 |
+| 13 | App: the link dialog | ready-for-agent | 12, 19 |
 | 14 | App: Genre button, benchmark online world | ready-for-agent | 08, 12, 13, 17 |
 | 15 | The check pass | ready-for-agent, then ready-for-human | every other one but 07 |
 
@@ -1289,7 +1292,7 @@ are as they stand with RAWG.
 | N15 | Four `DROP TABLE`s in the undo | "The way back" |
 | N16 | `Ask` starts a pass when it saved games; `sgdb-pending-at-scroll-start`; fail on any `OnlineFailed` | "The Pass", "The benchmark" |
 | N17 | The union of id sets when coalescing | "Events and Notices" |
-| N18 | The key check logs hero hosts and sizes; gate 09 reads them | "Logging" |
+| N18 | The key check logs hero hosts and sizes; gate 09 reads them | "Logging"; read, and gone with ticket 19 |
 | N19 | `seed.cs` properties | "Agent runs of the app" |
 | N20 | Scripts compare the forbidden path as text first | "Agent runs of the app" |
 | N21 | Ticket 14 blocked by 13; ticket 15's explicit list; gate 09's "no cover" | "Tickets" |
@@ -1309,7 +1312,7 @@ are as they stand with RAWG.
 | A month's requests used up looks like a wrong key | Only a 401 that names the key refuses it; anything else stops RAWG for the start, and the next start asks again |
 | A search for a name RAWG does not know finds something else (its search takes any word) | Gate 09: both made-up names were given another game's data. The first result is taken only when its name is alike (C19, ticket 18); the page names the entry and links to it (C17), with "Not this game" and Unlink beside it |
 | Steam changes `appinfo.vdf` | Stored facts stay; the log says the file could not be read, as today; the tools filter has the same weakness already |
-| SteamGridDB's edge cache answers some URLs without checking the key | The check uses `/heroes/…` with filters (not cached live); gate 09 confirms the 200; any 401 at run time sets `Refused` |
+| Cloudflare answers what was asked for before without SteamGridDB checking the key | Each check asks for an address of its own (ticket 19); any 401 at run time sets `Refused` |
 | Scores are mostly 0, so "highest score" is mostly API order | Max client-side, ties in API order. At gate 09 every score was 0 |
 | A picture larger than the cap | 16 MB; the next candidate, then none |
 | The pass contends `_gate` with the interface thread | ≤ 100 games per transaction; no request under `_gate`; metadata writes cause no library look; measured by ticket 14's overlapping passes |
@@ -1557,3 +1560,5 @@ rule and one link stamp; everything is tested in Core with fake handlers.
     one added by hand; what stays while it asks; it opens at its top. After the review: the language of the texts.
   - "Keys" and "Service Facts": the check of a SteamGridDB key can be answered from Cloudflare's cache, whatever the key,
     where the text said that it cannot.
+- 2026-12-15, ticket 19 (the main session): "Keys", "Logging", "Service Facts", "Risks": what the check of a SteamGridDB
+  key asks for, and why it is another address each time.

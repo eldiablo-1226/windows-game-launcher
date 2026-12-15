@@ -1,7 +1,7 @@
 # 13 — App: the link dialog
 
 Status: ready-for-agent
-Blocked by: 12
+Blocked by: 12, 19
 Spec: `.scratch/external-sources/spec.md` — acceptance criteria 21 (the dialog), 22 (UI); C4, C21
 Design: `.scratch/external-sources/design.md` — App Changes (the link dialog); Correcting the link; Keys (RAWG
 usable); Events and Notices (K5); Agent Runs of the App; Light verification
