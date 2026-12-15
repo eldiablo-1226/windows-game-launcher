@@ -731,16 +731,17 @@ public sealed partial class Library : IDisposable
 
         // Outside the lock: decoding a large picture takes a moment, and running games write their sessions.
         var (cover, isIcon) = SaveCover(added, name, path, coverImage);
+        string? unused = null;
         ManualGameResult result;
         lock (_gate)
         {
+            // A pass that runs may have given the new game a cover from SteamGridDB already: the picture the player
+            // gave takes its place, and an icon gives way to it (R1).
             if (cover is not null)
-            {
-                Execute("UPDATE games SET cover = $cover, cover_is_icon = $icon WHERE id = $id",
-                    ("$cover", cover), ("$icon", isIcon), ("$id", added));
-            }
+                (_, unused) = PutCover(added, cover, isIcon, fromSgdb: false, when: isIcon ? "cover IS NULL" : "TRUE");
             result = new(Find(added), null);
         }
+        if (unused is not null) DeleteCover(unused);
         // Only now, with its cover written, may the online sources ask about it (R1): RAWG by its name, once they
         // are started.
         AskOnlineAgain();
@@ -755,9 +756,10 @@ public sealed partial class Library : IDisposable
     /// changed, and launching says it is missing.
     /// </summary>
     /// <param name="coverImage">
-    /// The picture to be the cover: the game's own <see cref="Game.Cover"/> to keep it, another picture to copy into
-    /// the data folder in its place, or null for the icon of the executable. An icon is read again only when the
-    /// executable changed or the cover was not the icon.
+    /// The picture to be the cover: the <see cref="Game.Cover"/> of <paramref name="game"/> to keep it, another picture
+    /// to copy into the data folder in its place, or null for the icon of the executable. Null changes nothing for a
+    /// <paramref name="game"/> that has the icon, or no cover, already: what it has by now stays, a cover that arrived
+    /// since <paramref name="game"/> was read included, and the icon is read again only when the executable changed.
     /// </param>
     /// <exception cref="InvalidOperationException">The game was not added by hand, or is no longer in the library.</exception>
     public ManualGameResult EditManualGame(
@@ -783,29 +785,39 @@ public sealed partial class Library : IDisposable
                 return new(null, ManualGameFailure.AlreadyInLibrary);
         }
 
-        var keep = coverImage is null
-            ? wasIcon && path.Equals(executableWas, StringComparison.OrdinalIgnoreCase)
-            : !wasIcon && coverWas is not null && coverImage == Path.Combine(_covers, coverWas);
+        // Whether the player changed the cover is told by the game as they saw it, not by its row: a cover that arrived
+        // since then is not theirs to lose (R1). With no cover they are given null for it, as with the icon (N14).
+        var changed = coverImage is null
+            ? game is { Cover: not null, CoverIsIcon: false }
+            : game.CoverIsIcon || coverImage != game.Cover;
+        // The icon alone follows the executable, as does the want of one.
+        var follows = !changed && (wasIcon || coverWas is null) &&
+            !path.Equals(executableWas, StringComparison.OrdinalIgnoreCase);
         // Outside the lock, as when adding. A new cover is a new file, never the old one written over.
-        var (cover, isIcon) = keep ? (coverWas, wasIcon) : SaveCover(game.Id, name, path, coverImage);
+        var (cover, isIcon) = changed || follows ? SaveCover(game.Id, name, path, changed ? coverImage : null) : default;
+        var written = false;
+        string? unused = null;
         // A new name does not link the game to RAWG again: its link stays as the pass or the player made it, and the
         // player changes it on the game's page ("Not this game"). Nor does a link ever change the name (AC 22).
         lock (_gate)
         {
+            using var transaction = _db.BeginTransaction();
             Execute(
                 """
                 UPDATE games SET source_key = $key, name = $name, executable = $path, arguments = $arguments,
-                                 working_folder = $folder, cover = $cover, cover_is_icon = $icon
+                                 working_folder = $folder
                 WHERE id = $id
                 """,
                 ("$key", path.ToUpperInvariant()), ("$name", name), ("$path", path), ("$arguments", arguments),
-                ("$folder", (object?)workingFolder ?? DBNull.Value), ("$cover", (object?)cover ?? DBNull.Value),
-                ("$icon", isIcon), ("$id", game.Id));
+                ("$folder", (object?)workingFolder ?? DBNull.Value), ("$id", game.Id));
+            if (changed || follows)
+                (written, unused) = PutCover(game.Id, cover, isIcon, fromSgdb: false, when: changed ? "TRUE" : "cover IS $seen", coverWas);
+            transaction.Commit();
         }
-        if (!keep && coverWas is not null) DeleteCover(coverWas);
+        if (unused is not null) DeleteCover(unused);
         // Not the arguments: a game may be handed a password that way.
         Note($"\"{game.Name}\" edited: now \"{name}\", {path}, working folder " +
-            $"{workingFolder ?? "of the executable"}, cover {(keep ? "kept" : cover ?? "none")}.");
+            $"{workingFolder ?? "of the executable"}, cover {(written ? cover ?? "none" : "kept")}.");
         lock (_gate) return new(Find(game.Id), null);
     }
 
@@ -902,6 +914,21 @@ public sealed partial class Library : IDisposable
         return (null, false);
     }
 
+    // Callers hold _gate. A cover becomes its game's here and nowhere else, in one write with whether it is an icon and
+    // whether SteamGridDB gave it, and only while `when` holds for the row as it is now: no writer takes away a cover it
+    // has not seen (R1). No file: no cover. Says whether it was written, and which file no game has from now on, for the
+    // caller to delete once it has let go of the lock: the one replaced, or the one given, if it was not written.
+    (bool Written, string? Unused) PutCover(
+        long game, string? file, bool isIcon, bool fromSgdb, string when, string? seen = null)
+    {
+        var replaced = Scalar("SELECT cover FROM games WHERE id = $id", ("$id", game)) as string;
+        var written = Execute(
+            $"UPDATE games SET cover = $cover, cover_is_icon = $icon, cover_from_sgdb = $sgdb WHERE id = $id AND ({when})",
+            ("$cover", (object?)file ?? DBNull.Value), ("$icon", isIcon), ("$sgdb", fromSgdb), ("$id", game),
+            ("$seen", (object?)seen ?? DBNull.Value)) > 0;
+        return (written, written ? replaced : file);
+    }
+
     // Writes a picture into the covers folder as the cover of this game and returns the file's name: the game's id
     // and a part never used before, since the interface keeps showing the picture it once read under a name. The
     // extension is that of where the picture came from, for whoever looks into the folder: Windows tells the format
@@ -927,7 +954,7 @@ public sealed partial class Library : IDisposable
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Note($"The cover file {file} is no longer used and could not be deleted: {e.Message}");
+            NoteIfOpen($"The cover file {file} is no longer used and could not be deleted: {e.Message}");
         }
     }
 
@@ -1051,9 +1078,10 @@ public sealed partial class Library : IDisposable
         if (count > 0) NoteIfOpen($"Refresh: {source}'s files gave the genres, developer or release date of {count} game(s) anew.");
     }
 
-    // Gets the covers that the games an integration found still lack, a few at a time. Nobody waits for it: each
-    // cover is announced as it arrives. One that cannot be had is logged, leaves its game without a cover, and is
-    // asked for again by the next refresh. Whatever goes wrong here costs covers and nothing else.
+    // Gets the covers that the games an integration found still lack, or have from SteamGridDB for want of the store's
+    // own, a few at a time. Nobody waits for it: each cover is announced as it arrives. One that cannot be had is logged,
+    // leaves its game as it is, and is asked for again by the next refresh. Whatever goes wrong here costs covers and
+    // nothing else.
     async Task GetCovers(string source, IReadOnlyList<FoundGame> found)
     {
         try
@@ -1062,9 +1090,10 @@ public sealed partial class Library : IDisposable
             lock (_gate)
             {
                 if (_disposed) return;
-                var ids = new Dictionary<string, long>(); // the source's games that have no cover, by their key
+                var ids = new Dictionary<string, long>(); // the source's games without a cover of its own, by their key
                 using (var command = Command(
-                    "SELECT source_key, id FROM games WHERE source = $source AND cover IS NULL", ("$source", source)))
+                    "SELECT source_key, id FROM games WHERE source = $source AND (cover IS NULL OR cover_from_sgdb = 1)",
+                    ("$source", source)))
                 using (var reader = command.ExecuteReader())
                 {
                     while (reader.Read()) ids[reader.GetString(0)] = reader.GetInt64(1);
@@ -1101,15 +1130,19 @@ public sealed partial class Library : IDisposable
         try
         {
             var picture = await Picture().ConfigureAwait(false);
+            bool written;
+            string? unused;
             // Kept under the lock, the file too: once the library is closed, nothing more is written.
             lock (_gate)
             {
                 _awaitingCover.Remove(game);
                 if (_disposed) return;
-                Execute("UPDATE games SET cover = $cover WHERE id = $id",
-                    ("$cover", StoreCover(game, cover.File, picture)), ("$id", game));
+                // The store's own cover takes the place of one SteamGridDB stood in with, and of no other.
+                (written, unused) = PutCover(game, StoreCover(game, cover.File, picture), isIcon: false, fromSgdb: false,
+                    when: "cover IS NULL OR cover_from_sgdb = 1");
             }
-            Changed?.Invoke();
+            if (unused is not null) DeleteCover(unused);
+            if (written) Changed?.Invoke();
         }
         catch (Exception e)
         {
