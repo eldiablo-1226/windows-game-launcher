@@ -554,21 +554,26 @@ the pass at the same game at every start.
 
 ### Steam's own files
 
-(D8, C14; ticket 17.) `Steam.AppCache` reads `appcache\appinfo.vdf` for the type and the cover of each installed app. It
-now also reads, for every app in the file, what `Findings.Facts` carries by app id:
+(D8, C14; ticket 17.) `Steam.AppCache` reads `appcache\appinfo.vdf` for the type and the cover of each installed app and,
+for every app in the file, what `Findings.Facts` carries by app id:
 
 | Value | Where in an app's entry | Becomes |
 |---|---|---|
 | Genres | `common.genres`: numbers, under keys `"0"`, `"1"`, … | `game_genres`, through the map below; a genre that is not in it is left out |
-| Developer | `common.associations`: the `name` of each entry whose `type` is `developer`, in their order; with none, `extended.developer` | `online.developer`, ", "-joined |
-| Release date | `common.original_release_date`, the first release anywhere; without it, `common.steam_release_date`: Unix seconds | `online.released`: the day in Pacific time, as the Steam store shows it, stored as that day's midnight in UTC |
+| Developer | `common.associations`: the `name` of each entry whose `type` is `developer`, in their order, each once; with none, `extended.developer`. As RAWG's: without spaces around it, and a blank one is none | `online.developer`, ", "-joined |
+| Release date | `common.original_release_date`, the first release anywhere; without it, `common.steam_release_date`: Unix seconds, where 0 or less is no date | `online.released`: the day in Pacific time, as the Steam store shows it, stored as that day's midnight in UTC |
 
 - **Every app, not only the installed ones**: a game that is no longer installed stays in the library and keeps its
   page. An app the file does not have keeps what was stored.
-- **One walk per app**, for all the values together, text and 32-bit numbers alike; today there is one walk per value
-  (`Find`). A value of an unexpected kind is passed over. An entry with a surprise inside costs that app alone: its size
-  leads to the next one. Reading every entry must not lose the tools filter to an app nobody has installed.
-- `Facts` is null when the file is missing, has another layout or cannot be read: nothing stored changes.
+- **One walk per app**, for all the values together, text and 32-bit numbers alike. A value of an unexpected kind is
+  passed over. An entry with a surprise inside costs that app alone: its size leads to the next one. Reading every entry
+  must not lose the tools filter to an app nobody has installed. The walk never leaves the entry, and keeps its own list
+  of the blocks it is in: the zeros that a power loss leaves in a file read as blocks inside blocks, deeper than a stack
+  goes.
+- `Facts` is null when the file is missing, has another layout or cannot be read: nothing stored changes. It cannot be
+  read when its table of strings has fewer than it says (the last key would be cut short, and its values would look gone),
+  or when an entry is smaller than its 60 bytes of bookkeeping or reaches into that table. Nothing of the file is used
+  then, not even for the tools filter and the covers, as with another layout.
 - **Saved by the refresh** (`Ask`), after `Save` and after `Changed` is raised, and before the refresh reports its
   result: whether or not a game was new or changed, only for games whose stored developer, date or genres differ,
   ≤ 100 games per transaction, rows as R3 says. Then `OnlineDataChanged(ids)` per transaction, never `Changed`. No pass
@@ -688,6 +693,10 @@ kinds of software. A Steam id is never used as it is: Steam's 59 is Web Publishi
 No keys, no queries of addresses (RAWG's has the key) and no bodies. Lines are built from status codes, hosts and
 paths, and single values read from an answer. Every line below is asserted by substring in at least one Core test.
 - `Refresh: Steam's files gave the genres, developer or release date of 12 game(s) anew.` — only when there were any.
+- `Refresh: what Steam's files say of its games could not all be kept; the next refresh tries again: …`, with the
+  exception.
+- `Steam's app cache could not be read for app 620, which may be a tool listed as a game: …` — an installed app whose
+  entry has a surprise inside, at each refresh; an app nobody has installed gets no line.
 - `Online: "Doom" linked to RAWG 2454 "DOOM (2016)" (2016): exact name, 3 candidate(s); has a description, a
   developer, a release date, 2 genre(s).` / `…: first result; has …` / `Online: "Made-up Game" not linked to RAWG: no
   result.` — what it has, so that gate 09 sees which values RAWG's details bring; `has nothing more` with none.
@@ -1065,7 +1074,7 @@ games, a fake world:
 | 06 | Core: matching games added by hand | done; its IGDB part replaced by 16 | 05 |
 | 07 | Gate: live IGDB check | wontfix: never run, replaced by gate 09 | 04, 06 |
 | 16 | RAWG in place of IGDB | done | 04, 06 |
-| 17 | Core: a Steam game's information from Steam's own files | ready-for-agent | 16 |
+| 17 | Core: a Steam game's information from Steam's own files | done | 16 |
 | 08 | Core: SteamGridDB covers and heroes | ready-for-agent | 16 |
 | 10 | Core: Steam store descriptions | ready-for-agent | 03, 16 |
 | 09 | Gate: live check of both keys | ready-for-human | 08, 16, 17 |
@@ -1332,3 +1341,11 @@ rule and one link stamp; everything is tested in Core with fake handlers.
     game at every start.
   - "Logging": the two lines of a RAWG key check that names no genre or no reason.
   - "Settings": with one key to a source, the view model saves and removes one key, `SaveKeyAsync`/`RemoveKeyAsync`.
+- 2026-12-15, ticket 17:
+  - "Steam's own files": when the file cannot be read, with a check of its table of strings that was not there before.
+    What was read ahead of the damage used to serve the tools filter and the covers; now nothing of such a file is used,
+    since a reading can also take a stored value away.
+  - The same place: the walk keeps its own list of blocks, since every entry is walked now; a developer is cleaned as
+    RAWG's is; a number of 0 or less is no date, and an original one that is none gives way to Steam's.
+  - "Logging": the line of an installed app whose entry could not be read, and the one of facts that could not be
+    written.
