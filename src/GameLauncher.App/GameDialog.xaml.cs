@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.ApplicationModel.Resources;
 using Microsoft.Windows.Storage.Pickers;
+using Windows.System;
 
 namespace GameLauncher.App;
 
@@ -26,6 +27,8 @@ public sealed partial class GameDialog : ContentDialog
         InitializeComponent();
         ExecutableBox.Text = executable;
         NameBox.Text = name;
+        // Enter held down counts once, as in LinkDialog: held on Cancel, it would add the game.
+        PreviewKeyDown += (_, e) => e.Handled |= e.Key == VirtualKey.Enter && e.KeyStatus.WasKeyDown;
     }
 
     public string Executable => ExecutableBox.Text;
