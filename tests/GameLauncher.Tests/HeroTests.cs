@@ -300,8 +300,8 @@ public sealed class HeroTests : IDisposable
         SaveKey(OnlineKey.Rawg);
         var games = Enumerable.Range(1, 25).Select(at => AddByHand($"Game {at}")).ToList();
         var last = games[^1];
-        _searches["Game 25"] = [new(19, "Hollow Knight (2017)")];
-        Knows("Hollow Knight", 7, Hero("a.png"));
+        _searches["Game 25"] = [new(19, "Game 25: Hollow Knight (2017)")];
+        Knows("Game 25: Hollow Knight", 7, Hero("a.png"));
 
         Assert.Null(await Ask(last));
         Assert.Empty(_web.Sent); // the online sources are not started yet

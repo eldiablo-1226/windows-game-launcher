@@ -57,8 +57,8 @@ static class SteamGridDb
     });
 
     /// <summary>
-    /// The game a search for this normalised name is taken to mean (C6): the first found that has the name, normalised
-    /// too, or else the first found; null with none found.
+    /// The game a search for this normalised name is taken to mean (C6, C19): the first found that has the name,
+    /// normalised too, or else the first found if its name is alike; null with neither.
     /// </summary>
     public static long? Pick(string name, IReadOnlyList<(long Id, string Name)> found)
     {
@@ -66,7 +66,7 @@ static class SteamGridDb
         {
             if (Rawg.Normalise(game.Name) == name) return game.Id;
         }
-        return found.Count > 0 ? found[0].Id : null;
+        return found is [var first, ..] && Rawg.Alike(name, Rawg.Normalise(first.Name)) ? first.Id : null;
     }
 
     /// <summary>

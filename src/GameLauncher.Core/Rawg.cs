@@ -130,11 +130,31 @@ static class Rawg
     }
 
     /// <summary>
-    /// Of the games a search for a game added by hand found, in RAWG's order (AC 19, C6, C15): those whose name is the
-    /// game's own, as it stands or without RAWG's year at its end, all normalised; of several, the one with the most
-    /// ratings, and of those the first found; with none such, the first found; with none found, none. <c>Rule</c> is
-    /// what <c>link_rule</c> keeps of how it was picked: "exact", "first" or "none"; <c>Candidates</c> how many found
-    /// had the game's name. The game's name normalises to something, or it was not searched for.
+    /// Whether one of two names, both normalised, may be taken for the other (C19): all the words of one are in the
+    /// other, "witcher 3" in "the witcher 3 wild hunt", where a number is the same word as its Roman numeral; or they
+    /// differ in their spaces alone, as "eldenring" and "elden ring" do. A name of no words is like none.
+    /// </summary>
+    public static bool Alike(string one, string other)
+    {
+        var (ones, others) = (Words(one), Words(other));
+        return ones.Length > 0 && others.Length > 0 &&
+            (ones.All(others.Contains) || others.All(ones.Contains) || string.Concat(ones) == string.Concat(others));
+
+        static string[] Words(string name) => [.. name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(word => Array.IndexOf(Numerals, word) is var at and >= 0 ? $"{at + 2}" : word)];
+    }
+
+    // The Roman numerals from 2 on, as games are numbered. "i" is not among them: it is a word of its own too.
+    static readonly string[] Numerals =
+        ["ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii", "xiii", "xiv", "xv", "xvi"];
+
+    /// <summary>
+    /// Of the games a search for a game added by hand found, in RAWG's order (AC 19, C6, C15, C19): those whose name is
+    /// the game's own, as it stands or without RAWG's year at its end, all normalised; of several, the one with the most
+    /// ratings, and of those the first found; with none such, the first found, if its name is alike, with its year or
+    /// without; else none. <c>Rule</c> is what <c>link_rule</c> keeps of how it was picked: "exact", "first" or "none";
+    /// <c>Candidates</c> how many found had the game's name. The game's name normalises to something, or it was not
+    /// searched for.
     /// </summary>
     public static (RawgEntry? Entry, string Rule, int Candidates) Pick(string name, IReadOnlyList<RawgFound> found)
     {
@@ -144,7 +164,11 @@ static class Rawg
             .ToList();
         // OrderByDescending keeps the order of those with as many ratings.
         if (named.Count > 0) return (named.OrderByDescending(game => game.Ratings).First().Entry, "exact", named.Count);
-        return found.Count > 0 ? (found[0].Entry, "first", 0) : (null, "none", 0);
+        // A search takes any word of a name, so the first result may be any game. One further down is no better a guess.
+        return found is [var first, ..] &&
+            (Alike(own, Normalise(first.Entry.Name)) || Alike(own, Normalise(WithoutYear(first.Entry.Name))))
+                ? (first.Entry, "first", 0)
+                : (null, "none", 0);
     }
 
     // The objects in a list; null without the list.
