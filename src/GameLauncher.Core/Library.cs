@@ -363,8 +363,9 @@ public sealed partial class Library : IDisposable
     readonly HashSet<long> _running = []; // the games whose process this library started and has not seen exit
     readonly HashSet<long> _awaitingCover = []; // the games whose cover is being read or downloaded right now
     readonly string _heroes; // the folder of the hero art downloaded
-    // The downloads of hero art under way, and those that failed in this run: Steam's by the game's key, SteamGridDB's by
-    // "game-" and the game's id. A failure is true when it was Steam's CDN saying that it has none.
+    // The downloads of hero art and descriptions under way, and those that failed in this run: Steam's hero art by the
+    // game's key, SteamGridDB's by "game-" and the game's id, a description by its language and the game's id. A failure
+    // is true when it was Steam's CDN saying that it has no such picture.
     readonly Dictionary<string, Task<string?>> _downloads = [];
     readonly Dictionary<string, bool> _failedDownloads = [];
     bool _disposed;
@@ -1236,7 +1237,8 @@ public sealed partial class Library : IDisposable
         }
     }
 
-    // Fetches hero art, for everyone who asks for it meanwhile at once; none that failed in this run already.
+    // Fetches hero art or a description, for everyone who asks for it meanwhile at once; none that failed in this run
+    // already.
     async Task<string?> Fetched(string name, Func<Task<string?>> fetch)
     {
         Task<string?>? download;

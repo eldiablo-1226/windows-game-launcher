@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Text;
 using GameLauncher.Core;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Time.Testing;
@@ -255,6 +256,8 @@ public sealed class PassTests : IDisposable
     {
         SaveBothKeys();
         AddGames(2);
+        RawgTests.AddSteamGames(_dataFolder, ("620", "Portal 2"));
+        var portal = _library.GetGames().Single(game => game.Name == "Portal 2");
         foreach (var source in Enum.GetValues<OnlineSource>()) _web.FailAll(source, FakeWeb.Unreachable);
 
         // The pass searches RAWG for the first game, finds no connection, and RAWG stops. No link will come, so it then
@@ -263,13 +266,11 @@ public sealed class PassTests : IDisposable
         await _time.RunWithClock(_library.Online.Pass);
         Assert.Equal(["api.rawg.io", "www.steamgriddb.com"], _web.Sent.Select(request => request.Uri.Host));
 
-        // Asked again, and the store twice as a page will ask it.
+        // Asked again, and the store twice for a page.
         for (var each = 0; each < 2; each++)
         {
             await AskBoth();
-            await _library.AskAsync(OnlineSource.SteamStore,
-                _ => new(HttpMethod.Get, "https://store.steampowered.com/api/appdetails?appids=620&l=english"),
-                interactive: false);
+            Assert.Null(await _library.GetSteamDescriptionAsync(portal, StoreLanguage.English));
         }
 
         Assert.Equal(
@@ -277,16 +278,17 @@ public sealed class PassTests : IDisposable
         Assert.Contains("Online: SteamGridDB stopped for this run: it could not be reached (no connection to " +
             "www.steamgriddb.com /api/v2/search/autocomplete/game%201).", Log());
         Assert.Contains(
-            "Online: the Steam store stopped for this run: it could not be reached (no connection to " +
-            "store.steampowered.com /api/appdetails).", Log());
+            "Online: Steam store description of \"Portal 2\" (english): could not be had; it is not asked for again until the " +
+            "launcher is next started (no connection to store.steampowered.com /api/appdetails).", Log());
         Assert.Contains("Online: RAWG stopped for this run: it could not be reached (no connection to api.rawg.io /api/games).", Log());
-        Assert.Equal(3, _web.Sent.Count); // each stopped at its first: never asked again
+        Assert.Equal(3, _web.Sent.Count); // each asked once
         // The library goes on: its games, a search, a flag; and nothing was written by the sources.
         Assert.Equal(["Game 1", "Game 2"], _library.GetGames(search: "game").Select(game => game.Name));
         _library.SetFavorite(_library.GetGames()[0], true);
         Assert.Single(_library.GetGames(view: View.Favorites));
         Assert.Equal(0L, Sql("SELECT COUNT(*) FROM online"));
         Assert.Equal(0L, Sql("SELECT COUNT(*) FROM game_genres"));
+        Assert.Equal(0L, Sql("SELECT COUNT(*) FROM steam_descriptions"));
         Assert.Equal(0L, Sql("SELECT COUNT(*) FROM games WHERE cover IS NOT NULL"));
         Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.Rawg));
         Assert.Equal(KeyState.Unchecked, _library.GetKeyState(OnlineSource.SteamGridDb));
@@ -297,9 +299,8 @@ public sealed class PassTests : IDisposable
     {
         _web.FailAll(OnlineSource.SteamStore, FakeWeb.Status(HttpStatusCode.Forbidden));
 
-        var answer = await _library.AskAsync(OnlineSource.SteamStore,
-            _ => new(HttpMethod.Get, "https://store.steampowered.com/api/appdetails?appids=620&l=russian"),
-            interactive: true);
+        var answer = await _library.AskAsync(
+            OnlineSource.SteamStore, _ => SteamStore.Request("620", "russian"), interactive: true);
 
         Assert.Equal(403, answer.Status);
         Assert.True(_library.Online.IsStopped(OnlineSource.SteamStore));
@@ -484,6 +485,72 @@ public sealed class PassTests : IDisposable
             var heroes = Path.Combine(_dataFolder, "heroes");
             Assert.Empty(Directory.Exists(heroes) ? Directory.GetFiles(heroes) : []);
         });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Closing_the_library_while_pages_wait_for_descriptions_gives_them_none_and_writes_and_logs_nothing_after(bool seesCancel)
+    {
+        await NothingUnobserved(async () =>
+        {
+            RawgTests.AddSteamGames(_dataFolder, ("620", "Portal 2"));
+            var portal = _library.GetGames().Single();
+            var held = _web.Hold("store.steampowered.com", "/api/appdetails", seesCancel);
+            var asked = _library.GetSteamDescriptionAsync(portal, StoreLanguage.English);
+            await held.Arrived;
+            var waiting = _library.GetSteamDescriptionAsync(portal, StoreLanguage.Russian); // for its turn
+
+            _library.Dispose();
+            var logAtClose = Log();
+            held.Release(FakeWeb.Store.AppDetails("620", "Two robots and a door."));
+            Assert.All(await Task.WhenAll(asked, waiting).WaitAsync(TimeSpan.FromSeconds(10)), Assert.Null);
+            Assert.Null(await _library.GetSteamDescriptionAsync(portal, StoreLanguage.English)); // closed by now
+
+            await NothingAfterTheClose(logAtClose);
+            Assert.Single(_web.Sent);
+            Assert.Equal(0L, Sql("SELECT COUNT(*) FROM steam_descriptions"));
+        });
+    }
+
+    // The moment that one does not reach: the answer is here, and what it says is not written yet.
+    [Theory]
+    [InlineData("""{"620":{"success":true,"data":{"short_description":"Two robots and a door."}}}""")]
+    [InlineData("""{"620":{"success":false}}""")]
+    [InlineData("{}")] // which is nothing to write, but something to log
+    public async Task Closing_the_library_as_a_description_has_come_keeps_and_logs_nothing_of_it(string answer)
+    {
+        await NothingUnobserved(async () =>
+        {
+            RawgTests.AddSteamGames(_dataFolder, ("620", "Portal 2"));
+            string? logAtClose = null;
+            _web.On("store.steampowered.com", "/api/appdetails", () => new(HttpStatusCode.OK)
+            {
+                Content = new StreamContent(new Body(answer, atItsEnd: () =>
+                {
+                    _library.Dispose();
+                    logAtClose = Log();
+                })),
+            });
+
+            Assert.Null(await _library.GetSteamDescriptionAsync(_library.GetGames().Single(), StoreLanguage.English)
+                .WaitAsync(TimeSpan.FromSeconds(10)));
+
+            Assert.NotNull(logAtClose);
+            await NothingAfterTheClose(logAtClose);
+            Assert.Equal(0L, Sql("SELECT COUNT(*) FROM steam_descriptions"));
+        });
+    }
+
+    // The body of an answer, and what happens once it was read to its end.
+    sealed class Body(string text, Action atItsEnd) : MemoryStream(Encoding.UTF8.GetBytes(text))
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
+        {
+            var read = await base.ReadAsync(buffer, token);
+            if (read == 0) atItsEnd();
+            return read;
+        }
     }
 
     // Runs a test, and then looks for failures of tasks that nobody saw.

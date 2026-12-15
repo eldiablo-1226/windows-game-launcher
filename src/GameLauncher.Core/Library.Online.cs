@@ -1089,6 +1089,96 @@ public sealed partial class Library
         }
     }
 
+    // --- The Steam store's descriptions.
+
+    /// <summary>
+    /// The Steam store's short description of a Steam game in <paramref name="language"/>, as plain text; empty when the
+    /// store has none. The store is asked when it is first asked for, once however many ask at the same time, and what it
+    /// answers is kept, also that it has none. Null when the answer could not be had: it is not asked for again until the
+    /// library is next opened. Null too for a game added by hand, about which the store is never asked. Never throws:
+    /// whatever goes wrong costs the description, and the log says why.
+    /// </summary>
+    public async Task<string?> GetSteamDescriptionAsync(Game game, StoreLanguage language)
+    {
+        try
+        {
+            var name = SteamStore.Name(language);
+            return await Fetched($"{name}-{game.Id}", () => FindDescriptionAsync(game, name)).ConfigureAwait(false);
+        }
+        catch (Exception e)
+        {
+            NoteIfOpen($"Online: the Steam store description of \"{game.Name}\" could not be looked for: {e}");
+            return null;
+        }
+    }
+
+    // The description kept of a Steam game, for its page (GetSteamDescriptionAsync), or else the store's, which is then
+    // kept, as is that the store has none. A failure is the page's alone: remembered, logged once, and no reason to stop
+    // the store, unless it asked for fewer requests.
+    async Task<string?> FindDescriptionAsync(Game game, string language)
+    {
+        string app;
+        lock (_gate)
+        {
+            if (_disposed) return null;
+            using var command = Command(
+                """
+                SELECT g.source_key, d.text FROM games g
+                LEFT JOIN steam_descriptions d ON d.game_id = g.id AND d.language = $language
+                WHERE g.id = $id AND g.source = 'Steam'
+                """,
+                ("$id", game.Id), ("$language", language));
+            using var reader = command.ExecuteReader();
+            if (!reader.Read()) return null; // added by hand, or no longer in the library
+            if (reader[1] is string kept) return kept;
+            app = reader.GetString(0);
+        }
+
+        var line = $"Online: Steam store description of \"{game.Name}\" ({language})";
+        string? text;
+        string told;
+        try
+        {
+            var answer = await AskAsync(
+                OnlineSource.SteamStore, _ => SteamStore.Request(app, language), interactive: true).ConfigureAwait(false);
+            told = answer.ToString();
+            text = answer.Body is { } body ? SteamStore.ReadDescription(body, app) : null;
+            if (text is not null)
+            {
+                lock (_gate)
+                {
+                    if (_disposed) return null;
+                    var rows = Execute(
+                        """
+                        INSERT INTO steam_descriptions (game_id, language, text)
+                        SELECT $id, $language, $text WHERE EXISTS (SELECT 1 FROM games WHERE id = $id AND source_key = $app)
+                        """,
+                        ("$id", game.Id), ("$language", language), ("$text", text), ("$app", app));
+                    if (rows == 0) return null; // the game went while the store was asked about it
+                    Note(text == "" ? $"{line}: the store has none." : $"{line}: kept.");
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            (text, told) = (null, e.Message); // the disk's doing, for one
+        }
+        if (text is not null)
+        {
+            OnlineDataChanged?.Invoke([game.Id]);
+            return text;
+        }
+
+        lock (_gate)
+        {
+            // The store being asked nothing more says nothing of the game, and the line of its stop says why.
+            if (_disposed || Online.IsStopped(OnlineSource.SteamStore)) return null;
+            _failedDownloads[$"{language}-{game.Id}"] = false;
+            Note($"{line}: could not be had; it is not asked for again until the launcher is next started ({told}).");
+        }
+        return null;
+    }
+
     // --- What is known of the games: what the online sources found, and what a store's own files say.
 
     /// <summary>

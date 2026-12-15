@@ -368,10 +368,10 @@ sealed class SteamIntegration(Func<string?> folder) : IIntegration
 }
 
 /// <summary>
-/// The launcher's only use of the network: a cover that Steam's own cache does not have is asked of Valve's public
-/// image CDN. The request carries the address of the picture and nothing else: no cookie, no account, and no header
-/// that names the launcher, the machine or the player. What comes back is not trusted: the library decodes it as it
-/// does a picture the player chose before it is kept.
+/// Valve's public image CDN, which is asked for a cover or hero art that Steam's own cache does not have. The request
+/// carries the address of the picture and nothing else: no cookie, no account, and no header that names the launcher,
+/// the machine or the player. What comes back is not trusted: the library decodes it as it does a picture the player
+/// chose before it is kept.
 /// </summary>
 static class SteamCdn
 {
@@ -390,6 +390,38 @@ static class SteamCdn
         address is { Scheme: "https", Host: Host, IsDefaultPort: true }
             ? Client.GetByteArrayAsync(address)
             : throw new ArgumentException($"Not an address of Steam's image CDN: {address}");
+}
+
+/// <summary>
+/// The Steam store as the launcher asks it for the description of a game: the request, and the reading of its answer.
+/// The store needs no key, and is told the game's app id and a language and nothing else. Nothing here sends anything:
+/// <see cref="Library.AskAsync"/> does. Nothing here trusts what comes back either: an answer that cannot be read is
+/// null, never an empty text, so that it is never taken for the store having none (R5).
+/// </summary>
+static class SteamStore
+{
+    /// <summary>The store's own name for a language. What it says in that language is kept under the same name.</summary>
+    public static string Name(StoreLanguage language) => language == StoreLanguage.Russian ? "russian" : "english";
+
+    /// <summary>The request for what the store says of the app of this id, in the language of this name.</summary>
+    public static HttpRequestMessage Request(string app, string language) =>
+        new(HttpMethod.Get, $"https://store.steampowered.com/api/appdetails?appids={app}&l={language}");
+
+    /// <summary>
+    /// The short description in an answer about the app of this id, as plain text. Empty when the store has none: it
+    /// knows no such app, or nothing is left of the text. Null when the answer cannot be read.
+    /// </summary>
+    public static string? ReadDescription(byte[] body, string app) => Json.Read(body, answer =>
+    {
+        // Each of these throws at a value of another kind than it reads, and Read takes that for an answer that cannot
+        // be read.
+        if (!answer.TryGetProperty(app, out var about) || !about.TryGetProperty("success", out var known)) return null;
+        if (!known.GetBoolean()) return "";
+        return about.TryGetProperty("data", out var data) &&
+            data.TryGetProperty("short_description", out var text) && text.GetString() is { } html
+                ? Html.PlainText(html) ?? ""
+                : null;
+    });
 }
 
 /// <summary>
