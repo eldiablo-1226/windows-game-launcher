@@ -378,7 +378,7 @@ public sealed partial class Library
 
     // What the next pass would ask of a source now: the games it has no answer for, less those it skips for the rest
     // of the run; none while it is stopped or not usable. The Steam store is asked from a game's page only, never by
-    // the pass. The benchmark waits for RAWG's to reach 0 (K1).
+    // the pass. The benchmark writes down SteamGridDB's as its first scroll begins (K1).
     internal int CountPending(OnlineSource source)
     {
         if (source == OnlineSource.SteamStore || Online.IsStopped(source) || !IsUsable(source)) return 0;
@@ -1594,6 +1594,19 @@ public sealed partial class Library
             while (reader.Read()) genres.Add(new(reader.GetInt64(0), reader.GetString(1)));
         }
         return genres;
+    }
+
+    // For the benchmark alone, which asks about its games anew at every run (N7): what is known of them goes, and the
+    // covers stay. For a library just opened: what a run remembers is not in the database, and stays too.
+    internal void ForgetOnlineData()
+    {
+        lock (_gate)
+        {
+            using var transaction = _db.BeginTransaction();
+            // The table that points to another goes before it.
+            Execute("DELETE FROM game_genres; DELETE FROM genres; DELETE FROM steam_descriptions; DELETE FROM online");
+            transaction.Commit();
+        }
     }
 
     // The settings rows of the keys, each holding the base64 of a DPAPI blob, and of the states of their sources.

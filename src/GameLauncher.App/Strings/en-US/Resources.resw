@@ -178,6 +178,9 @@ Logs: {1}</value></data>
   <data name="SortByName.Text" xml:space="preserve"><value>By name</value></data>
   <data name="SortByLastPlayed.Text" xml:space="preserve"><value>By last played</value></data>
   <data name="SortByTimePlayed.Text" xml:space="preserve"><value>By time played</value></data>
+  <data name="GenreButton.Label" xml:space="preserve"><value>Genre</value></data>
+  <data name="GenreButton_Chosen" xml:space="preserve"><value>Genre: {0}</value></data>
+  <data name="GenreAll" xml:space="preserve"><value>All genres</value></data>
   <data name="EmptyLibraryTitle.Text" xml:space="preserve"><value>The library is empty</value></data>
   <data name="EmptyLibraryHint.Text" xml:space="preserve"><value>Add a game by choosing its executable file. Installed Steam games appear here on their own.</value></data>
   <data name="EmptyAddGameButton.Content" xml:space="preserve"><value>Add game</value></data>
@@ -187,6 +190,7 @@ Logs: {1}</value></data>
   <data name="Steam_NotInChosenFolder" xml:space="preserve"><value>Steam was not found in the folder you chose, {0}.</value></data>
   <data name="OpenSettingsLink.Content" xml:space="preserve"><value>Choose the Steam folder in Settings</value></data>
   <data name="Empty_NoMatch" xml:space="preserve"><value>No games match "{0}".</value></data>
+  <data name="Empty_NoGenre" xml:space="preserve"><value>None of the games here has the genre "{0}". To see them, choose All genres.</value></data>
   <data name="Empty_NotInstalled" xml:space="preserve"><value>None of the games here is installed. To see them, turn on Show not installed.</value></data>
   <data name="Empty_All" xml:space="preserve"><value>Every game in the library is hidden.</value></data>
   <data name="Empty_Favorites" xml:space="preserve"><value>No favorites yet. To add a game, choose Add to favorites in its menu.</value></data>

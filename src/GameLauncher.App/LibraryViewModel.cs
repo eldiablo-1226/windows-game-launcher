@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -17,6 +18,9 @@ public sealed partial class LibraryViewModel : ObservableObject
     // The language the Steam store is asked for its descriptions in: the one the interface is shown in, as the strings of
     // each language say.
     static readonly StoreLanguage StoreLanguage = Enum.Parse<StoreLanguage>(Strings.GetString("StoreLanguage"), ignoreCase: true);
+    // The order of the genres' names, by the rules of the language they are in: Windows may write its dates and numbers by
+    // those of another, and in Uzbek, for one, "Shooter" comes after "Strategy".
+    static readonly StringComparer ByGenreName = StringComparer.Create(new CultureInfo(Strings.GetString("Root/Language")), false);
 
     readonly Library _library;
     readonly SynchronizationContext _interfaceThread = SynchronizationContext.Current!;
@@ -24,6 +28,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     bool _looked; // the first refresh has finished: what it found, and what it did not, is known
     int _changesQueued; // 1 while a look at the changed library is waiting for the interface thread
     readonly HashSet<long> _onlineChanged = []; // the games OnlineDataChanged is to name, while it waits for that thread
+    int _genresAsked; // how many times the genres were read: only the last answer counts
 
     public LibraryViewModel(Library library)
     {
@@ -33,17 +38,21 @@ public sealed partial class LibraryViewModel : ObservableObject
         CountText = Count();
         ShowEmptyState();
         ShowSteamFolder();
+        ShowGenres(library.GetGenres());
         // ...and is brought up to date when something changes it. That comes from a background thread: a session
         // ending, a refresh finding games, a cover arriving. Covers arrive in bursts, and one look at the library
         // shows all that has changed: while a look is waiting for the interface thread, no second one is queued.
-        library.Changed += () =>
+        void QueueLook()
         {
             if (Interlocked.Exchange(ref _changesQueued, 1) == 0) _interfaceThread.Post(_ => LookAtLibrary(), null);
-        };
+        }
+        library.Changed += QueueLook;
         // What is known of the games beside their records comes in bursts too, a first refresh naming a hundred games at a
-        // time: the word that is waiting for the interface thread takes the games of all that come before it.
+        // time: the word that is waiting for the interface thread takes the games of all that come before it. Their genres
+        // are among it, so a grid that is filtered by one is looked at again, with the same look as for a change.
         library.OnlineDataChanged += games =>
         {
+            if (Genre is not null) QueueLook();
             lock (_onlineChanged)
             {
                 var waiting = _onlineChanged.Count > 0;
@@ -84,12 +93,32 @@ public sealed partial class LibraryViewModel : ObservableObject
             games = [.. _onlineChanged];
             _onlineChanged.Clear(); // what comes from now on queues the next word
         }
-        if (!_closed) OnlineDataChanged?.Invoke(games); // queued before the window closed
+        if (_closed) return; // queued before the window closed
+        OnlineDataChanged?.Invoke(games);
+        ReadGenres();
+    }
+
+    // Away from the interface thread: it waits for the library's lock, behind a refresh that is saving. An answer that
+    // another was asked for after is let go: that one has seen all this one has.
+    async void ReadGenres()
+    {
+        var asked = ++_genresAsked;
+        var genres = await Task.Run(_library.GetGenres);
+        if (asked == _genresAsked && !_closed) ShowGenres(genres);
+    }
+
+    // A genre that no game has any more is no filter: the next look at the library sees to that (ShowChanges), and this to
+    // one chosen from the list as it was, after which no look may come.
+    void ShowGenres(IReadOnlyList<Genre> genres)
+    {
+        Genres = [.. genres.Select(genre => genre with { Name = GenreName(genre) }).OrderBy(genre => genre.Name, ByGenreName)];
+        HasGenres = Genres.Count > 0;
+        if (Genre is not null && ChosenGenre is null) AroundLibraryChange(() => Genre = null);
     }
 
     /// <summary>
-    /// The games of the current view: the ones the search finds, in the order chosen; the ones that are not
-    /// installed only when asked for.
+    /// The games of the current view: the ones the search finds, of the genre chosen, in the order chosen; the ones that
+    /// are not installed only when asked for.
     /// </summary>
     [ObservableProperty]
     public partial ObservableCollection<Game> Games { get; private set; }
@@ -136,7 +165,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>Goes back from a game's page to the grid.</summary>
     public void Close() => Opened = null;
 
-    /// <summary>The view the grid shows. The search, the order and the not-installed switch work inside it.</summary>
+    /// <summary>The view the grid shows. The search, the order, the genre and the not-installed switch work inside it.</summary>
     [ObservableProperty]
     public partial View View { get; set; }
 
@@ -147,6 +176,26 @@ public sealed partial class LibraryViewModel : ObservableObject
     // ponytail: the order is not remembered between runs; the spec keeps two settings and this is neither.
     [ObservableProperty]
     public partial SortOrder Sort { get; set; }
+
+    /// <summary>
+    /// The genre whose games alone the view has, by its id; null for the games of every genre. Not remembered between
+    /// runs, as the order is not.
+    /// </summary>
+    [ObservableProperty]
+    public partial long? Genre { get; set; }
+
+    /// <summary>The name of <see cref="Genre"/>; null while there is none, and for one that no game has.</summary>
+    public string? ChosenGenre => Genres.FirstOrDefault(genre => genre.Id == Genre)?.Name;
+
+    /// <summary>
+    /// The genres some game of the library has, whatever its view, by their names in the language of the interface and in
+    /// the order of those. Kept here for the menu, which asks the library nothing as it opens.
+    /// </summary>
+    public IReadOnlyList<Genre> Genres { get; private set; } = [];
+
+    /// <summary>Whether there is any genre to choose.</summary>
+    [ObservableProperty]
+    public partial bool HasGenres { get; private set; }
 
     /// <summary>
     /// Whether the view has the games that are not installed too. Off at every start: the spec keeps two settings
@@ -349,6 +398,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         if (!_library.RemoveManualGame(game)) return false;
         ShowChangesAfter(game);
+        ReadGenres(); // its genres may have gone with it, which the library does not announce
         return true;
     }
 
@@ -594,14 +644,16 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     partial void OnSortChanged(SortOrder value) => ShowAnew();
 
+    partial void OnGenreChanged(long? value) => ShowAnew();
+
     partial void OnViewChanged(View value) => ShowAnew();
 
-    // A new order or another view moves or replaces most tiles, so the grid is given a new list and starts from its
-    // top. The selected game stays selected while it is there.
+    // A new order, another genre or another view moves or replaces most tiles, so the grid is given a new list and starts
+    // from its top. The selected game stays selected while it is there.
     void ShowAnew()
     {
         var selected = Selected?.Id;
-        Games = new(_library.GetGames(Search, Sort, ShowNotInstalled, View));
+        Games = new(_library.GetGames(Search, Sort, ShowNotInstalled, View, Genre));
         Selected = Games.FirstOrDefault(game => game.Id == selected);
         CountText = Count();
         ShowEmptyState();
@@ -615,9 +667,9 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     string Count() => string.Format(Strings.GetString("GameCount"), Games.Count);
 
-    // An empty view says why, in one line: nothing matches the search, the games it has are not installed, or the view
-    // itself has none. A library with no game at all says how to add one and what is known of Steam. The library is
-    // asked again only while the view is empty.
+    // An empty view says why, in one line: nothing matches the search, none of what does has the genre, none of that is
+    // installed, or the view itself has no games. A library with no game at all says how to add one and what is known of
+    // Steam. The library is asked again only while the view is empty.
     void ShowEmptyState()
     {
         Empty = Games.Count == 0;
@@ -630,6 +682,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         {
             EmptyText = search != "" && _library.GetGames(search, Sort, true, View).Count == 0
                 ? string.Format(Strings.GetString("Empty_NoMatch"), search)
+                : Genre is not null && _library.GetGames(search, Sort, true, View, Genre).Count == 0
+                ? string.Format(Strings.GetString("Empty_NoGenre"), ChosenGenre)
                 : Strings.GetString("Empty_NotInstalled");
             return;
         }
@@ -664,7 +718,14 @@ public sealed partial class LibraryViewModel : ObservableObject
         Volatile.Write(ref _changesQueued, 0); // before the look: a change that comes during it queues the next
         if (_closed) return; // queued before the window closed
         var selected = Selected?.Id;
-        var games = _library.GetGames(Search, Sort, ShowNotInstalled, View);
+        var games = _library.GetGames(Search, Sort, ShowNotInstalled, View, Genre);
+        // A genre that has gone is seen here, and not once the grid has shown that it finds nothing and lost the keyboard.
+        // Only a view that finds nothing can have lost its genre: the library is not asked for its genres at every look.
+        if (games.Count == 0 && Genre is not null && _library.GetGenres().All(genre => genre.Id != Genre))
+        {
+            Genre = null;
+            games = _library.GetGames(Search, Sort, ShowNotInstalled, View, Genre);
+        }
 
         var latest = games.ToDictionary(game => game.Id);
         for (var i = Games.Count - 1; i >= 0; i--)

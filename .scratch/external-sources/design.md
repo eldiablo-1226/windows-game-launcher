@@ -1068,6 +1068,12 @@ Rules, for every ticket that runs the app:
   overlapped it), and the run fails if a source raised `OnlineFailed` (N16).
 - If the first `--benchmark` run migrates its kept library to schema 9 (the log line of `Library.cs:1447-1448`) and
   misses `first-frame-ms`, the one rerun is used.
+- **How it was done** (ticket 14): the baseline was the second of two runs of `c0b0e40`'s publish, the first having
+  prepared its folder. After the change the folder was made again by itself (it had no `appinfo.vdf`), and that run
+  was not used. A run counted only when started with nobody at the machine for 60 s, no full-screen program, no build
+  and the processor under 20 %: rows of tiles cost the interface thread a third more while the machine is busy, which is
+  what made the first runs after the change miss three budgets (ticket 14's Comments). The `--benchmark` run migrated
+  its library to schema 9 and met every budget all the same.
 
 ## Service Facts
 
@@ -1255,7 +1261,7 @@ games, a fake world:
 | 12 | App: the game page | done | 04, 11, 17 |
 | 19 | Core: a wrong SteamGridDB key is never called working | done | 12 |
 | 13 | App: the link dialog | done | 12, 19 |
-| 14 | App: Genre button, benchmark online world | ready-for-agent | 08, 12, 13, 17 |
+| 14 | App: Genre button, benchmark online world | done | 08, 12, 13, 17 |
 | 15 | The check pass | ready-for-agent, then ready-for-human | every other one but 07 |
 
 **Documents to update**
@@ -1591,3 +1597,6 @@ rule and one link stamp; everything is tested in Core with fake handlers.
   when a line of the notice goes. Ticket 15's steps 5, 6a, 9 and 10 have what is left to the author.
 - 2026-12-15, the check of ticket 12 in the app (the main session): "RAWG request shapes": an empty line between the
   paragraphs of a description, which ran into one another on the page.
+- 2026-12-18, ticket 14: "The benchmark": how its runs were done and counted, and that a busy machine, not the code,
+  made the first runs after the change miss. The Genre button's order goes by the interface's language, as "App
+  Changes" says of the names; a look at the library asks for the genres only when its view finds nothing.

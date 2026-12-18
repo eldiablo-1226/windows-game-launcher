@@ -125,6 +125,32 @@ public sealed class GenreTests : IDisposable
         Assert.Empty(_library.GetGenres());
     }
 
+    // --- The benchmark asks about its games anew at every run (ticket 14, N7).
+
+    [Fact]
+    public void Forgetting_what_is_known_of_the_games_leaves_the_games_and_their_covers_as_they_are()
+    {
+        var game = RawgTests.AddSteamGames(_dataFolder, ("620", "Portal 2"))[0];
+        Genres((Puzzle, "Puzzle"));
+        Give(game, Puzzle);
+        Sql($"""
+            INSERT INTO online (game_id, developer, sgdb_cover_asked) VALUES ({game}, 'Valve', 1);
+            INSERT INTO steam_descriptions (game_id, language, text) VALUES ({game}, 'english', 'Portals.');
+            UPDATE games SET cover = 'portal.png', cover_from_sgdb = 1 WHERE id = {game}
+            """);
+        const string games = "SELECT group_concat(name || cover || cover_from_sgdb) FROM games";
+        const string known = """
+            SELECT (SELECT count(*) FROM online) || (SELECT count(*) FROM steam_descriptions) ||
+                (SELECT count(*) FROM game_genres) || (SELECT count(*) FROM genres)
+            """;
+        Assert.Equal(("Portal 2portal.png1", "1111"), (Ask(games), Ask(known)));
+
+        _library.ForgetOnlineData();
+
+        Assert.Equal(("Portal 2portal.png1", "0000"), (Ask(games), Ask(known)));
+        Assert.Empty(_library.GetGenres());
+    }
+
     // --- Helpers.
 
     static (long, long, long) Three(List<long> ids) => (ids[0], ids[1], ids[2]);
@@ -189,5 +215,13 @@ public sealed class GenreTests : IDisposable
         using var command = db.CreateCommand();
         command.CommandText = sql;
         command.ExecuteNonQuery();
+    }
+
+    string? Ask(string sql)
+    {
+        using var db = Connection();
+        using var command = db.CreateCommand();
+        command.CommandText = sql;
+        return command.ExecuteScalar() as string;
     }
 }
