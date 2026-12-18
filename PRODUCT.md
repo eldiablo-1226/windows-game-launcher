@@ -75,7 +75,7 @@ Undecided:
 ## Brand Commitments
 
 - **Name.** `GameLauncher` is a working name; the public name is undecided.
-- **Identity.** There is no logo and no identity asset yet.
+- **Identity.** The icon, given by the author on 2026-12-19: three game cards fanned out, with Play on the front one, in cyan, indigo and magenta. It is `src/GameLauncher.App/Assets/GameLauncher.ico`, made from a picture of an image generator; nothing else of an identity exists.
 - **Voice.** Interface text is neutral and brief, in the manner of Windows system applications.
 - **Binding visual constraint, stated by the author.** Pure Windows Fluent Design: native controls, the Mica backdrop, the system's light or dark theme and accent colour, and no custom themes. One exception, as in the Microsoft Store, decided by the author on 2026-12-13: colour sampled from a game's cover may paint the game page's Play, the page header's gradient and the tile's glow. Text on that colour keeps a contrast of at least 4.5:1, and high contrast drops it. Everything else stays on the system accent.
 
@@ -85,7 +85,7 @@ Undecided:
 - Measurements from that prototype on the author's machine: 260–310 ms to first frame on warm starts, no frame over 33 ms in a fast-scroll test of a 5,000-cover library.
 - The v1 spec and fifteen implementation tickets under `.scratch/launcher-v1/`.
 
-Not on hand, and not to be invented: users other than the author, testimonials, comparisons or benchmarks against other launchers, a logo, and real cover art in the repository — the prototype's covers are generated placeholders.
+Not on hand, and not to be invented: users other than the author, testimonials, comparisons or benchmarks against other launchers, a logo beyond that icon, and real cover art in the repository — the prototype's covers are generated placeholders.
 
 ## Product Principles
 

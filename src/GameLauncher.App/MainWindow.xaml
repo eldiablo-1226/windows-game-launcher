@@ -23,8 +23,8 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- The title bar, as the Store's: Back and the menu button, the app's name, and the search centred on the
-             window. It drags the window everywhere but over its buttons and the search (UpdateTitleBar). Back is there
+        <!-- The title bar, as the Store's: Back and the menu button, the app's icon and name, and the search centred on
+             the window. It drags the window everywhere but over its buttons and the search (UpdateTitleBar). Back is there
              on a game's page; in a narrow window it stays, disabled off the page, so that the menu button beside it
              never moves under the pointer. The menu button is there in a narrow window only, where the rail folds. -->
         <Grid x:Name="TitleBarArea" SizeChanged="TitleBar_SizeChanged">
@@ -35,7 +35,9 @@
                         Width="64" Margin="3,2,0,2" Visibility="Collapsed" IsEnabled="False" Click="BackButton_Click" />
                 <Button x:Name="PaneButton" x:Uid="PaneButton" Style="{StaticResource TitleBarPaneToggleButtonStyle}"
                         Visibility="Collapsed" Click="PaneButton_Click" />
-                <TextBlock x:Name="AppTitle" x:Uid="AppTitle" Margin="14,0,0,0" VerticalAlignment="Center"
+                <Image Source="ms-appx:///Assets/GameLauncher.ico" Width="16" Height="16" Margin="14,0,0,0"
+                       AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock x:Name="AppTitle" x:Uid="AppTitle" Margin="12,0,0,0" VerticalAlignment="Center"
                            Style="{StaticResource CaptionTextBlockStyle}" />
             </StackPanel>
             <!-- Bound to the text itself, which changes with every keystroke: the box's TextChanged event is
