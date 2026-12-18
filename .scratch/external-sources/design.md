@@ -1255,7 +1255,7 @@ games, a fake world:
 | 12 | App: the game page | done | 04, 11, 17 |
 | 19 | Core: a wrong SteamGridDB key is never called working | done | 12 |
 | 13 | App: the link dialog | done | 12, 19 |
-| 14 | App: Genre button, benchmark online world | ready-for-agent | 08, 12, 13, 17 |
+| 14 | App: Genre button, benchmark online world | in-progress | 08, 12, 13, 17 |
 | 15 | The check pass | ready-for-agent, then ready-for-human | every other one but 07 |
 
 **Documents to update**
