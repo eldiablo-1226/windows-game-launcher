@@ -226,9 +226,11 @@
                     </StackPanel>
 
                     <!-- Named by the view's title. Folded away while empty, so that the keyboard does not stop on it.
-                         Moved left by the margin of a tile, so that the covers line up with the title. A click, a tap
-                         or Space on a tile opens the game's page; Enter starts the game. -->
-                    <GridView x:Name="GamesGrid" Grid.Row="3" Margin="-4,0,0,0" Padding="0,0,16,24" ItemsSource="{x:Bind ViewModel.Games, Mode=OneWay}"
+                         Moved left by the margin of a tile, so that the covers line up with the title, and by the
+                         view's own padding, given back as the grid's: the grid cuts what it holds at its edge, and
+                         the glow of a tile in the first column was cut off 4 from the tile. A click, a tap or Space
+                         on a tile opens the game's page; Enter starts the game. -->
+                    <GridView x:Name="GamesGrid" Grid.Row="3" Margin="-28,0,0,0" Padding="24,0,16,24" ItemsSource="{x:Bind ViewModel.Games, Mode=OneWay}"
                               SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}"
                               Visibility="{x:Bind local:LibraryViewModel.Shown(ViewModel.Empty), Mode=OneWay}"
                               AutomationProperties.LabeledBy="{x:Bind ViewTitle}"
