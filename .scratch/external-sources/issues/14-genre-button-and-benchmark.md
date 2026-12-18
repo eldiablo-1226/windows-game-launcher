@@ -1,6 +1,6 @@
 # 14 — App: the Genre button and the benchmark's online world
 
-Status: in-progress (the benchmark's budgets are not met yet; see Comments)
+Status: done
 Blocked by: 08, 12, 13, 17
 Spec: `.scratch/external-sources/spec.md` — acceptance criteria 13 (the menu), 14, 15, 23
 Design: `.scratch/external-sources/design.md` — D3, D5; App Changes (the Genre button; Genre names); Events and
@@ -54,24 +54,25 @@ online world. This is the only ticket that runs the benchmark.
 
 ## Acceptance criteria
 
-- [ ] The Genre button sits beside Sort; its menu lists the genres present, in the interface's language, sorted by
+- [x] The Genre button sits beside Sort; its menu lists the genres present, in the interface's language, sorted by
       display name; choosing one filters the grid together with view, sort and search; "All genres" clears it; a
-      genre that disappears clears the filter. (AC 13, AC 14)
-- [ ] The button is collapsed while no game has a genre.
+      genre that disappears clears the filter. (AC 13, AC 14) (`shots-14`: menus `01`, `21`; filters `04`-`08`;
+      gone `09`, `41`; see Comments.)
+- [x] The button is collapsed while no game has a genre. (`shots-14\40-no-genres`; bound to `HasGenres`.)
 - [x] `--benchmark-steam` baseline stored before the first edit; its line is quoted in Comments.
-- [ ] `--benchmark`, one run against the `72105b8` lines (`2026-12-14 17:33:51` and `17:37:47`): `first-frame-ms`
+- [x] `--benchmark`, one run against the `72105b8` lines (`2026-12-14 17:33:51` and `17:37:47`): `first-frame-ms`
       ≤ 1000, `frames-over-33ms` ≤ 0, `frame-p95-ms` ≤ 9.0, `looking-frames-over-33ms` ≤ 1, `looking-frame-p95-ms`
-      ≤ 20.6, `hover-frames-over-33ms` ≤ 0, `hover-frame-p95-ms` ≤ 14.8. (AC 23)
-- [ ] `--benchmark-steam`, one run against its stored line: `first-frame-ms` ≤ 1000; `frames-over-33ms` ≤ baseline;
+      ≤ 20.6, `hover-frames-over-33ms` ≤ 0, `hover-frame-p95-ms` ≤ 14.8. (AC 23) (`2026-12-18 21:53:19`: all met.)
+- [x] `--benchmark-steam`, one run against its stored line: `first-frame-ms` ≤ 1000; `frames-over-33ms` ≤ baseline;
       `frame-p95-ms` ≤ baseline + 2 ms; `genre-ms` ≤ 100; the `genre-` pass: frames over 33 ms ≤ the baseline's
       `frames-over-33ms`, p95 ≤ the baseline's `frame-p95-ms` + 2 ms; `sgdb-pending-at-scroll-start` recorded; no source
-      raised `OnlineFailed`. (AC 15, AC 23)
-- [ ] A run that missed a budget was rerun once, and both lines are in Comments. If the first `--benchmark` run
+      raised `OnlineFailed`. (AC 15, AC 23) (`2026-12-18 21:52:45`, the rerun: all met.)
+- [x] A run that missed a budget was rerun once, and both lines are in Comments. If the first `--benchmark` run
       migrated its kept library to schema 9 (the log line of `Library.cs:1447-1448`) and missed `first-frame-ms`, the
-      rerun is the one used.
+      rerun is the one used. (`21:37:18` missed one; `21:52:45` met all. `--benchmark` migrated and met all.)
 - [x] Every new string exists in en-US and ru-RU. (`GenreButton.Label`, `GenreButton_Chosen`, `GenreAll`,
       `Empty_NoGenre` in both `Resources.resw`.)
-- [x] `dotnet test` passes. (850 passed, 0 failed, 2026-12-18 at `025fb63`; the later commit changes the App only.)
+- [x] `dotnet test` passes. (850 passed, 0 failed, 2026-12-18 at `7c0db46`.)
 
 ## Verification
 
@@ -91,8 +92,6 @@ online world. This is the only ticket that runs the benchmark.
 
 ## Comments
 
-Written 2026-12-18 by the second agent, while the benchmark's misses are still being looked into. Not final.
-
 ### What was done
 - `6e0d373`: `Library.ForgetOnlineData` and its test (`GenreTests`).
 - `abb5f15`: the Genre button, `LibraryViewModel.Genre`/`Genres`/`HasGenres`, `Empty_NoGenre`, the strings.
@@ -101,20 +100,32 @@ Written 2026-12-18 by the second agent, while the benchmark's misses are still b
 - `7c0db46` (review): a look at the library asked `GetGenres` under the library's lock on the interface thread at
   every look while a genre was set. Only a view that finds nothing can have lost its genre, so it asks only then.
 
+The first three are the first agent's; it was cut off while finding out why the benchmark missed three budgets. The
+second agent reviewed them, made the fourth, found the misses' cause and ran the benchmark.
+
+### Decisions
+- The genres' order goes by the language of the interface (`Root/Language`), not by `CurrentCulture`, which follows
+  Windows' formats and may be another language's.
+- The chosen genre is not remembered between runs, as the order is not.
+- With a genre chosen the button's label is the genre's name; a screen reader hears "Genre: Shooter"
+  (`GenreButton_Chosen`), and the count is announced as after the other filters.
+- `genre-ms` is measured as `first-frame-ms` is: to the second tick after `Genre` is set, the one that hands the
+  frame with its games over.
+
 ### Review of the first agent's code
-Read against the ticket and the briefs. Nothing wrong found but the look above. Checked: the button's start
-(`ShowGenres` in the constructor, so a library with genres has the button from the first frame); the list read off the
-interface thread (`ReadGenres`) and kept for the menu; a genre that goes clears the filter (in the look, in
-`ShowGenres`, and `ReadGenres` after `RemoveGame`, which raises `Changed` alone); one queued look per burst
-(`QueueLook` serves `Changed` and `OnlineDataChanged`, the latter only while a genre is set); the empty-state
-branches; the name for a screen reader (`GenreButton_Chosen`) and the announcement; the order by the interface's
-language (`Root/Language`), not `CurrentCulture`; nothing of the benchmark reaches the network (`OnlineWorld`
-fails the run at any address it does not know); a folder prepared without `appinfo.vdf` is made again.
+Read against the ticket and the briefs. Nothing wrong found but the look above. Checked: the button from the first
+frame (`ShowGenres` in the constructor); the list read off the interface thread (`ReadGenres`) and kept for the
+menu; a genre that goes clears the filter (in the look, in `ShowGenres`, and `ReadGenres` after `RemoveGame`,
+which raises `Changed` alone); one queued look per burst (`QueueLook` serves `Changed` and `OnlineDataChanged`,
+the latter only while a genre is set); the empty-state branches; the name for a screen reader and the announcement;
+nothing of the benchmark reaches the network (`OnlineWorld` fails the run at any address it does not know, and the
+logs of the runs show RAWG and SteamGridDB answered by it alone); a folder prepared without `appinfo.vdf` is made
+again.
 
 ### The look in the app
-The first agent's pictures in the main session's scratchpad, `shots-14`: the menu and filters in English, Russian
-(`21-ru-menu`, sorted by Russian names), the long name in 880 and 500 wide windows (`25`, `26`: in 500 the bar
-moves Genre and Show not installed into its overflow, Sort stays), light (`30`-`34`, a check build), the empty
+By the first agent, pictures in the main session's scratchpad, `shots-14`: the menu and filters in English and
+Russian (`21-ru-menu`, sorted by Russian names), the long name in 880 and 500 wide windows (`25`, `26`: in 500 the
+bar moves Genre and Show not installed into its overflow, Sort stays), light (`30`-`34`, a check build), the empty
 state with a genre (`34`), a genre that went (`09`, `41`), no genres (`40`).
 
 ### The benchmark
@@ -123,32 +134,57 @@ Baseline, `--benchmark-steam` from the publish of `c0b0e40`, before any edit:
 - `2026-12-15 23:59:43`, the baseline: first-frame-ms=374, grid-ready-ms=523, frame-p95-ms=6.4,
   frame-longest-ms=19.8, frames-over-33ms=0, covers-requested=0, memory-mb=254.
 
-After the change (`025fb63`), by the first agent:
-- `2026-12-16 00:50:59`, prepared in this run, so no measurement: first-frame-ms=2504, frame-p95-ms=6.5,
-  frames-over-33ms=0, genre-ms=119, genre-frame-p95-ms=12.5, genre-frame-longest-ms=47.2, genre-frames-over-33ms=2,
-  genre-covers-arrived=10.
-- `2026-12-16 00:56:11`, the one that counts: first-frame-ms=392 (budget 1000, met), frame-p95-ms=12.5 (budget 8.4,
-  **missed**), frames-over-33ms=0 (met), genre-ms=124 (budget 100, **missed**), genre-frame-p95-ms=12.5 (budget 8.4,
-  **missed**), genre-frames-over-33ms=0 (met), genre-covers-arrived=10, sgdb-pending-at-scroll-start=0.
+So the budgets of `--benchmark-steam`: first-frame-ms ≤ 1000; frames-over-33ms ≤ 0 and frame-p95-ms ≤ 8.4, for the
+first pass and for the `genre-` pass; genre-ms ≤ 100.
 
-`--benchmark` has not been run yet.
+By the first agent, `025fb63`, 2026-12-16:
+- `00:50:59`, prepared in this run, no measurement: first-frame-ms=2504, frame-p95-ms=6.5, frames-over-33ms=0,
+  genre-ms=119, genre-frame-p95-ms=12.5, genre-frame-longest-ms=47.2, genre-frames-over-33ms=2.
+- `00:56:11`: first-frame-ms=392, grid-ready-ms=596, frame-p95-ms=12.5 (**missed**), frames-over-33ms=0,
+  genre-ms=124 (**missed**), genre-frame-p95-ms=12.5 (**missed**), genre-frames-over-33ms=0, genre-covers-arrived=10,
+  sgdb-pending-at-scroll-start=0.
 
-What is known of the misses (from the first agent's diagnosing copies, which counted the interface thread's own CPU
-time per frame; their windows were kept behind all others, so their frame times are not comparable to a real run,
-but the two copies were run alike):
-- In both slow passes nearly every late frame is one in which the grid makes a new row of tiles, with nothing of
-  ours on the interface thread. A row cost 6.6-7.2 ms of the interface thread's time in the new code and 4.5-4.8 ms in
-  the code of `c0b0e40`, steadily, every second of both passes. A row over 6.25 ms misses the 160 Hz frame, and 17
-  rows a second are about 10 % of the frames: p95 12.5.
-- Looks at the library (SteamGridDB's covers, two a second) and garbage collections account for about 15 late
-  frames of a pass, not for the rest. `ShowGenres` costs 0.1 ms.
-- `genre-ms` is set (9.7 ms: the read of 3,333 games 7.6, the new list 1.7) and then two frames of making the new
-  tiles (about 52 and 57 ms): the same work that costs more per tile.
-- A dry run of the library without a window (the same made-up Steam and online world) shows the process's other
-  threads busy for about a tenth of one processor while the passes would run: no busy thread of ours that would
-  explain a steady slowdown of the interface thread.
-- The cause of the dearer rows is not found yet. A diagnosing copy that also records the other threads' time, the
-  machine's load and the processor of each frame is built (`c14c`) and waits for a real run.
+By the second agent, `7c0db46`, 2026-12-18, every run with the window in front and nobody at the machine for 60 s:
+- `21:37:18` `--benchmark-steam`: first-frame-ms=435 (ok), grid-ready-ms=12225, frame-p95-ms=6.4 (ok),
+  frame-longest-ms=23.4, frames-over-33ms=0 (ok), genre-ms=98 (ok), genre-games=3333, genre-frame-p95-ms=6.5 (ok),
+  genre-frame-longest-ms=35.2, genre-frames-over-33ms=1 (**missed**, budget 0), genre-covers-arrived=10,
+  sgdb-pending-at-scroll-start=0, memory-mb=310. Someone touched the machine during it (idle 0 s at its end).
+- `21:52:45` `--benchmark-steam`, the rerun: first-frame-ms=421 (ok), grid-ready-ms=607, frame-p95-ms=6.4 (ok),
+  frame-longest-ms=28.1, frames-over-33ms=0 (ok), genre-ms=84 (ok), genre-games=3333, genre-frame-p95-ms=6.4 (ok),
+  genre-frame-longest-ms=20.3, genre-frames-over-33ms=0 (ok), genre-covers-arrived=10, sgdb-pending-at-scroll-start=0,
+  memory-mb=281. **All budgets met.**
+- `21:53:19` `--benchmark`, which migrated its kept library from schema 8 to 9: first-frame-ms=417 (≤ 1000),
+  frame-p95-ms=6.7 (≤ 9.0), frames-over-33ms=0 (≤ 0), looking-frame-p95-ms=18.5 (≤ 20.6), looking-frames-over-33ms=0
+  (≤ 1), look-median-ms=12.3, hover-frame-p95-ms=7.9 (≤ 14.8), hover-frames-over-33ms=0 (≤ 0), memory-mb=376. **All
+  budgets met.** Its log shows RAWG (made up) linking the games added by hand while it ran.
+
+No source raised `OnlineFailed` in any run (the benchmark fails at once if one does).
+
+`sgdb-pending-at-scroll-start=0` in every run, and it is true: SteamGridDB is asked about a Steam game only once
+Steam's covers are settled in the run (S12), at the end of the refresh's covers, which comes after the grid is ready.
+That covers of SteamGridDB's arrived while the grid scrolled shows in `genre-covers-arrived=10` and in the logs:
+two a second from right after the refresh, through both passes.
+
+### Why the first agent's run missed three budgets
+Not the code. A diagnosing copy of `025fb63` (the first agent's commit, without `7c0db46`), which also wrote down
+for each frame the interface thread's own time, the process's other threads and the machine's load, met every
+budget on 2026-12-18 at 21:48:32 (frame-p95-ms=6.4, genre-ms=97, genre-frame-p95-ms=6.4). It showed:
+- A frame in which the grid makes a new row of tiles costs the interface thread 4.7-5.2 ms in a quiet second, and
+  6.3-7.3 ms in a second where the machine or the process's other threads were busy (machine at 23-28 %, or a second of
+  the other threads' time in one second). A row over 6.25 ms misses a frame at 160 Hz.
+- On 2026-12-16 the first agent's copies measured 6.6-7.2 ms per row in every second of both passes, steadily: rows
+  that cost that much in every second say that the machine was busy throughout, which the copy of that day did not
+  record. `genre-ms` is the same work (making the new tiles, about 50 ms a frame for two frames), so it grew with it.
+- The `7c0db46` fix changes the `genre-` pass only (a look there no longer asks for the genres) and does not
+  explain the first pass, which missed too.
+
+The one frame over 33 ms of `21:37:18` happened in the `genre-` pass; in the diagnosing copy the like frame was a
+blocking collection of the runtime (gen 2, 33.6 ms paused). The rerun had none. Ticket 15 may see one now and then.
 
 ### For ticket 15
-To follow.
+- The benchmark's folder `%TEMP%\GameLauncher.Benchmark\benchmark-steam` now has an `appinfo.vdf`; a folder made
+  before ticket 14 is made again by itself, and that run is no measurement.
+- `--benchmark` migrated its kept library to schema 9 on 2026-12-18; `library.v8.db` is kept beside it.
+- A run whose 5,000 manifests are not in the file cache (the first in a day or two) has its grid ready only after
+  10-12 s (`grid-ready-ms=12225`); the passes then run after the refresh. Both kinds met the budgets.
+- The machine has to be quiet: rows of tiles cost a third more while something else works.
