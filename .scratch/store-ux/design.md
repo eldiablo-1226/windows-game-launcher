@@ -327,7 +327,8 @@ Cover flight (AC 13):
   recycled mid-flight never shows a tile without its name.
 
 Hover strip:
-- It grows by `Translation` inside its clip with `Lift(Up)`, and goes back with `Rest`.
+- It shows by `Opacity` alone with `Lift(Up)`, and goes with `Rest`; it does not move. Until 2026-12-18 it came up by
+  `Translation` inside its clip, which drew its copy of the name across the name strip's on the way (the author's word).
 - **With animations off, `Lift` neither scales nor lifts the tile**, for Up and for Down: the guard sits in
   `Lift`'s state switch (`Motion.cs:234-239`), which yields scale 1 and lift 0. The glow and the bright edge still
   appear, at once (`Timed`, `:305`), and so does the hover strip, so the time and Play stay reachable.

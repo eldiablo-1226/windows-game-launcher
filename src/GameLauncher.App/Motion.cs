@@ -361,12 +361,9 @@ static class Motion
     // A touch has no hover: a finger that lands is already pressing.
     static bool Hovers(PointerRoutedEventArgs e) => e.Pointer.PointerDeviceType != PointerDeviceType.Touch;
 
-    // The hover strips that have been placed below their clip once: a strip starts at the top of it.
-    static readonly ConditionalWeakTable<UIElement, UIElement> Placed = new();
-
     // The cover of a tile is the first child of its template: a panel of the shadow's place, the card, its labels,
     // the name strip, the hover strip (Children[^3]), the ring and the bright edge, in that order (see the item
-    // template in MainWindow.xaml). The hover strip is a clip round the strip that moves.
+    // template in MainWindow.xaml). The hover strip is a clip of the cover's corners round the strip that fades.
     static void Lift(GridViewItem tile, TileState state, TimeSpan? time = null)
     {
         if (tile.ContentTemplateRoot is not Panel { Children: [Panel { Children: [var place, .., Panel { Children: [var strip] }, _, var edge] } cover, ..] })
@@ -390,11 +387,9 @@ static class Motion
         Start(cover, To(new Vector3(scale, scale, 1)), "Scale", duration);
         Start(cover, To(new Vector3(0, lift, 0)), "Translation", duration);
         Start(edge, To(rest ? 0 : 1), "Opacity", duration);
-        // The hover strip comes up from the cover's bottom edge, inside its clip, and goes back down out of it. At rest it
-        // is not there for the pointer either, and its Play with it.
-        var below = new Vector3(0, strip.ActualSize.Y, 0);
-        if (!rest && Placed.TryAdd(strip, strip)) strip.Translation = below;
-        Start(strip, To(rest ? below : Vector3.Zero), "Translation", duration);
+        // The hover strip shows where it is and does not move: its name lies on the name strip's, and a strip that came
+        // up from below drew the one across the other on its way. At rest it is not there for the pointer either, and
+        // its Play with it.
         Start(strip, To(rest ? 0 : 1), "Opacity", duration);
         strip.IsHitTestVisible = !rest;
         DropShadow? far = null;
