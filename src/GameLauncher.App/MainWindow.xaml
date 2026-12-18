@@ -365,8 +365,8 @@
                                               Background="{ThemeResource TileStripBrush}">
                                             <TextBlock Text="{x:Bind Name}" Style="{StaticResource TileStripName}" />
                                         </Grid>
-                                        <!-- The hover strip: under the pointer it comes up over the name strip from the
-                                             cover's bottom edge, clipped by its own corners, with the time played, when
+                                        <!-- The hover strip: under the pointer it shows over the name strip, without moving,
+                                             clipped by its own corners, with the time played, when
                                              the game was last played, Play for a game that is installed, and the name
                                              where the name strip has it. Hidden at rest, and Play with it: Play is no tab
                                              stop either, for Enter on the tile starts the game. -->
