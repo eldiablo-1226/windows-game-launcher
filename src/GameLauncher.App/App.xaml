@@ -41,6 +41,15 @@
             <x:Double x:Key="TileShadowFarOffset">10</x:Double>
             <x:Double x:Key="TileShadowDark">0.45</x:Double>
             <x:Double x:Key="TileShadowLight">0.16</x:Double>
+            <!-- The wide one of a tile is its glow, in the cover's colour, and reads as light, not as the tile's
+                 outline again: cast by a shape smaller than the tile by the inset on every side, and blurred wide,
+                 so that it has no edge to see and its corners are round. It lies below the tile's middle. The far
+                 shadow above is the one under a game page's cover. -->
+            <x:Double x:Key="TileGlowBlur">60</x:Double>
+            <x:Double x:Key="TileGlowOffset">22</x:Double>
+            <x:Double x:Key="TileGlowInset">18</x:Double>
+            <x:Double x:Key="TileGlowDark">1</x:Double>
+            <x:Double x:Key="TileGlowLight">0.36</x:Double>
             <CornerRadius x:Key="TileCornerRadius">8</CornerRadius>
 
             <!-- A cover still being decoded: a band of light sweeps its card, then rests a moment, and again. The band

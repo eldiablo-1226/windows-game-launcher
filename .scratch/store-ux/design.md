@@ -359,6 +359,11 @@ Glow:
 - The far `DropShadow.Color` (`Motion.cs:272-279`) goes back to black for each new game on recycle.
 - On first lift, `CoverTint.Of(cover)` (cached) recolours it, but only if the tile still shows that game.
 - High contrast: no shadow (the branch at `Motion.cs:255`).
+- Its shape (2026-12-19, the author's word: no outline to see, not square, the weight below the middle as
+  before): the caster is smaller than the tile by `TileGlowInset` on every side and its shadow is blurred by
+  `TileGlowBlur`, far wider than the far shadow's 24, so what shows past the tile is the blur's soft tail: a round
+  pool under the tile's lower edge that is gone at its corners. The far shadow's own numbers stay with the game
+  page's cover.
 
 Failed cover:
 - `Cover_ImageFailed` (`:536-545`) still finds the card whose first child is the name `TextBlock`. `CoverCard` keeps
