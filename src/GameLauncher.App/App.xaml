@@ -18,6 +18,8 @@
             <x:String x:Key="MotionPress">00:00:00.083</x:String>
             <x:String x:Key="MotionHover">00:00:00.167</x:String>
             <x:String x:Key="MotionPage">00:00:00.250</x:String>
+            <!-- A cover's flight from its tile into the game's page: longer than a page's own move, to be followed. -->
+            <x:String x:Key="MotionOpen">00:00:00.380</x:String>
             <!-- A page shown in place of another rises this far into place. The tiles of a list that has just loaded
                  rise a shorter way, one after another by the step; the last of them starts no later than the
                  limit, so a large window does not keep its last tiles waiting. -->

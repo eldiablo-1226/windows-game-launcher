@@ -32,6 +32,7 @@ static class Motion
     static readonly ConditionalWeakTable<GridViewItem, GridViewItem> Tracked = new(), Raised = new();
     static readonly float[] Ease = [.. Token<string>("MotionEase").Split(',').Select(n => float.Parse(n, CultureInfo.InvariantCulture))];
     static readonly TimeSpan Press = Duration("MotionPress"), HoverTime = Duration("MotionHover"), Page = Duration("MotionPage"),
+        Open = Duration("MotionOpen"),
         Stagger = Duration("MotionStagger"), StaggerLimit = Duration("MotionStaggerLimit"), ShimmerTime = Duration("MotionShimmer");
     static readonly Windows.UI.Color ShimmerDark = Token<Windows.UI.Color>("TileShimmerDark"),
         ShimmerLight = Token<Windows.UI.Color>("TileShimmerLight");
@@ -301,20 +302,40 @@ static class Motion
 
     /// <summary>
     /// A game's page opens: the card of the item's tile is taken, to fly into the page (CoverTo). The tile is to be
-    /// at rest. It flies the platform's own way, rising a little on its way.
+    /// at rest. It flies straight, not the platform's own way with a rise, and takes the time of an opening.
     /// </summary>
     public static void CoverFrom(ListViewBase grid, object item)
     {
         if (!Settings.AnimationsEnabled) return;
-        Configure();
-        grid.PrepareConnectedAnimation(Flight, item, Card);
+        Configure(opening: true);
+        if (grid.PrepareConnectedAnimation(Flight, item, Card) is { } flight)
+            flight.Configuration = new BasicConnectedAnimationConfiguration();
+    }
+
+    /// <summary>
+    /// The library gives its place to a game's page, or takes it back: it fades out under the page, which fades in to
+    /// be whole as the cover lands, and it fades in again when the page closes. Called before either is shown or
+    /// hidden. The fade out is the platform's own for an element that is hidden, set for this one hiding only.
+    /// </summary>
+    public static void Swap(UIElement library, UIElement page, bool opened)
+    {
+        var moves = Settings.AnimationsEnabled;
+        var leave = opened && moves ? To(0f) : null;
+        if (leave is not null) (leave.Target, leave.Duration) = ("Opacity", HoverTime);
+        ElementCompositionPreview.SetImplicitHideAnimation(library, leave);
+        // Without animations this sets the opacity all the same: a fade out leaves the library at none.
+        var fade = Compositor.CreateScalarKeyFrameAnimation();
+        if (moves) fade.InsertKeyFrame(0, 0);
+        fade.InsertKeyFrame(1, 1, Curve());
+        if (opened && moves) (fade.DelayTime, fade.DelayBehavior) = (Open - Page, AnimationDelayBehavior.SetInitialValueBeforeDelay);
+        Start(opened ? page : library, fade, "Opacity", opened ? Page : HoverTime);
     }
 
     /// <summary>The page goes back to the grid: its cover is taken, to fly straight back into its tile (CoverTo).</summary>
     public static void CoverFrom(UIElement cover)
     {
         if (!Settings.AnimationsEnabled) return;
-        Configure();
+        Configure(opening: false);
         // The basic flight rather than the platform's "direct" one, which keeps its own 150 ms and curve.
         ConnectedAnimationService.GetForCurrentView().PrepareToAnimate(Flight, cover).Configuration =
             new BasicConnectedAnimationConfiguration();
@@ -349,11 +370,14 @@ static class Motion
         flight.Cancel();
     }
 
-    // The platform's flights take the time of a page and the launcher's curve.
-    static void Configure()
+    // The platform's flights take the time of a page and the launcher's curve; the one that opens a page takes longer
+    // and starts softly, where the launcher's curve starts at full speed.
+    static void Configure(bool opening)
     {
         var service = ConnectedAnimationService.GetForCurrentView();
-        (service.DefaultDuration, service.DefaultEasingFunction) = (Page, Curve());
+        (service.DefaultDuration, service.DefaultEasingFunction) = opening
+            ? (Open, Compositor.CreateCubicBezierEasingFunction(new(0.2f, 0), new(0, 1)))
+            : (Page, Curve());
     }
 
     enum TileState { Rest, Up, Down }
