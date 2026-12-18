@@ -47,14 +47,12 @@
             <Color x:Key="TileShimmerDark">#14FFFFFF</Color>
             <Color x:Key="TileShimmerLight">#0F000000</Color>
 
-            <!-- The strips over a cover: its name, and under the pointer a taller strip with the time played and Play.
-                 Each is a shade that comes in from clear at its top, so that it has no hard edge, and is dark enough
-                 under the text for white to stand out on any picture: 55 % black at the name's top, and 60 % at the
-                 hover strip's first line, give white text at least 4.7 to 1 over a white cover. The text keeps clear
-                 of the shade's start by the strip's top padding; the name sits where both strips have it, so that
-                 the hover strip's own covers it exactly. -->
-            <Thickness x:Key="TileStripPadding">10,24,10,9</Thickness>
-            <Thickness x:Key="TileHoverStripPadding">10,20,10,9</Thickness>
+            <!-- The strips over a cover: its name, and under the pointer a taller one, with the name gone up and the
+                 time played and Play below it. Each has a shade that comes in from clear at its top, so that it has no
+                 hard edge, and is dark enough under the text for white to stand out on any picture: 55 % black at the
+                 name's top at rest, and 60 % at its top under the pointer, give white text at least 4.7 to 1 over a
+                 white cover. The text keeps clear of a shade's start by 24 at rest and by 20 under the pointer: the
+                 margins in the tile's template (MainWindow.xaml). -->
             <Style x:Key="TileStripName" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TileStripTextBrush}" />
                 <Setter Property="TextWrapping" Value="NoWrap" />
