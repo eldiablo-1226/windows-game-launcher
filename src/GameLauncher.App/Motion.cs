@@ -40,6 +40,8 @@ static class Motion
         PressedScale = Number("TilePressedScale"), NearBlur = Number("TileShadowNearBlur"),
         FarBlur = Number("TileShadowFarBlur"), FarOffset = Number("TileShadowFarOffset"),
         ShadowDark = Number("TileShadowDark"), ShadowLight = Number("TileShadowLight"),
+        GlowBlur = Number("TileGlowBlur"), GlowOffset = Number("TileGlowOffset"), GlowInset = Number("TileGlowInset"),
+        GlowDark = Number("TileGlowDark"), GlowLight = Number("TileGlowLight"),
         PageOffset = Number("PageEntranceOffset"), TileOffset = Number("TileEntranceOffset");
 
     // When the grid's list was last loaded, and how many of its tiles have come in since. The first list is the one
@@ -456,25 +458,26 @@ static class Motion
             layers = Compositor.CreateContainerVisual();
             layers.RelativeSizeAdjustment = Vector2.One;
             layers.Children.InsertAtTop(Caster(NearBlur, 1));
-            layers.Children.InsertAtTop(Caster(FarBlur, FarOffset));
+            layers.Children.InsertAtTop(Caster(GlowBlur, GlowOffset, GlowInset));
             ElementCompositionPreview.SetElementChildVisual(place, layers);
         }
-        var strength = tile.ActualTheme == ElementTheme.Light ? ShadowLight : ShadowDark;
+        var (shadow, glow) = tile.ActualTheme == ElementTheme.Light ? (ShadowLight, GlowLight) : (ShadowDark, GlowDark);
         var near = true;
         foreach (var caster in layers.Children)
         {
-            yield return ((DropShadow)((SpriteVisual)caster).Shadow, near ? strength / 2 : strength);
+            yield return ((DropShadow)((SpriteVisual)caster).Shadow, near ? shadow / 2 : glow);
             near = false;
         }
     }
 
-    // A shadow the size of its place, not showing yet.
-    static SpriteVisual Caster(float blur, float offset)
+    // A shadow the size of its place, or smaller by the inset on every side, not showing yet.
+    static SpriteVisual Caster(float blur, float offset, float inset = 0)
     {
         var drop = Compositor.CreateDropShadow();
         (drop.BlurRadius, drop.Offset, drop.Color, drop.Opacity) = (blur, new Vector3(0, offset, 0), Colors.Black, 0);
         var caster = Compositor.CreateSpriteVisual();
         (caster.RelativeSizeAdjustment, caster.Shadow) = (Vector2.One, drop);
+        (caster.Size, caster.Offset) = (new Vector2(-2 * inset), new Vector3(inset, inset, 0));
         return caster;
     }
 
