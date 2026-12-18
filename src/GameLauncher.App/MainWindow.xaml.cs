@@ -392,21 +392,26 @@ public sealed partial class MainWindow : Window
             {
                 reading.Complete();
             }
-            var refused = new List<string>();
-            foreach (var item in items)
-            {
-                var (file, failure) = await Task.Run(() => GameFile.Read(item.Path));
-                if (file is not null) await AddGame(file);
-                else refused.Add(string.Format(_strings.GetString($"AddFailed_{failure}"), Path.GetFileNameWithoutExtension(item.Name)));
-            }
-            if (refused.Count == 0) return;
-            AddFailedBar.Message = string.Join("\n", refused);
-            AddFailedBar.IsOpen = true;
+            await AddDropped(items);
         }
         finally
         {
             _dropping = false;
         }
+    }
+
+    async Task AddDropped(IReadOnlyList<IStorageItem> items)
+    {
+        var refused = new List<string>();
+        foreach (var item in items)
+        {
+            var (file, failure) = await Task.Run(() => GameFile.Read(item.Path));
+            if (file is not null) await AddGame(file);
+            else refused.Add(string.Format(_strings.GetString($"AddFailed_{failure}"), Path.GetFileNameWithoutExtension(item.Name)));
+        }
+        if (refused.Count == 0) return;
+        AddFailedBar.Message = string.Join("\n", refused);
+        AddFailedBar.IsOpen = true;
     }
 
     async Task AddGame(GameFile file)
