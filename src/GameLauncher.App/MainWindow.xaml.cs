@@ -35,6 +35,7 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         Motion.Watch(Content);
         Title = _strings.GetString("AppTitle/Text");
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "GameLauncher.ico")); // the taskbar's and Alt+Tab's
         ExtendsContentIntoTitleBar = true;
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall; // the window's buttons as high as the bar
         SetTitleBar(TitleBarArea);
