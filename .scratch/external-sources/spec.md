@@ -87,66 +87,160 @@ what it asks of Valve's servers (C1).
 The decided clarifications that bear on a criterion are named after it; see "Decided".
 
 Access and settings
-- [ ] 1. Settings has an Online sources section: a SteamGridDB key field, a RAWG key field, and a link beside each to
+- [x] 1. Settings has an Online sources section: a SteamGridDB key field, a RAWG key field, and a link beside each to
       where it is obtained. Every control has a name a screen reader announces. *(C13)*
-- [ ] 2. A key is checked when saved, with one request to its service, and its state shows beside it: working,
+      Evidence: Seen in the published build of `70abcc3`: the section, both fields, "Get a key" beside each, the
+      attribution's three links (`shots-15\07-settings-fake-keys.png`). UI Automation, which Narrator reads, names every
+      control in English and Russian (ticket 15's Comments; tickets 04, 16). Narrator itself: the author's step 9.
+- [x] 2. A key is checked when saved, with one request to its service, and its state shows beside it: working,
       refused, or could not be checked. *(C10)*
-- [ ] 3. Keys are stored DPAPI-encrypted for the current user; a test reads the stored bytes and does not find the key
+      Evidence: Live with `x`: "Checking…" then "Refused: save a new key" beside each, one request each in the log (401
+      from `www.steamgriddb.com /api/v2/search/autocomplete/key%20check%20…` and from `api.rawg.io /api/genres`).
+      `KeyTests`: `A_SteamGridDB_key_is_checked_with_one_search_for_a_made_up_name_and_the_key_alone`,
+      `A_RAWG_key_is_checked_with_one_request_for_its_genres_…`,
+      `A_SteamGridDB_key_with_no_answer_within_20_s_could_not_be_checked`. "Working" with real keys: the author's step
+      2.
+- [x] 3. Keys are stored DPAPI-encrypted for the current user; a test reads the stored bytes and does not find the key
       in them; no log line contains a key.
-- [ ] 4. With no key for a source, a test whose HTTP handler fails on any call to that source's hosts passes a full
+      Evidence: `KeyTests.Saved_keys_are_in_no_file_of_the_data_folder_in_UTF8_or_UTF16_…`,
+      `KeyTests.Neither_key_is_in_any_file_of_the_data_folder_the_logs_included_…`,
+      `OnlineFlowTests.No_file_holds_a_key_after_refused_keys_timeouts_and_a_crash`; the DPAPI round trip
+      `KeyTests.A_saved_key_reads_back_as_it_was_typed_…`. The check's log lines name no key.
+- [x] 4. With no key for a source, a test whose HTTP handler fails on any call to that source's hosts passes a full
       refresh and the opening of game pages; with no keys at all the launcher makes no request beyond today's.
       *(C1, C10)*
-- [ ] 5. SteamGridDB works with only its key (it finds Steam games by app id and other games by name); RAWG works with
+      Evidence: `OnlineFlowTests.A_library_gets_all_there_is_…` (step 1, no keys),
+      `WebTests.A_run_without_keys_makes_no_client_and_sends_nothing`,
+      `SteamStoreTests.Without_keys_the_store_and_Steams_picture_CDN_are_all_that_is_ever_asked`,
+      `SteamGridDbTests.Without_its_key_SteamGridDB_is_sent_nothing`,
+      `KeyTests.A_refused_or_unreadable_source_is_sent_nothing_at_the_next_start`. In the app: no keys, no SteamGridDB
+      or RAWG line, and one connection, to Valve's store, once Portal 2's page opened; with both keys refused the next
+      start had no online line, no connection and no notice (C10).
+- [x] 5. SteamGridDB works with only its key (it finds Steam games by app id and other games by name); RAWG works with
       only its key.
+      Evidence: `RawgTests.RAWG_works_on_its_own_key_and_nothing_is_sent_to_SteamGridDB`,
+      `SteamGridDbTests.A_game_added_by_hand_gets_a_cover_by_its_name_in_place_of_its_icon_without_RAWG`,
+      `SteamGridDbTests.With_a_RAWG_key_that_was_refused_a_game_gets_its_cover_by_its_own_name_…`. Live with both real
+      keys: gate 09; again in the author's steps 2-3.
 - [ ] 6. A refused key, a rate limit, a timeout or an unreachable service each show one notice for that source per
       session; the library, covers already kept, play and every other source keep working; the log names the cause.
       *(C12)*
+      Open until the author's step 11 (offline with keys). The tests pass:
+      `PassTests.With_every_host_unreachable_each_keyed_source_tells_once_…`,
+      `WebTests.Without_Retry_After_a_429_is_waited_out_1_s_then_2_s_and_the_third_stops_the_source_as…`,
+      `RawgTests.Any_other_401_and_a_403_stop_RAWG_…`,
+      `SteamGridDbTests.A_key_SteamGridDB_refuses_stops_it_for_the_run_…`. The page's bar for refused keys was seen in
+      the published build (`shots-15\08-doom-refresh-refused.png`), but a live notice of a source that stopped was never
+      seen in the published build: with fake keys nothing is sent.
 
 SteamGridDB artwork
-- [ ] 7. A game with no cover, or whose cover is its executable's icon, gets a 600×900 cover from SteamGridDB; a cover
+- [x] 7. A game with no cover, or whose cover is its executable's icon, gets a 600×900 cover from SteamGridDB; a cover
       the player chose is never replaced.
-- [ ] 8. A game with no hero art gets SteamGridDB's hero; for a Steam game, Steam's own hero (cache, then CDN) comes
+      Evidence: `SteamGridDbTests.A_game_added_by_hand_gets_a_cover_by_its_name_in_place_of_its_icon_without_RAWG`,
+      `CoverOriginTests.A_cover_the_player_changes_is_theirs_whatever_arrived_…`,
+      `LinkTests.The_players_own_cover_stays_through_every_command_and_SteamGridDB_is_asked_for_none`. Real covers: gate
+      09; the author's step 3.
+- [x] 8. A game with no hero art gets SteamGridDB's hero; for a Steam game, Steam's own hero (cache, then CDN) comes
       first and SteamGridDB only when Steam has none. Games added by hand show hero art on their page.
-- [ ] 9. Only static pictures; anything SteamGridDB marks NSFW, humour or epilepsy risk is excluded; of the rest the
+      Evidence: `HeroTests.A_game_added_by_hand_gets_the_best_hero_art_of_the_usual_size_from_SteamGridDB_once`,
+      `HeroTests.A_Steam_game_gets_SteamGridDBs_hero_art_by_its_app_id_once_Steams_CDN_says_it_has_none`,
+      `HeroTests.Hero_art_is_looked_for_in_Steams_cache_…`; a hand-added game's hero on its page with made-up art:
+      ticket 12, "Looked at in the app" 1 and 4. Real art: the author's step 5.
+- [x] 9. Only static pictures; anything SteamGridDB marks NSFW, humour or epilepsy risk is excluded; of the rest the
       highest-scored is taken.
-- [ ] 10. Every downloaded picture passes `Pictures.Check` before it is kept, and is kept as the launcher's own copy
+      Evidence: `SteamGridDbTests.Pictures_that_are_flagged_of_another_format_or_elsewhere_are_passed_over_befor…`.
+- [x] 10. Every downloaded picture passes `Pictures.Check` before it is kept, and is kept as the launcher's own copy
       so that later starts make no request for it.
+      Evidence: `SteamGridDbTests.A_picture_that_cannot_be_shown_or_is_over_the_cap_gives_way_to_the_next_of_thr…`,
+      `SteamGridDbTests.A_library_whose_covers_are_all_settled_asks_nothing_at_the_next_start_…`.
 
 Game information
-- [ ] 11. The game page shows description, genres, developer and release date when known; a field that is not known
+- [x] 11. The game page shows description, genres, developer and release date when known; a field that is not known
       is not shown (no "unknown" placeholders). The page of a game linked to RAWG links to the game's page there.
       *(C14, C17, C18)*
-- [ ] 12. A Steam game's description comes from the Steam store in the interface's language (English or Russian),
+      Evidence: `GenreTests.A_games_info_holds_only_what_is_known_and_its_link_as_its_rule_says`. In the app: Portal 2
+      has its description, genres and developer and no date line (C18); DOOM, unlinked and without keys, has no section
+      (`shots-15\03-portal2-nokeys.png`, `04-doom-nokeys.png`); no placeholder anywhere. The RAWG link on a linked
+      game's page: ticket 12, "Looked at in the app" 1; with real data, the author's step 5.
+- [x] 12. A Steam game's description comes from the Steam store in the interface's language (English or Russian),
       asked when its page is first opened in that language and kept; a game not from Steam shows RAWG's English
       description, marked as English for screen readers. *(C2)*
-- [ ] 13. Genre names show in the interface's language. *(C16)*
-- [ ] 14. A Genre button sits beside Sort; its menu lists the genres present in the library, Steam games' and other
+      Evidence: `SteamStoreTests.A_description_is_asked_for_once_in_each_language_…`,
+      `ResourceTests.The_Steam_store_is_asked_in_the_language_of_the_texts`. In the app: Portal 2's English store text,
+      and its Russian one after the language was set to Russian and the launcher started again
+      (`shots-15\11-portal2-ru.png`; log `Steam store description of "Portal 2" (russian): kept.`). RAWG's text marked
+      en-US: ticket 12, 9.
+- [x] 13. Genre names show in the interface's language. *(C16)*
+      Evidence: `ResourceTests.Every_text_is_there_in_both_languages`; in the app the Genre menu and Portal 2's genres
+      in Russian («Приключения, Экшен», `shots-15\10-genre-menu-ru.png`).
+- [x] 14. A Genre button sits beside Sort; its menu lists the genres present in the library, Steam games' and other
       games' in one list; choosing one filters the grid, combined with the current view, sort order and search; one item
       clears the filter. *(C16)*
-- [ ] 15. Filtering a 5,000-game library by genre shows its result without a visible pause and without stutter in the
+      Evidence: `GenreTests.Only_genres_some_game_has_are_listed_and_a_genre_filters_within_the_view_…`.
+      In the app: Genre beside Sort; its menu has "All genres" and the three genres present, sorted by their names in
+      English and in Russian; Adventure leaves Portal 2, Strategy Dota 2, "All genres" all nine
+      (`shots-15\02-genre-menu-nokeys.png`, `05-genre-adventure.png`, `10-genre-menu-ru.png`). A genre that goes clears
+      the filter: ticket 14's `shots-14` `09`, `41`. Games added by hand under one genre with Steam's: ticket 14's shots
+      and `SteamFactsTests.With_a_working_RAWG_key_…_one_genre_finds_both_kinds_of_game`; live, the author's step 4.
+- [x] 15. Filtering a 5,000-game library by genre shows its result without a visible pause and without stutter in the
       scroll that follows.
-- [ ] 16. A game already linked, and every game whose data was already fetched, causes no request at a later start.
-- [ ] 17. Refresh data on a game's page asks again for that game alone. *(C5, C8)*
+      Evidence: Ticket 14, `%TEMP%\GameLauncher.Benchmark\results.txt`, `--benchmark-steam` at 2026-12-18 21:52:45:
+      genre-ms=84, genre-frame-p95-ms=6.4, genre-frames-over-33ms=0, genre-frame-longest-ms=20.3. The run before it,
+      21:37:18, had one frame of 35.2 ms in the genre pass while someone used the machine;
+      `GenreTests.A_genre_filter_looks_each_game_up_by_the_primary_key_…`.
+- [x] 16. A game already linked, and every game whose data was already fetched, causes no request at a later start.
+      Evidence: `OnlineFlowTests.A_library_gets_all_there_is_from_the_first_start_with_keys_on_and_a_later_start…`,
+      `RawgTests.A_library_whose_games_were_all_asked_about_sends_nothing_at_the_next_start`,
+      `SteamGridDbTests.A_library_whose_covers_are_all_settled_asks_nothing_at_the_next_start_…`. In the app, Portal 2's
+      kept store text was shown again at later starts without a request.
+- [x] 17. Refresh data on a game's page asks again for that game alone. *(C5, C8)*
+      Evidence: `LinkTests.Refresh_data_matches_a_game_with_an_automatic_link_again_and_asks_about_no_other_game`,
+      `LinkTests.Refresh_data_keeps_a_link_the_player_chose_…`,
+      `LinkTests.Refresh_data_on_a_game_the_player_unlinked_sends_nothing_…`. In the app with refused keys: Refresh data
+      on DOOM sent nothing and said so on the page for both keys (`shots-15\08-doom-refresh-refused.png`). Live: the
+      author's steps 6 and 11.
 
 Game matching
-- [ ] 18. A Steam game's genres, developer and release date come from Steam's own files on this PC: no key, no request,
+- [x] 18. A Steam game's genres, developer and release date come from Steam's own files on this PC: no key, no request,
       no link, and no search by name. *(C14)*
-- [ ] 19. A game added by hand is linked to the RAWG entry whose name equals its own ignoring case, punctuation, ™/®
+      Evidence: `SteamFactsTests.With_no_key_and_every_host_failing_a_refresh_gives_Steam_games_their_genres_dev…` and
+      the file's 49 cases. In the app: the log `Steam's files gave the genres, developer or release date of 5 game(s)`,
+      and Portal 2's genres and developer with no key, no link and no link command.
+- [x] 19. A game added by hand is linked to the RAWG entry whose name equals its own ignoring case, punctuation, ™/®
       and a year in brackets at the end of RAWG's name; of several, the one with most ratings; with none equal, the
       first search result, if all the words of one of the two names are in the other. Otherwise it stays unlinked.
       *(C15, C19)*
-- [ ] 20. SteamGridDB finds a Steam game by its own app id, and a game added by hand by the name of the RAWG entry it is
+      Evidence: `MatchingTests.Of_the_games_found_with_its_name_the_one_with_most_ratings_is_linked_…`,
+      `MatchingTests.With_no_game_found_with_its_name_the_first_found_is_linked_when_its_name_is_alike`,
+      `MatchingTests.A_first_result_with_another_name_is_not_taken_…` and the normalisation theories. Live: gate 09.
+- [x] 20. SteamGridDB finds a Steam game by its own app id, and a game added by hand by the name of the RAWG entry it is
       linked to; without a RAWG key, by the game's own name. Of what it finds by a name, it takes what AC 19 would.
       *(C6, C11, C19)*
-- [ ] 21. Not this game, on the page of a game added by hand, opens a search of RAWG by name, listing results with their
+      Evidence: `SteamGridDbTests.The_cover_of_a_linked_game_follows_its_RAWG_entry_by_the_entrys_name_without_i…`,
+      `SteamGridDbTests.A_first_game_found_with_another_name_is_not_taken_and_there_is_no_cover_for_good`,
+      `SteamGridDbTests.A_game_added_by_hand_gets_a_cover_by_its_name_…_without_RAWG`; a Steam game by its app id:
+      `HeroTests.A_Steam_game_gets_SteamGridDBs_hero_art_by_its_app_id_…`.
+- [x] 21. Not this game, on the page of a game added by hand, opens a search of RAWG by name, listing results with their
       release year; choosing one relinks the game and replaces the data that came from the old link (art from
       SteamGridDB included, never art the player chose); Unlink removes the external data and the link. *(C4, C9)*
-- [ ] 22. Linking never changes the game's name in the library.
+      Evidence: `LinkTests.A_search_finds_RAWGs_games_in_its_order_each_with_the_year_it_came_out_…`,
+      `LinkTests.A_game_the_player_links_has_the_data_and_the_art_of_the_game_they_chose_and_its_own_n…`,
+      `LinkTests.An_unlinked_game_has_its_icon_again_and_nothing_of_its_link_…`. The dialog with made-up answers: ticket
+      13; in the published build with the refused key, its bar (`shots-15\09-dialog-refused.png`). Live: the author's
+      step 6.
+- [x] 22. Linking never changes the game's name in the library.
+      Evidence: `MatchingTests.Linking_never_changes_the_games_name`,
+      `LinkTests.A_game_the_player_links_…_and_its_own_name`.
 
 Whole feature
-- [ ] 23. With 5,000 games and keys set, the window is on screen within 1 s (never later than 2 s) and the scroll
+- [x] 23. With 5,000 games and keys set, the window is on screen within 1 s (never later than 2 s) and the scroll
       benchmark shows no stutter: one benchmark run, as `light-verification` asks.
-- [ ] 24. Every behaviour above is testable without the interface: Core tests with fake HTTP handlers.
+      Evidence: Ticket 14, `--benchmark` at 2026-12-18 21:53:19 (keys set, 5,000 games, the library migrated to 9 in
+      that run): first-frame-ms=417, frame-p95-ms=6.7, frames-over-33ms=0, looking-frame-p95-ms=18.5,
+      hover-frame-p95-ms=7.9; and `--benchmark-steam` at 21:52:45: first-frame-ms=421, frame-p95-ms=6.4,
+      frames-over-33ms=0. Every budget met.
+- [x] 24. Every behaviour above is testable without the interface: Core tests with fake HTTP handlers.
+      Evidence: 850 Core tests with fake HTTP handlers (`FakeWeb`), all passing on `70abcc3` (2026-12-18, ticket 15).
 
 ## Decided
 

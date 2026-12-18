@@ -1262,7 +1262,7 @@ games, a fake world:
 | 19 | Core: a wrong SteamGridDB key is never called working | done | 12 |
 | 13 | App: the link dialog | done | 12, 19 |
 | 14 | App: Genre button, benchmark online world | done | 08, 12, 13, 17 |
-| 15 | The check pass | ready-for-agent, then ready-for-human | every other one but 07 |
+| 15 | The check pass | ready-for-human: the agent part done 2026-12-18, the author's part left | every other one but 07 |
 
 **Documents to update**
 - `PRODUCT.md`: `:47`, `:49-59` (`:54`, `:58`), `:64` (ticket 01); RAWG and Steam's own files in `:47`, `:58`, `:59`
@@ -1600,3 +1600,6 @@ rule and one link stamp; everything is tested in Core with fake handlers.
 - 2026-12-18, ticket 14: "The benchmark": how its runs were done and counted, and that a busy machine, not the code,
   made the first runs after the change miss. The Genre button's order goes by the interface's language, as "App
   Changes" says of the names; a look at the library asks for the genres only when its view finds nothing.
+- 2026-12-18, ticket 15 (agent part): "Tickets": 15 is ready for the author. "Agent Runs of the App": nothing changed;
+  the check found that Settings shows the real Steam's folder on a seeded folder, read from the registry at every start
+  (ticket 15's Comments, finding 1), and that a guard cannot give back a foreground nobody had. No code changed.
