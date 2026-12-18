@@ -318,8 +318,10 @@ Strips:
   words the page uses (`GamePage.xaml.cs:98`).
 
 Cover flight (AC 13):
-- The flight into the page is never seen with the tile's strips: `ShowGame` collapses the library in the same pass
-  (`MainWindow.xaml.cs:357-358`). Only the flight back needs them hidden.
+- The flight into the page is straight and takes `MotionOpen` (380 ms), with a soft start; the library fades out
+  under the page (`Motion.Swap`, the platform's hide animation, `MotionHover`), and the page fades in to be whole as
+  the cover lands. The author's choice out of five ways shown, 2026-12-18. The tile fades with the library, strips
+  and all, while its cover flies; the flight back needs the strips hidden.
 - `Motion.CoverTo(grid, item)` (`Motion.cs:203`) sets the target tile's two strips to opacity 0 before
   `TryStartConnectedAnimationAsync`. It restores them on the flight's `Completed`, and explicitly when the start
   returns false and right after `flight.Cancel()` (`Motion.cs:212`), without counting on `Completed` after a cancel.

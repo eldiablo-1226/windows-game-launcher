@@ -565,6 +565,7 @@ public sealed partial class MainWindow : Window
         if (GameView is null) return; // no game has been opened yet
         if (game is not null) GameView.Show(game);
         var shown = game is not null;
+        if (shown != (GameView.Visibility == Visibility.Visible)) Motion.Swap(LibraryView, GameView, shown);
         GameView.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
         LibraryView.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
         UpdateBack();
