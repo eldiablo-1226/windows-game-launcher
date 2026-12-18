@@ -334,9 +334,14 @@
                                                        Style="{StaticResource SubtitleTextBlockStyle}"
                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                             <Border />
-                                            <Image x:Phase="1" Stretch="UniformToFill" ImageOpened="Cover_ImageOpened" ImageFailed="Cover_ImageFailed"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                   Source="{x:Bind local:LibraryViewModel.CoverPicture(Cover, CoverIsIcon)}" />
+                                            <!-- The cover ends one unit inside the card's edge, with corners of its own. Cut by the card's
+                                                 corners, its half-covered pixels there were covered only by half of the shade and of the
+                                                 stroke on them, and a light cover showed as a rim round the lower corners. -->
+                                            <Border Margin="1" CornerRadius="7">
+                                                <Image x:Phase="1" Stretch="UniformToFill" ImageOpened="Cover_ImageOpened" ImageFailed="Cover_ImageFailed"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       Source="{x:Bind local:LibraryViewModel.CoverPicture(Cover, CoverIsIcon)}" />
+                                            </Border>
                                             <Viewbox MaxWidth="96" MaxHeight="96" StretchDirection="DownOnly">
                                                 <Image x:Phase="1" Stretch="None" ImageFailed="Cover_ImageFailed"
                                                        Source="{x:Bind local:LibraryViewModel.IconPicture(Cover, CoverIsIcon)}" />
