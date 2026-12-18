@@ -130,12 +130,12 @@ static class Motion
         Shimmer(tile, game.Cover is not null && !game.CoverIsIcon);
     }
 
-    /// <summary>A tile's name strip and hover strip, shown or hidden together: hidden while a cover flies back into
-    /// the tile (CoverTo).</summary>
+    /// <summary>A tile's strips, the name and what the pointer brings with it, shown or hidden: hidden while a cover
+    /// flies back into the tile (CoverTo).</summary>
     public static void Strips(GridViewItem tile, bool shown)
     {
-        if (tile.ContentTemplateRoot is Panel { Children: [Panel { Children: [.., var name, var hover, _, _] }, ..] })
-            name.Opacity = hover.Opacity = shown ? 1 : 0;
+        if (tile.ContentTemplateRoot is Panel { Children: [Panel { Children: [.., var strips, _, _] }, ..] })
+            strips.Opacity = shown ? 1 : 0;
         else Debug.Assert(false, "The tile's template has no strips.");
     }
 
@@ -362,13 +362,20 @@ static class Motion
     static bool Hovers(PointerRoutedEventArgs e) => e.Pointer.PointerDeviceType != PointerDeviceType.Touch;
 
     // The cover of a tile is the first child of its template: a panel of the shadow's place, the card, its labels,
-    // the name strip, the hover strip (Children[^3]), the ring and the bright edge, in that order (see the item
-    // template in MainWindow.xaml). The hover strip is a clip of the cover's corners round the strip that fades.
+    // the strips (Children[^3]), the ring and the bright edge, in that order (see the item template in
+    // MainWindow.xaml). The strips are the shade at rest, the shade under the pointer, the row with the time played
+    // and Play, and the name.
     static void Lift(GridViewItem tile, TileState state, TimeSpan? time = null)
     {
-        if (tile.ContentTemplateRoot is not Panel { Children: [Panel { Children: [var place, .., Panel { Children: [var strip] }, _, var edge] } cover, ..] })
+        if (tile.ContentTemplateRoot is not Panel
+            {
+                Children: [Panel
+                {
+                    Children: [var place, .., Panel { Children: [_, var shade, FrameworkElement row, FrameworkElement name] }, _, var edge],
+                } cover, ..],
+            })
         {
-            Debug.Assert(false, "The tile's template has no cover, hover strip or edge.");
+            Debug.Assert(false, "The tile's template has no cover, strips or edge.");
             return;
         }
         var rest = state == TileState.Rest;
@@ -387,11 +394,17 @@ static class Motion
         Start(cover, To(new Vector3(scale, scale, 1)), "Scale", duration);
         Start(cover, To(new Vector3(0, lift, 0)), "Translation", duration);
         Start(edge, To(rest ? 0 : 1), "Opacity", duration);
-        // The hover strip shows where it is and does not move: its name lies on the name strip's, and a strip that came
-        // up from below drew the one across the other on its way. At rest it is not there for the pointer either, and
-        // its Play with it.
-        Start(strip, To(rest ? 0 : 1), "Opacity", duration);
-        strip.IsHitTestVisible = !rest;
+        // The name goes up by the row's height and the room between them, and the row shows where the name was, below
+        // it: the two change places, and there is one name, so no text lies on another on the way. The row does not
+        // move as it shows; it is put there by a transform a click on Play goes by, set anew only for a tile whose
+        // name or row has another height than the last time. At rest the row is not there for the pointer either.
+        var between = (float)name.Margin.Top;
+        if (!rest && row.RenderTransform is TranslateTransform put && put.Y != name.ActualSize.Y + between)
+            put.Y = name.ActualSize.Y + between;
+        Start(name, To(rest ? Vector3.Zero : new Vector3(0, -(row.ActualSize.Y + between), 0)), "Translation", duration);
+        Start(shade, To(rest ? 0 : 1), "Opacity", duration);
+        Start(row, To(rest ? 0 : 1), "Opacity", duration);
+        row.IsHitTestVisible = !rest;
         DropShadow? far = null;
         foreach (var (drop, strength) in Shadows(place, tile, state))
         {
