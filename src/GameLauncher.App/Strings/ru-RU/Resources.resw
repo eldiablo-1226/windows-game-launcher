@@ -54,6 +54,8 @@
   <data name="GameFailure_NameMissing" xml:space="preserve"><value>Введите название.</value></data>
   <data name="GameFailure_WorkingFolderNotFound" xml:space="preserve"><value>Папка не найдена. Укажите полный путь к существующей папке или оставьте поле пустым — тогда будет использована папка исполняемого файла.</value></data>
   <data name="GameFailure_AlreadyInLibrary" xml:space="preserve"><value>Этот файл уже использует другая игра в библиотеке.</value></data>
+  <data name="AddFailed_NotAProgram" xml:space="preserve"><value>Не удалось добавить «{0}»: это не программа (.exe) и не ярлык программы.</value></data>
+  <data name="AddFailed_SteamGame" xml:space="preserve"><value>«{0}» — игра Steam. Установленные игры Steam появляются здесь сами: если её нет, нажмите «Обновить».</value></data>
   <data name="PlayMenuItem.Text" xml:space="preserve"><value>Играть</value></data>
   <data name="AddFavoriteMenuItem.Text" xml:space="preserve"><value>Добавить в избранное</value></data>
   <data name="RemoveFavoriteMenuItem.Text" xml:space="preserve"><value>Убрать из избранного</value></data>
@@ -182,7 +184,7 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="GenreButton_Chosen" xml:space="preserve"><value>Жанр: {0}</value></data>
   <data name="GenreAll" xml:space="preserve"><value>Все жанры</value></data>
   <data name="EmptyLibraryTitle.Text" xml:space="preserve"><value>Библиотека пуста</value></data>
-  <data name="EmptyLibraryHint.Text" xml:space="preserve"><value>Добавьте игру, выбрав её исполняемый файл. Установленные игры Steam появляются здесь сами.</value></data>
+  <data name="EmptyLibraryHint.Text" xml:space="preserve"><value>Добавьте игру, выбрав её исполняемый файл, или перетащите сюда этот файл либо ярлык. Установленные игры Steam появляются здесь сами.</value></data>
   <data name="EmptyAddGameButton.Content" xml:space="preserve"><value>Добавить игру</value></data>
   <data name="Steam_FoundNoGames" xml:space="preserve"><value>Steam найден в папке {0}, установленных игр в нём нет.</value></data>
   <data name="Steam_NotFound" xml:space="preserve"><value>Steam на этом компьютере не найден.</value></data>

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using GameLauncher.Core;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
@@ -11,6 +12,8 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.ApplicationModel.Resources;
 using Microsoft.Windows.Storage.Pickers;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
 using Windows.System;
 
 namespace GameLauncher.App;
@@ -21,6 +24,7 @@ public sealed partial class MainWindow : Window
     Action<Game>? _afterMenu; // what the item chosen in a tile's menu does, once the menu has closed
     bool _minimizedForGame; // the window went down for a game, and the keyboard is to be back on its tile
     PointerPoint? _press; // the latest press on the grid: the first of a double-click, when it opens a page
+    bool _dropping; // what was dropped is being added: one dialog at a time
     double _gridOffset; // where the grid was scrolled to when a game's page took its place
 
     public LibraryViewModel ViewModel { get; }
@@ -354,11 +358,67 @@ public sealed partial class MainWindow : Window
         var picker = new FileOpenPicker(AppWindow.Id);
         picker.FileTypeFilter.Add(".exe");
         var file = await picker.PickSingleFileAsync();
-        if (file is null) return;
+        if (file is not null) await AddGame(new(file.Path, Library.SuggestName(file.Path)));
+    }
 
+    // Programs and shortcuts dragged here from the desktop or a folder: each is a game to add, asked about in turn.
+    // What they are is told only once they are dropped, for reading them takes the disk.
+    void Library_DragOver(object sender, DragEventArgs e)
+    {
+        if (_dropping || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        e.AcceptedOperation = DataPackageOperation.Copy; // never Move: the file stays where it is
+        e.DragUIOverride.Caption = _strings.GetString("AddGameButton/Label");
+    }
+
+    async void Library_Drop(object sender, DragEventArgs e)
+    {
+        if (_dropping || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        _dropping = true;
+        try
+        {
+            AddFailedBar.IsOpen = false;
+            // The program dragged from waits until the files are read off the drag, and no longer: not for the dialogs.
+            var reading = e.GetDeferral();
+            IReadOnlyList<IStorageItem> items;
+            try
+            {
+                items = await e.DataView.GetStorageItemsAsync();
+            }
+            catch (Exception failure) when (failure is COMException or IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                return; // gone since it was dragged, or not a file after all: nothing to add, and nothing to name
+            }
+            finally
+            {
+                reading.Complete();
+            }
+            await AddDropped(items);
+        }
+        finally
+        {
+            _dropping = false;
+        }
+    }
+
+    async Task AddDropped(IReadOnlyList<IStorageItem> items)
+    {
+        var refused = new List<string>();
+        foreach (var item in items)
+        {
+            var (file, failure) = await Task.Run(() => GameFile.Read(item.Path));
+            if (file is not null) await AddGame(file);
+            else refused.Add(string.Format(_strings.GetString($"AddFailed_{failure}"), Path.GetFileNameWithoutExtension(item.Name)));
+        }
+        if (refused.Count == 0) return;
+        AddFailedBar.Message = string.Join("\n", refused);
+        AddFailedBar.IsOpen = true;
+    }
+
+    async Task AddGame(GameFile file)
+    {
         // An added game is selected, and the keyboard goes to its tile: the empty library's own button is gone. The
         // tile is brought into view first, the least way: one far down the grid has not been made yet.
-        if (await Ask(new GameDialog(AppWindow.Id, file.Path, Library.SuggestName(file.Path), dialog =>
+        if (await Ask(new GameDialog(AppWindow.Id, file, dialog =>
                 ViewModel.AddGame(dialog.Executable, dialog.GameName, dialog.CoverImage, dialog.Arguments, dialog.WorkingFolder))
             { XamlRoot = Content.XamlRoot }) == ContentDialogResult.Primary)
         {
