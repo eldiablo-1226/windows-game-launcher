@@ -30,8 +30,9 @@
         <Grid x:Name="TitleBarArea" SizeChanged="TitleBar_SizeChanged">
             <StackPanel x:Name="TitleStart" Orientation="Horizontal" HorizontalAlignment="Left" Margin="2,0,0,0"
                         SizeChanged="TitleBar_SizeChanged">
+                <!-- As wide as the rail's items below it and over them, not the style's 40 in the window's corner. -->
                 <Button x:Name="BackButton" x:Uid="BackButton" Style="{StaticResource TitleBarBackButtonStyle}"
-                        Visibility="Collapsed" IsEnabled="False" Click="BackButton_Click" />
+                        Width="64" Margin="3,2,0,2" Visibility="Collapsed" IsEnabled="False" Click="BackButton_Click" />
                 <Button x:Name="PaneButton" x:Uid="PaneButton" Style="{StaticResource TitleBarPaneToggleButtonStyle}"
                         Visibility="Collapsed" Click="PaneButton_Click" />
                 <TextBlock x:Name="AppTitle" x:Uid="AppTitle" Margin="14,0,0,0" VerticalAlignment="Center"
