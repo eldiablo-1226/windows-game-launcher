@@ -132,11 +132,14 @@ static class Motion
     }
 
     /// <summary>A tile's strips, the name and what the pointer brings with it, shown or hidden: hidden while a cover
-    /// flies back into the tile (CoverTo).</summary>
-    public static void Strips(GridViewItem tile, bool shown)
+    /// flies back into the tile (CoverTo), and shown softly once it has landed, not at once.</summary>
+    public static void Strips(GridViewItem tile, bool shown, bool softly = false)
     {
         if (tile.ContentTemplateRoot is Panel { Children: [Panel { Children: [.., var strips, _, _] }, ..] })
+        {
+            strips.OpacityTransition = softly && Settings.AnimationsEnabled ? new ScalarTransition { Duration = Page } : null;
             strips.Opacity = shown ? 1 : 0;
+        }
         else Debug.Assert(false, "The tile's template has no strips.");
     }
 
@@ -253,7 +256,8 @@ static class Motion
     /// The far shadow of a raised tile, at the strength it has when the tile is up, under the game page's cover: the
     /// one element of the page that stands above its layer. Made in the shadow's place, a panel behind the cover; its
     /// strength follows the theme of the owner. When the page opens it fades in once the cover has landed: before
-    /// that it would lie where no cover is yet. None with high contrast.
+    /// that it would lie where no cover is yet. It comes evenly and slowly: by the launcher's curve, which starts at
+    /// full speed, it was there at once. None with high contrast.
     /// </summary>
     public static void Raise(UIElement place, FrameworkElement owner, bool opening)
     {
@@ -267,10 +271,10 @@ static class Motion
         var strength = owner.ActualTheme == ElementTheme.Light ? ShadowLight : ShadowDark;
         var appear = Compositor.CreateScalarKeyFrameAnimation();
         if (opening) appear.InsertKeyFrame(0, 0);
-        appear.InsertKeyFrame(1, strength, Curve());
+        appear.InsertKeyFrame(1, strength, opening ? Compositor.CreateLinearEasingFunction() : Curve());
         if (opening && Settings.AnimationsEnabled)
             (appear.DelayTime, appear.DelayBehavior) = (Open, AnimationDelayBehavior.SetInitialValueBeforeDelay);
-        caster.Shadow.StartAnimation("Opacity", Timed(appear, opening ? Page : TimeSpan.Zero));
+        caster.Shadow.StartAnimation("Opacity", Timed(appear, opening ? Open : TimeSpan.Zero));
     }
 
     /// <summary>The grid has been given a new list: the tiles it shows first rise into place.</summary>
@@ -365,7 +369,7 @@ static class Motion
             if (grid.ContainerFromItem(item) is GridViewItem tile)
             {
                 Strips(tile, false);
-                flight.Completed += (_, _) => Strips(tile, true);
+                flight.Completed += (_, _) => Strips(tile, true, softly: true);
                 if (await grid.TryStartConnectedAnimationAsync(flight, item, Card)) return;
                 Strips(tile, true);
             }
