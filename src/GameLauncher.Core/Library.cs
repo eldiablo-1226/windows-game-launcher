@@ -280,8 +280,7 @@ public sealed partial class Library : IDisposable
         ALTER TABLE games ADD COLUMN imported_last_played INTEGER
         """,
         // What the online sources found (Library.Online.cs); UndoSchema9 takes it out again for an earlier launcher.
-        // The one exception to the rule above: it may be amended until external-sources ticket 15 closes, because no
-        // real library is migrated before then. After that, the rule holds for it as for the others.
+        // Frozen like the others since 2026-12-19, when the launcher was installed for the author's real library.
         """
         -- Where a cover came from: SteamGridDB's alone gives way when the link changes or the store's own cover arrives.
         ALTER TABLE games ADD COLUMN cover_from_sgdb INTEGER NOT NULL DEFAULT 0;
