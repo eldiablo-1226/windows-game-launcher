@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using GameLauncher.Core;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
@@ -383,6 +384,10 @@ public sealed partial class MainWindow : Window
             {
                 items = await e.DataView.GetStorageItemsAsync();
             }
+            catch (Exception failure) when (failure is COMException or IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                return; // gone since it was dragged, or not a file after all: nothing to add, and nothing to name
+            }
             finally
             {
                 reading.Complete();
@@ -392,7 +397,7 @@ public sealed partial class MainWindow : Window
             {
                 var (file, failure) = await Task.Run(() => GameFile.Read(item.Path));
                 if (file is not null) await AddGame(file);
-                else refused.Add(string.Format(_strings.GetString($"AddFailed_{failure}"), Path.GetFileNameWithoutExtension(item.Path)));
+                else refused.Add(string.Format(_strings.GetString($"AddFailed_{failure}"), Path.GetFileNameWithoutExtension(item.Name)));
             }
             if (refused.Count == 0) return;
             AddFailedBar.Message = string.Join("\n", refused);
