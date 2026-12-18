@@ -252,7 +252,8 @@ static class Motion
     /// <summary>
     /// The far shadow of a raised tile, at the strength it has when the tile is up, under the game page's cover: the
     /// one element of the page that stands above its layer. Made in the shadow's place, a panel behind the cover; its
-    /// strength follows the theme of the owner. It fades in with the page when it opens. None with high contrast.
+    /// strength follows the theme of the owner. When the page opens it fades in once the cover has landed: before
+    /// that it would lie where no cover is yet. None with high contrast.
     /// </summary>
     public static void Raise(UIElement place, FrameworkElement owner, bool opening)
     {
@@ -267,6 +268,8 @@ static class Motion
         var appear = Compositor.CreateScalarKeyFrameAnimation();
         if (opening) appear.InsertKeyFrame(0, 0);
         appear.InsertKeyFrame(1, strength, Curve());
+        if (opening && Settings.AnimationsEnabled)
+            (appear.DelayTime, appear.DelayBehavior) = (Open, AnimationDelayBehavior.SetInitialValueBeforeDelay);
         caster.Shadow.StartAnimation("Opacity", Timed(appear, opening ? Page : TimeSpan.Zero));
     }
 
