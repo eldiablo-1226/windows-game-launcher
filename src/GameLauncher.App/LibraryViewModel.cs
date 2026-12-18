@@ -717,10 +717,15 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         Volatile.Write(ref _changesQueued, 0); // before the look: a change that comes during it queues the next
         if (_closed) return; // queued before the window closed
-        // A genre that has gone is seen here, and not once the grid has shown that it finds nothing and lost the keyboard.
-        if (Genre is not null && _library.GetGenres().All(genre => genre.Id != Genre)) Genre = null;
         var selected = Selected?.Id;
         var games = _library.GetGames(Search, Sort, ShowNotInstalled, View, Genre);
+        // A genre that has gone is seen here, and not once the grid has shown that it finds nothing and lost the keyboard.
+        // Only a view that finds nothing can have lost its genre: the library is not asked for its genres at every look.
+        if (games.Count == 0 && Genre is not null && _library.GetGenres().All(genre => genre.Id != Genre))
+        {
+            Genre = null;
+            games = _library.GetGames(Search, Sort, ShowNotInstalled, View, Genre);
+        }
 
         var latest = games.ToDictionary(game => game.Id);
         for (var i = Games.Count - 1; i >= 0; i--)
