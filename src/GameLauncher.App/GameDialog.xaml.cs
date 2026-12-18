@@ -20,13 +20,13 @@ public sealed partial class GameDialog : ContentDialog
     string? _shownCover; // the last picture the preview could show; null for none
 
     /// <param name="save">Hands the dialog's details to the library, and returns its refusal if it refuses.</param>
-    public GameDialog(WindowId window, string executable, string name, Func<GameDialog, ManualGameFailure?> save)
+    public GameDialog(WindowId window, GameFile file, Func<GameDialog, ManualGameFailure?> save)
     {
         _window = window;
         _save = save;
         InitializeComponent();
-        ExecutableBox.Text = executable;
-        NameBox.Text = name;
+        (ExecutableBox.Text, NameBox.Text) = (file.Executable, file.Name);
+        (ArgumentsBox.Text, WorkingFolderBox.Text) = (file.Arguments, file.WorkingFolder);
         // Enter held down counts once, as in LinkDialog: held on Cancel, it would add the game.
         PreviewKeyDown += (_, e) => e.Handled |= e.Key == VirtualKey.Enter && e.KeyStatus.WasKeyDown;
     }

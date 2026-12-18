@@ -54,6 +54,8 @@
   <data name="GameFailure_NameMissing" xml:space="preserve"><value>Enter a name.</value></data>
   <data name="GameFailure_WorkingFolderNotFound" xml:space="preserve"><value>This folder was not found. Enter the full path of a folder that exists, or leave the field empty to use the folder of the executable file.</value></data>
   <data name="GameFailure_AlreadyInLibrary" xml:space="preserve"><value>Another game in the library already uses this file.</value></data>
+  <data name="AddFailed_NotAProgram" xml:space="preserve"><value>Could not add {0}: it is not a program (.exe) or a shortcut to one.</value></data>
+  <data name="AddFailed_SteamGame" xml:space="preserve"><value>{0} is a Steam game. Installed Steam games appear here on their own: if it is not there, press Refresh.</value></data>
   <data name="PlayMenuItem.Text" xml:space="preserve"><value>Play</value></data>
   <data name="AddFavoriteMenuItem.Text" xml:space="preserve"><value>Add to favorites</value></data>
   <data name="RemoveFavoriteMenuItem.Text" xml:space="preserve"><value>Remove from favorites</value></data>
@@ -182,7 +184,7 @@ Logs: {1}</value></data>
   <data name="GenreButton_Chosen" xml:space="preserve"><value>Genre: {0}</value></data>
   <data name="GenreAll" xml:space="preserve"><value>All genres</value></data>
   <data name="EmptyLibraryTitle.Text" xml:space="preserve"><value>The library is empty</value></data>
-  <data name="EmptyLibraryHint.Text" xml:space="preserve"><value>Add a game by choosing its executable file. Installed Steam games appear here on their own.</value></data>
+  <data name="EmptyLibraryHint.Text" xml:space="preserve"><value>Add a game by choosing its executable file, or drag the file or a shortcut to it here. Installed Steam games appear here on their own.</value></data>
   <data name="EmptyAddGameButton.Content" xml:space="preserve"><value>Add game</value></data>
   <data name="Steam_FoundNoGames" xml:space="preserve"><value>Steam was found in {0}, with no games installed.</value></data>
   <data name="Steam_NotFound" xml:space="preserve"><value>Steam was not found on this PC.</value></data>
