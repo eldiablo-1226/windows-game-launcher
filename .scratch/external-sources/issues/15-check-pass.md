@@ -255,3 +255,10 @@ Nothing in the feature was found wrong, so nothing was mended. No migration was 
   - 9: AC 1 and Narrator.
 - The page's bar says "The RAWG key was refused. Check it in Settings."; Settings says "Refused: save a new key". Both
   are by design.
+
+### Installed for the author (2026-12-19)
+
+At the author's word the published build of `e8d6bf8` was copied to `%LOCALAPPDATA%\Programs\GameLauncher`, with a Start
+menu shortcut, and the two encrypted keys were carried from `C:\Temp\gl-final` into the author's own library, then at
+schema 8 (a copy from before is beside it, `library.before-keys-*.db`). Its first start migrates that library, so
+migration 9 is frozen from now on, before this ticket closes. The author part is still open.
