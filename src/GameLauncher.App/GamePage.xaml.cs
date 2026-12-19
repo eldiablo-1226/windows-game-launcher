@@ -177,7 +177,7 @@ public sealed partial class GamePage : UserControl
         // The cover of another game is not to be seen here, not for a frame (PutCover).
         if (Game?.Id != game.Id) CoverImage.Source = CoverPreview.Source = null;
         Game = game;
-        NameBlock.Text = NameOnCard.Text = game.Name;
+        NameBlock.Text = game.Name;
         AutomationProperties.SetName(Scroller, game.Name);
         AutomationProperties.SetName(CoverImage, game.Name);
         AutomationProperties.SetName(IconImage, game.Name);
@@ -213,7 +213,8 @@ public sealed partial class GamePage : UserControl
         _cover = (game.Cover, game.CoverIsIcon);
         PutCover(CoverImage, game.CoverIsIcon ? null : game.Cover, 300);
         Put(IconImage, LibraryViewModel.IconPicture(game.Cover, game.CoverIsIcon));
-        NameOnCard.Visibility = LibraryViewModel.NameInPlaceOfCover(game.Cover);
+        PlainCard.Visibility = LibraryViewModel.PlainShown(game.Cover, game.CoverIsIcon);
+        NoCoverSign.Visibility = LibraryViewModel.SignShown(game.Cover);
         if (game.Manual is not null) ShowCoverChoice(game);
     }
 
@@ -759,7 +760,7 @@ public sealed partial class GamePage : UserControl
     }
 
     // A picked file that is no picture is not saved: the preview goes back to the saved cover, and the page says so. A
-    // saved cover that cannot be shown any more leaves the preview empty, as its card shows the name.
+    // saved cover that cannot be shown any more leaves the preview empty, as it does its card.
     void CoverPreview_ImageFailed(object sender, ExceptionRoutedEventArgs e)
     {
         if (_pickedCover is null)
@@ -818,8 +819,9 @@ public sealed partial class GamePage : UserControl
         }
     }
 
-    // A cover whose file is gone, or is no picture any more, would leave the card empty: the name takes its place.
-    void Cover_ImageFailed(object sender, ExceptionRoutedEventArgs e) => NameOnCard.Visibility = Visibility.Visible;
+    // A cover whose file is gone, or is no picture any more, would leave the card empty: it is as for a game without one.
+    void Cover_ImageFailed(object sender, ExceptionRoutedEventArgs e) =>
+        PlainCard.Visibility = NoCoverSign.Visibility = Visibility.Visible;
 
     static bool Within(object source, DependencyObject ancestor)
     {

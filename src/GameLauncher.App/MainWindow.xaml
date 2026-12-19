@@ -354,7 +354,7 @@
                                       AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, TimePlayed, LastPlayed, Installed, Favorite, RunState)}">
                                     <!-- A neutral card, and on it one of three: a cover that fills it, cropped around
                                          its middle; the icon of the game at its own size, never stretched to the
-                                         card; or the name of a game that has neither, or whose picture cannot be
+                                         card; or a sign, for a game that has neither, or whose picture cannot be
                                          shown. The text of a tile comes first and its picture in a later phase, so
                                          a tile that is scrolled past quickly never decodes one; until a cover is
                                          decoded, a band of light sweeps the card (Motion.Shimmer). The card's stroke
@@ -375,16 +375,15 @@
                                     <Grid>
                                         <!-- Where Motion puts the tile's shadow, behind the card. -->
                                         <Border />
-                                        <!-- Its first child is the name that takes the cover's place (Cover_ImageFailed),
-                                             its second the shimmer's host. -->
+                                        <!-- Its first child is the card itself, seen where no cover fills it, with the sign in
+                                             a cover's place (Cover_ImageFailed); its second the shimmer's host. -->
                                         <Grid x:Name="CoverCard" CornerRadius="{StaticResource TileCornerRadius}" Opacity="{x:Bind local:LibraryViewModel.CardOpacity(Installed)}"
                                               Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                                            <TextBlock Text="{x:Bind Name}" Margin="12"
-                                                       Visibility="{x:Bind local:LibraryViewModel.NameInPlaceOfCover(Cover)}"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                                                       Style="{StaticResource SubtitleTextBlockStyle}"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <Border Background="{ThemeResource TilePlainBrush}"
+                                                    Visibility="{x:Bind local:LibraryViewModel.PlainShown(Cover, CoverIsIcon)}">
+                                                <FontIcon Glyph="&#xE7FC;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                          Visibility="{x:Bind local:LibraryViewModel.SignShown(Cover)}" />
+                                            </Border>
                                             <Border />
                                             <!-- The cover ends one unit inside the card's edge, with corners of its own. Cut by the card's
                                                  corners, its half-covered pixels there were covered only by half of the shade and of the

@@ -366,9 +366,9 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// </summary>
     internal static int CoverHeight { get; set; } = 225;
 
-    // What a tile shows on its card is one of three: a cover that fills it, an icon in its middle, or the name
-    // of a game that has neither. The grid asks for the pictures each time a tile comes into view, which makes
-    // one bitmap per tile on screen and none for the rest of the library.
+    // What a tile shows on its card is one of three: a cover that fills it, an icon in its middle, or a sign for a game
+    // that has neither, whose name is on the tile's strip as every other's is. The grid asks for the pictures each time a
+    // tile comes into view, which makes one bitmap per tile on screen and none for the rest of the library.
 
     /// <summary>The picture of a tile that its cover fills; null when the cover is an icon, or there is none.</summary>
     public static ImageSource? CoverPicture(string? cover, bool isIcon) =>
@@ -381,9 +381,12 @@ public sealed partial class LibraryViewModel : ObservableObject
     public static ImageSource? IconPicture(string? cover, bool isIcon) =>
         cover is not null && isIcon ? new BitmapImage(new Uri(cover)) : null;
 
-    /// <summary>Whether a tile shows the name of its game where a cover would be.</summary>
-    public static Visibility NameInPlaceOfCover(string? cover) =>
-        cover is null ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Whether a card is seen itself, with a colour of its own: no cover fills it.</summary>
+    public static Visibility PlainShown(string? cover, bool isIcon) =>
+        cover is null || isIcon ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Whether a card has the sign that stands where a cover would be.</summary>
+    public static Visibility SignShown(string? cover) => cover is null ? Visibility.Visible : Visibility.Collapsed;
 
     // A game that is not installed is told by two things, so that neither colour nor dimness alone has to carry it:
     // its card is dimmed, and a label on it says so. A screen reader hears it with the name.

@@ -1024,17 +1024,17 @@ public sealed partial class MainWindow : Window
         Open(bar, game, string.Format(_strings.GetString(text), game.Name));
     }
 
-    // A cover whose file is gone, or is no picture any more, would leave its card empty. The name of the game takes
-    // its place, as on a tile that has no cover: it is the first thing on the card. The tile's own bindings hide
-    // the name again when the tile is given another game.
+    // A cover whose file is gone, or is no picture any more, would leave its card empty. The card shows itself and its
+    // sign, as that of a game that has no cover: they are the first thing on it. The tile's own bindings hide them again
+    // when the tile is given another game.
     void Cover_ImageFailed(object sender, ExceptionRoutedEventArgs e)
     {
         if (TileAt(sender) is { } tile) Motion.Shimmer(tile, false);
         for (var element = sender as DependencyObject; element is not null; element = VisualTreeHelper.GetParent(element))
         {
-            if (element is Grid card && card.Children[0] is TextBlock name)
+            if (element is Grid card && card.Children[0] is Border { Child: var sign } plain)
             {
-                name.Visibility = Visibility.Visible;
+                plain.Visibility = sign.Visibility = Visibility.Visible;
                 return;
             }
         }

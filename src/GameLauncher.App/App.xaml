@@ -118,9 +118,13 @@
             <!-- The edge of a cover: light falls from above, so its top catches the light and its bottom is in
                  shade, instead of one flat line all round. The highlight is the edge under the pointer. The strips'
                  shades are the same in both themes, for they lie on pictures and not on the window; with high
-                 contrast they are the window's own colours, solid. -->
+                 contrast they are the window's own colours, solid.
+                 The plain brush is the card of a game without a cover, solid, so that nothing behind it shows through. In
+                 the light theme it darkens downward, into the shade under the name: on an even light card that shade
+                 would read as a slab. -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="TilePlainBrush" Color="#333333" />
                     <LinearGradientBrush x:Key="TileStrokeBrush" StartPoint="0,0" EndPoint="0,1">
                         <GradientStop Offset="0" Color="#26FFFFFF" />
                         <GradientStop Offset="0.4" Color="#0AFFFFFF" />
@@ -143,6 +147,10 @@
                     <SolidColorBrush x:Key="TileStripTextBrush" Color="#FFFFFFFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
+                    <LinearGradientBrush x:Key="TilePlainBrush" StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Offset="0" Color="#DADADA" />
+                        <GradientStop Offset="1" Color="#9A9A9A" />
+                    </LinearGradientBrush>
                     <LinearGradientBrush x:Key="TileStrokeBrush" StartPoint="0,0" EndPoint="0,1">
                         <GradientStop Offset="0" Color="#0F000000" />
                         <GradientStop Offset="1" Color="#33000000" />
@@ -164,6 +172,7 @@
                     <SolidColorBrush x:Key="TileStripTextBrush" Color="#FFFFFFFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="TilePlainBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="TileStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="TileHighlightBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="TileStripBrush" Color="{ThemeResource SystemColorWindowColor}" />
