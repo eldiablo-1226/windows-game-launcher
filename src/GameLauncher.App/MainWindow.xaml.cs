@@ -326,6 +326,7 @@ public sealed partial class MainWindow : Window
         page.RemoveButton.Click += PageRemove_Click;
         page.LaunchFailedBar.Closed += Bar_Closed;
         page.LateGamesBar.Closed += Bar_Closed;
+        page.LateGamesButton.Click += OpenSteam_Click;
         page.RemoveFailedBar.Closed += Bar_Closed;
         page.DataFailedBar.Closed += Bar_Closed;
         page.OnlineFailedBar.Closed += Bar_Closed;
@@ -396,7 +397,7 @@ public sealed partial class MainWindow : Window
         var picker = new FileOpenPicker(AppWindow.Id);
         picker.FileTypeFilter.Add(".exe");
         var file = await picker.PickSingleFileAsync();
-        if (file is not null && await AddGame(new(file.Path, Library.SuggestName(file.Path))) is { } added) ShowAdded(added);
+        if (file is not null && await AddGame(new(file.Path, Library.SuggestName(file.Path))) is { } added) ShowPage(added);
     }
 
     // Programs and shortcuts dragged here from the desktop or a folder: each is a game to add, asked about in turn.
@@ -452,7 +453,7 @@ public sealed partial class MainWindow : Window
         }
         if (refused.Count == 0)
         {
-            if (added is not null) ShowAdded(added); // the last of them
+            if (added is not null) ShowPage(added); // the last of them
             return;
         }
         // What was refused is said in the library, and so it stays there.
@@ -475,9 +476,9 @@ public sealed partial class MainWindow : Window
         return added;
     }
 
-    // A game just added shows itself by its page: the view may have no tile of it, under a search or in a genre, and its
-    // page has Play and whatever there still is to put right.
-    void ShowAdded(Game game)
+    // The page of a game opened by no press on its tile, which the view may not have, under a search or in a genre: of one
+    // just added, and of one that did not start. It has Play and whatever there still is to put right.
+    void ShowPage(Game game)
     {
         _gridOffset = ScrollerOf(GamesGrid)?.VerticalOffset ?? 0;
         Page().Open(game, press: null);
@@ -557,11 +558,11 @@ public sealed partial class MainWindow : Window
     }
 
     // A bar about a game is opened anew each time, even over itself, so that a screen reader tells it again.
-    static void Open(InfoBar bar, Game game, string message)
+    static void Open(InfoBar bar, Game? game, string message)
     {
         bar.IsOpen = false;
         bar.Message = message;
-        bar.Tag = game.Id;
+        bar.Tag = game?.Id;
         bar.IsOpen = true;
     }
 
@@ -838,6 +839,7 @@ public sealed partial class MainWindow : Window
         ViewModel.Open(game);
         GameView.FocusPlay();
         Motion.CoverTo(GameView.CoverCard);
+        if (game.FileMissing) SayWhy(game, LaunchFailure.ExecutableMissing);
     }
 
     // The page of the open game takes the place of the library, with Back in the title bar, and gives it back once
@@ -1021,7 +1023,7 @@ public sealed partial class MainWindow : Window
     {
         if (!game.Installed)
         {
-            if (ViewModel.Install(game)) Answer(game, "InstallAsked", now => !now.Installed);
+            if (ViewModel.Install(game)) Answer(game, "InstallAsked", InfoBarSeverity.Informational, now => !now.Installed);
             else Answer(game, "InstallFailed");
             return;
         }
@@ -1033,28 +1035,66 @@ public sealed partial class MainWindow : Window
                 (AppWindow.Presenter as OverlappedPresenter)?.Minimize();
                 break;
             case LaunchFailure.AlreadyStarting:
-                Answer(game, "LaunchFailed_AlreadyStarting", now => now.RunState == RunState.Starting);
+                Answer(game, "LaunchFailed_AlreadyStarting", InfoBarSeverity.Informational,
+                    now => now.RunState == RunState.Starting, ("OpenSteamButton/Content", OpenSteam));
                 break;
             case LaunchFailure.AlreadyRunning:
-                Answer(game, "LaunchFailed_AlreadyRunning", now => now.RunState == RunState.Running);
+                Answer(game, "LaunchFailed_AlreadyRunning", InfoBarSeverity.Informational, now => now.RunState == RunState.Running);
                 break;
-            case var failure:
-                Answer(game, $"LaunchFailed_{failure}");
+            case { } failure:
+                SayWhy(game, failure);
                 break;
         }
     }
 
-    // What became of a game's Play is said where it was pressed: the grid, or the game's page. With "holds" it is no
-    // failure but what is so of the game for now, and goes once it is not. With no text, what was said before goes.
-    void Answer(Game game, string? text, Func<Game, bool>? holds = null)
+    // Why a game did not start, or will not; and the way to put it right, where there is one: another file, or another folder.
+    void SayWhy(Game game, LaunchFailure failure) => Answer(game, $"LaunchFailed_{failure}",
+        holds: failure == LaunchFailure.ExecutableMissing ? now => now.FileMissing : null,
+        way: failure switch
+        {
+            LaunchFailure.ExecutableMissing or LaunchFailure.CouldNotStart => ("ChooseFile", () => PutRight(game, failure)),
+            LaunchFailure.WorkingFolderMissing => ("ChooseFolder", () => PutRight(game, failure)),
+            _ => null,
+        });
+
+    // It is put right on the game's page, which has the field and says under it what is refused. From the library the page
+    // opens first, and says why it did.
+    void PutRight(Game game, LaunchFailure failure)
+    {
+        if (ViewModel.Opened is null)
+        {
+            ShowPage(ViewModel.Games.FirstOrDefault(now => now.Id == game.Id) ?? game); // as it is now, its file missing
+            SayWhy(game, failure);
+        }
+        GameView.PutRight(folder: failure == LaunchFailure.WorkingFolderMissing);
+    }
+
+    void OpenSteam_Click(object sender, RoutedEventArgs e) => OpenSteam();
+
+    // Steam's own window says what keeps a game from opening: an update, a question.
+    void OpenSteam()
+    {
+        if (!ViewModel.OpenSteam()) Answer(null, "OpenSteamFailed");
+    }
+
+    // What became of a game's Play is said where it was pressed: the grid, or the game's page. With "holds" it is what is
+    // so of the game for now, and goes once it is not; with "way" it has a button. With no text, what was said before goes.
+    void Answer(Game? game, string? text, InfoBarSeverity severity = InfoBarSeverity.Error, Func<Game, bool>? holds = null,
+        (string Text, Action Take)? way = null)
     {
         var bar = ViewModel.Opened is null ? LaunchFailedBar : GameView.LaunchFailedBar;
         if (_answered is var (before, _, _)) before.IsOpen = false; // given in the library, it would stay there
-        _answered = holds is null ? null : (bar, game.Id, holds);
+        _answered = holds is null ? null : (bar, game!.Id, holds);
         bar.IsOpen = false;
         if (text is null) return;
-        bar.Severity = holds is null ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
-        Open(bar, game, string.Format(_strings.GetString(text), game.Name));
+        bar.Severity = severity;
+        bar.ActionButton = null;
+        if (way is var (label, take))
+        {
+            bar.ActionButton = new Button { Content = _strings.GetString(label) };
+            bar.ActionButton.Click += (_, _) => take();
+        }
+        Open(bar, game, string.Format(_strings.GetString(text), game?.Name));
     }
 
     // A cover whose file is gone, or is no picture any more, would leave its card empty. The card shows itself and its

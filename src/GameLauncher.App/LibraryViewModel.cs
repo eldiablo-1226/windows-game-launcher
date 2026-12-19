@@ -413,30 +413,42 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     static readonly Windows.UI.ViewManagement.AccessibilitySettings Contrast = new();
 
-    // The same label says that a game is starting, or running. A tile has either a label or Play.
+    // The same label says that a game is starting, or running, or that its file is missing, each with a sign of its own. A
+    // tile has either a label or Play, but for a missing file: Play looks for it again.
 
-    /// <summary>Whether a tile carries a label: its game is not installed, or was started.</summary>
-    public static Visibility LabelShown(bool installed, RunState state) =>
-        installed && state == RunState.NotRunning ? Visibility.Collapsed : Visibility.Visible;
+    /// <summary>Whether a tile carries a label: its game is not installed, was started, or its file is missing.</summary>
+    public static Visibility LabelShown(bool installed, RunState state, bool missing) =>
+        installed && state == RunState.NotRunning && !missing ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>Whether a tile has Play under the pointer: its game can be started.</summary>
     public static Visibility PlayShown(bool installed, RunState state) =>
         installed && state == RunState.NotRunning ? Visibility.Visible : Visibility.Collapsed;
 
-    public static string LabelText(bool installed, RunState state) =>
-        !installed ? NotInstalledText : state == RunState.NotRunning ? "" : Strings.GetString($"Play_{state}");
+    public static string LabelText(bool installed, RunState state, bool missing) =>
+        !installed ? NotInstalledText
+        : state != RunState.NotRunning ? Strings.GetString($"Play_{state}")
+        : missing ? FileMissingText : "";
+
+    public static bool IsStarting(RunState state) => state == RunState.Starting;
+
+    public static bool IsRunning(RunState state) => state == RunState.Running;
+
+    public static bool IsMissing(RunState state, bool missing) => missing && state == RunState.NotRunning;
 
     public static string NotInstalledText { get; } = Strings.GetString("NotInstalled");
 
+    public static string FileMissingText { get; } = Strings.GetString("FileMissing");
+
     /// <summary>The name of a tile for a screen reader: what the tile shows, and what its marks say.</summary>
     public static string TileName(
-        string name, TimeSpan time, DateTimeOffset? lastPlayed, bool installed, bool favorite, RunState state)
+        string name, TimeSpan time, DateTimeOffset? lastPlayed, bool installed, bool favorite, RunState state, bool missing)
     {
         name = string.Format(Strings.GetString("TileName_TimePlayed"), name, TimePlayedText(time, lastPlayed));
         if (_order == SortOrder.LastPlayed && lastPlayed is { } last)
             name = string.Format(Strings.GetString("TileName_LastPlayed"), name, last.LocalDateTime);
         if (favorite) name = string.Format(Strings.GetString("TileName_Favorite"), name);
         if (state != RunState.NotRunning) name = string.Format(Strings.GetString($"TileName_{state}"), name);
+        else if (missing) name = string.Format(Strings.GetString("TileName_FileMissing"), name);
         return installed ? name : string.Format(Strings.GetString("TileName_NotInstalled"), name);
     }
 
@@ -509,6 +521,9 @@ public sealed partial class LibraryViewModel : ObservableObject
         LookAtLibrary(); // the library does not announce what was asked of it
         return failure;
     }
+
+    /// <summary>Brings up Steam's window. Returns false when Windows could not open Steam.</summary>
+    public bool OpenSteam() => _library.OpenSteam();
 
     readonly HashSet<long> _installing = []; // the games Steam was asked to install, until a refresh finds them installed
 

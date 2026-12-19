@@ -128,7 +128,7 @@
   <data name="TimePlayed_UnderAMinute" xml:space="preserve"><value>Меньше минуты</value></data>
   <data name="TimePlayed_Minutes" xml:space="preserve"><value>{0} мин</value></data>
   <data name="TimePlayed_Hours" xml:space="preserve"><value>{0:N0} ч {1} мин</value></data>
-  <data name="LaunchFailed_ExecutableMissing" xml:space="preserve"><value>Не удалось запустить «{0}»: исполняемый файл не найден.</value></data>
+  <data name="LaunchFailed_ExecutableMissing" xml:space="preserve"><value>Исполняемый файл игры «{0}» не найден. Возможно, его переместили или удалили.</value></data>
   <data name="LaunchFailed_WorkingFolderMissing" xml:space="preserve"><value>Не удалось запустить «{0}»: рабочая папка не найдена.</value></data>
   <data name="LaunchFailed_CouldNotStart" xml:space="preserve"><value>Не удалось запустить «{0}»: Windows не смогла выполнить исполняемый файл.</value></data>
   <data name="LaunchFailed_AlreadyRunning" xml:space="preserve"><value>Игра «{0}» уже запущена.</value></data>
@@ -138,10 +138,16 @@
   <data name="InstallAsked" xml:space="preserve"><value>Продолжите установку «{0}» в Steam. Когда она закончится, игру можно будет запустить отсюда.</value></data>
   <data name="InstallFailed" xml:space="preserve"><value>Не удалось установить «{0}»: Windows не смогла открыть Steam.</value></data>
   <data name="LaunchLate" xml:space="preserve"><value>Игра «{0}» ещё не открылась, время не считается. Посмотрите в Steam: возможно, он обновляет её или ждёт ответа.</value></data>
+  <data name="ChooseFile" xml:space="preserve"><value>Выбрать файл</value></data>
+  <data name="ChooseFolder" xml:space="preserve"><value>Выбрать папку</value></data>
+  <data name="OpenSteamButton.Content" xml:space="preserve"><value>Открыть Steam</value></data>
+  <data name="OpenSteamFailed" xml:space="preserve"><value>Windows не смогла открыть Steam.</value></data>
   <data name="NotInstalled" xml:space="preserve"><value>Не установлена</value></data>
+  <data name="FileMissing" xml:space="preserve"><value>Нет файла</value></data>
   <data name="TileName_NotInstalled" xml:space="preserve"><value>{0}, не установлена</value></data>
   <data name="TileName_Starting" xml:space="preserve"><value>{0}, запускается</value></data>
   <data name="TileName_Running" xml:space="preserve"><value>{0}, запущена</value></data>
+  <data name="TileName_FileMissing" xml:space="preserve"><value>{0}, нет файла</value></data>
   <data name="TileName_TimePlayed" xml:space="preserve"><value>{0}, {1}</value></data>
   <data name="TileName_LastPlayed" xml:space="preserve"><value>{0}, последний запуск {1:d}</value></data>
   <data name="TileName_Favorite" xml:space="preserve"><value>{0}, в избранном</value></data>

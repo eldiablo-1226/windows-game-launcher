@@ -252,7 +252,11 @@
                             </InfoBar.ActionButton>
                         </InfoBar>
                         <InfoBar Severity="Warning" Message="{x:Bind ViewModel.LateGames, Mode=OneWay}"
-                                 IsOpen="{x:Bind ViewModel.GamesLate, Mode=TwoWay}" Closed="Bar_Closed" />
+                                 IsOpen="{x:Bind ViewModel.GamesLate, Mode=TwoWay}" Closed="Bar_Closed">
+                            <InfoBar.ActionButton>
+                                <Button x:Uid="OpenSteamButton" Click="OpenSteam_Click" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
                         <InfoBar x:Name="LaunchFailedBar" Severity="Error" Closed="Bar_Closed" />
                         <InfoBar x:Name="RemoveFailedBar" Severity="Warning" Closed="Bar_Closed" />
                         <InfoBar x:Name="AddFailedBar" Severity="Warning" Closed="Bar_Closed" />
@@ -371,7 +375,7 @@
                                 <!-- Nothing under the cover: its name is on it. A screen reader hears the time played
                                      with the name all the same. The tile is as large as the grid makes it (FitTiles). -->
                                 <Grid Margin="4"
-                                      AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, TimePlayed, LastPlayed, Installed, Favorite, RunState)}">
+                                      AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, TimePlayed, LastPlayed, Installed, Favorite, RunState, FileMissing)}">
                                     <!-- A neutral card, and on it one of three: a cover that fills it, cropped around
                                          its middle; the icon of the game at its own size, never stretched to the
                                          card; or a sign, for a game that has neither, or whose picture cannot be
@@ -381,7 +385,7 @@
                                          lies on top of them all: as a border of the card itself it would keep the
                                          card from rounding the cover's corners. A game that is not installed has
                                          its card dimmed and a label over it, which is not dimmed; one that is starting
-                                         or running has the label alone. A favorite has the
+                                         or running, or whose file is missing, has the label alone, with a sign. A favorite has the
                                          system's filled star in a corner, on a plate that keeps it apart from the
                                          cover. The name is on a strip along the cover's bottom, out of the card, so
                                          that it is never dimmed; under the pointer a taller strip comes up over it,
@@ -420,13 +424,22 @@
                                             <Border CornerRadius="{StaticResource TileCornerRadius}" BorderThickness="1"
                                                     BorderBrush="{ThemeResource TileStrokeBrush}" />
                                         </Grid>
-                                        <Border Visibility="{x:Bind local:LibraryViewModel.LabelShown(Installed, RunState)}"
+                                        <Border Visibility="{x:Bind local:LibraryViewModel.LabelShown(Installed, RunState, FileMissing)}"
                                                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6" Padding="8,2,8,4"
                                                 CornerRadius="4" BorderThickness="1"
                                                 Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                                            <TextBlock Text="{x:Bind local:LibraryViewModel.LabelText(Installed, RunState)}"
-                                                       Style="{StaticResource CaptionTextBlockStyle}" />
+                                            <!-- Each sign is made only for a tile that has it. -->
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <ProgressRing x:Name="StartingSign" x:Load="{x:Bind local:LibraryViewModel.IsStarting(RunState)}"
+                                                              Width="16" Height="16" AutomationProperties.AccessibilityView="Raw" />
+                                                <FontIcon x:Name="RunningSign" x:Load="{x:Bind local:LibraryViewModel.IsRunning(RunState)}"
+                                                          Glyph="&#xEA3B;" FontSize="8" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                                <FontIcon x:Name="MissingSign" x:Load="{x:Bind local:LibraryViewModel.IsMissing(RunState, FileMissing)}"
+                                                          Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                                <TextBlock Text="{x:Bind local:LibraryViewModel.LabelText(Installed, RunState, FileMissing)}"
+                                                           Style="{StaticResource CaptionTextBlockStyle}" />
+                                            </StackPanel>
                                         </Border>
                                         <Border Visibility="{x:Bind Favorite}" HorizontalAlignment="Right" VerticalAlignment="Top"
                                                 Margin="6" Padding="5" CornerRadius="4" BorderThickness="1"

@@ -189,16 +189,17 @@ public sealed partial class GamePage : UserControl
         {
             Strings.GetString(game.Manual is null ? "GameSource_Steam" : "GameSource_Manual"),
             game.Installed ? null : LibraryViewModel.NotInstalledText,
+            game.FileMissing ? LibraryViewModel.FileMissingText : null,
             game.Installed ? null : time,
             game.LastPlayed is { } last ? string.Format(Strings.GetString("GameLastPlayed"), last.LocalDateTime) : null,
         }.OfType<string>());
 
         // A game that is not installed is Steam's to install, as a tile's menu has it. Play of one that is starting or
-        // running says that, and is no longer the thing to do here. Favorite and Hide say what they will do, as the menu does.
-        var idle = game.RunState == RunState.NotRunning;
-        PlayButton.Style = (Style)Application.Current.Resources[idle ? "AccentButtonStyle" : "DefaultButtonStyle"];
-        PlayIcon.Glyph = game.Installed ? "\uE768" : "\uE896";
-        PlayIcon.Visibility = idle ? Visibility.Visible : Visibility.Collapsed;
+        // running says that, with its tile's sign. Favorite and Hide say what they will do, as the menu does.
+        var (starting, running) = (game.RunState == RunState.Starting, game.RunState == RunState.Running);
+        (PlayIcon.Glyph, PlayIcon.FontSize) = !game.Installed ? ("\uE896", 16) : running ? ("\uEA3B", 10) : ("\uE768", 16);
+        PlayIcon.Visibility = starting ? Visibility.Collapsed : Visibility.Visible;
+        (StartingRing.IsActive, StartingRing.Visibility) = (starting, starting ? Visibility.Visible : Visibility.Collapsed);
         PlayText.Text = Strings.GetString(game.Installed ? $"Play_{game.RunState}" : "InstallMenuItem/Text");
         PlayTimeText.Text = game.Installed ? time : "";
         PlayTimeText.Visibility = game.Installed ? Visibility.Visible : Visibility.Collapsed;
@@ -694,37 +695,48 @@ public sealed partial class GamePage : UserControl
         })!;
         error.Text = Strings.GetString($"GameFailure_{failure}");
         error.Visibility = Visibility.Visible;
+        UpdateLayout();
+        error.StartBringIntoView(); // the field may be far below what was pressed (PutRight)
         FrameworkElementAutomationPeer.CreatePeerForElement(error).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         return false;
     }
 
-    // A path picked for a field is saved at once, even one tried before.
-    void Pick(TextBox box, string path)
+    async void ChooseExecutable_Click(object sender, RoutedEventArgs e) => await Pick(ExecutableBox);
+
+    async void ChooseWorkingFolder_Click(object sender, RoutedEventArgs e) => await Pick(WorkingFolderBox);
+
+    /// <summary>
+    /// Has the player pick what the game cannot start without: its executable, or its working folder. Once it is saved the
+    /// keyboard is on Play.
+    /// </summary>
+    public async void PutRight(bool folder)
     {
-        box.Text = path;
-        box.Tag = null;
-        Commit(box);
+        if (await Pick(folder ? WorkingFolderBox : ExecutableBox)) FocusPlay();
     }
 
-    async void ChooseExecutable_Click(object sender, RoutedEventArgs e)
+    // The player picks the path of a field, which is saved at once, even one tried before. Returns whether one was saved.
+    async Task<bool> Pick(TextBox box)
     {
-        var picker = new FileOpenPicker(XamlRoot.ContentIslandEnvironment.AppWindowId);
-        picker.FileTypeFilter.Add(".exe");
+        var window = XamlRoot.ContentIslandEnvironment.AppWindowId;
         try
         {
-            if (await picker.PickSingleFileAsync() is { } file) Pick(ExecutableBox, file.Path);
+            string? path;
+            if (box == WorkingFolderBox) path = (await new FolderPicker(window).PickSingleFolderAsync())?.Path;
+            else
+            {
+                var picker = new FileOpenPicker(window);
+                picker.FileTypeFilter.Add(".exe");
+                path = (await picker.PickSingleFileAsync())?.Path;
+            }
+            if (path is null) return false;
+            box.Text = path;
+            box.Tag = path;
+            return Save(With(box, path), box);
         }
-        catch (Exception gone) when (Gone(gone)) { }
-    }
-
-    async void ChooseWorkingFolder_Click(object sender, RoutedEventArgs e)
-    {
-        var picker = new FolderPicker(XamlRoot.ContentIslandEnvironment.AppWindowId);
-        try
+        catch (Exception gone) when (Gone(gone))
         {
-            if (await picker.PickSingleFolderAsync() is { } folder) Pick(WorkingFolderBox, folder.Path);
+            return false;
         }
-        catch (Exception gone) when (Gone(gone)) { }
     }
 
     // The cover row: the saved cover in the preview, and "Use the icon" while the cover is something else.

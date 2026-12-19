@@ -30,9 +30,13 @@ namespace GameLauncher.Core;
 /// <param name="Hidden">Set by the player: the game is in the hidden view only. Kept like <paramref name="Favorite"/>.</param>
 /// <param name="Manual">How a game the player added by hand is started; null for a game a store found.</param>
 /// <param name="RunState">Whether the game is starting or running, launched from here.</param>
+/// <param name="FileMissing">
+/// Whether the executable of a game added by hand was not there when it was last looked for: at a refresh, or at a launch.
+/// </param>
 public sealed record Game(
     long Id, string Name, TimeSpan TimePlayed, DateTimeOffset? LastPlayed, string? Cover, bool CoverIsIcon,
-    bool Installed, bool Favorite, bool Hidden, ManualDetails? Manual, RunState RunState = RunState.NotRunning);
+    bool Installed, bool Favorite, bool Hidden, ManualDetails? Manual, RunState RunState = RunState.NotRunning,
+    bool FileMissing = false);
 
 /// <summary>How far a game launched from here is.</summary>
 public enum RunState
@@ -429,6 +433,7 @@ public sealed partial class Library : IDisposable
     // The games launched from here, by their ids, until they have exited. One that is late is not running, and stays here
     // all the same: it is still looked for.
     readonly Dictionary<long, Run> _runs = [];
+    HashSet<string> _missing = []; // the executables of games added by hand that were not there when last looked for
     readonly HashSet<long> _awaitingCover = []; // the games whose cover is being read or downloaded right now
     readonly string _heroes; // the folder of the hero art downloaded
     // The downloads of hero art and descriptions under way, and those that failed in this run: Steam's hero art by the
@@ -859,7 +864,8 @@ public sealed partial class Library : IDisposable
         row.GetBoolean(7),
         row.GetBoolean(8),
         row.GetBoolean(9) ? new(row.GetString(10), row[11] as string ?? "", row[12] as string) : null,
-        _runs.GetValueOrDefault(row.GetInt64(0))?.State ?? RunState.NotRunning);
+        _runs.GetValueOrDefault(row.GetInt64(0))?.State ?? RunState.NotRunning,
+        _missing.Count > 0 && row[10] is string executable && _missing.Contains(executable));
 
     // Callers hold _gate.
     Game Find(long id)
@@ -906,6 +912,7 @@ public sealed partial class Library : IDisposable
 
         // Outside the lock: decoding a large picture takes a moment, and running games write their sessions.
         var (cover, isIcon) = SaveCover(added, name, path, coverImage);
+        NoLongerMissing(path);
         string? unused = null;
         ManualGameResult result;
         lock (_gate)
@@ -971,6 +978,7 @@ public sealed partial class Library : IDisposable
             !path.Equals(executableWas, StringComparison.OrdinalIgnoreCase);
         // Outside the lock, as when adding. A new cover is a new file, never the old one written over.
         var (cover, isIcon) = changed || follows ? SaveCover(game.Id, name, path, changed ? coverImage : null) : default;
+        NoLongerMissing(path);
         bool written = false, asked = false;
         string? unused = null;
         lock (_gate)
@@ -997,6 +1005,13 @@ public sealed partial class Library : IDisposable
         Note($"\"{game.Name}\" edited: now \"{name}\", {path}, working folder " +
             $"{workingFolder ?? "of the executable"}, cover {(written ? cover ?? "none" : "kept")}.");
         lock (_gate) return new(Find(game.Id), null);
+    }
+
+    // The executable the player has just given may be the one that was missing, put back in its place.
+    void NoLongerMissing(string executable)
+    {
+        if (!File.Exists(executable)) return;
+        lock (_gate) _missing.Remove(executable);
     }
 
     /// <summary>
@@ -1139,11 +1154,39 @@ public sealed partial class Library : IDisposable
     /// the game's starting value. The genres, developer and release date that the store's own files have for its games,
     /// installed or not, are taken over every time. The asking happens in the background. An integration that fails or
     /// takes too long never makes this throw: it is reported for its source and logged, and everything already in the
-    /// library stays as it was.
+    /// library stays as it was. The executables of the games added by hand are looked for too
+    /// (<see cref="Game.FileMissing"/>).
     /// </summary>
-    public async Task<IReadOnlyList<RefreshResult>> Refresh() =>
+    public async Task<IReadOnlyList<RefreshResult>> Refresh()
+    {
         // Every integration is started, and its time limit set, before the first one is waited for.
-        await Task.WhenAll(Integrations.Select(Ask)).ConfigureAwait(false);
+        var results = Task.WhenAll(Integrations.Select(Ask));
+        // A drive of the network may take longer to answer than anyone waits: it is heard all the same when it does.
+        await Task.Run(LookForExecutables).WaitAsync(IntegrationTimeout, _time)
+            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        return await results.ConfigureAwait(false);
+    }
+
+    // Outside the lock, which a drive that takes its time must not hold.
+    void LookForExecutables()
+    {
+        var executables = new List<string>();
+        lock (_gate)
+        {
+            if (_disposed) return;
+            using var command = Command("SELECT executable FROM games WHERE source = 'Manual'");
+            using var reader = command.ExecuteReader();
+            while (reader.Read()) executables.Add(reader.GetString(0));
+        }
+        var missing = executables.Where(executable => !File.Exists(executable)).ToHashSet();
+        lock (_gate)
+        {
+            if (_disposed || missing.SetEquals(_missing)) return;
+            _missing = missing;
+        }
+        Note($"{missing.Count} game(s) added by hand have no executable where it was.");
+        Changed?.Invoke();
+    }
 
     // The error boundary around one integration.
     async Task<RefreshResult> Ask(IIntegration integration)
@@ -1662,7 +1705,12 @@ public sealed partial class Library : IDisposable
         var failure = !installed ? LaunchFailure.NotInstalled
             : source == "Steam" ? StartThroughSteam(game, run, key!, installFolder)
             : Start(game, run, executable, arguments ?? "", workingFolder);
-        if (failure is not null && installed) lock (_gate) _runs.Remove(game.Id);
+        lock (_gate)
+        {
+            if (failure is not null && installed) _runs.Remove(game.Id);
+            if (failure == LaunchFailure.ExecutableMissing) _missing.Add(executable!);
+            else if (executable is not null) _missing.Remove(executable);
+        }
         Note(failure is null ? $"Launched \"{game.Name}\"." : $"Could not launch \"{game.Name}\": {failure}.");
         return failure;
     }
@@ -1675,17 +1723,28 @@ public sealed partial class Library : IDisposable
     {
         string appId;
         lock (_gate) appId = (string)Scalar("SELECT source_key FROM games WHERE id = $id", ("$id", game.Id))!;
+        var asked = Opens($"steam://install/{appId}");
+        Note(asked ? $"Asked Steam to install \"{game.Name}\"." : $"Could not open Steam to install \"{game.Name}\".");
+        return asked;
+    }
+
+    /// <summary>
+    /// Brings up Steam's window, where the player sees what keeps a game from opening. Returns false when Windows could not
+    /// open Steam.
+    /// </summary>
+    public bool OpenSteam() => Opens("steam://open/main");
+
+    bool Opens(string link)
+    {
         try
         {
-            _processes.Open($"steam://install/{appId}");
+            _processes.Open(link);
+            return true;
         }
         catch (Win32Exception)
         {
-            Note($"Could not open Steam to install \"{game.Name}\".");
             return false;
         }
-        Note($"Asked Steam to install \"{game.Name}\".");
-        return true;
     }
 
     // Steam starts the game, not the launcher, so there is no process of the launcher's own to wait for. The
@@ -1695,14 +1754,7 @@ public sealed partial class Library : IDisposable
     // exit, if the looks ever cost a game frames.
     LaunchFailure? StartThroughSteam(Game game, Run run, string appId, string? installFolder)
     {
-        try
-        {
-            _processes.Open($"steam://rungameid/{appId}");
-        }
-        catch (Win32Exception)
-        {
-            return LaunchFailure.CouldNotOpenSteam;
-        }
+        if (!Opens($"steam://rungameid/{appId}")) return LaunchFailure.CouldNotOpenSteam;
 
         // With the separator at its end, "Game" is not the start of "Game 2\game.exe".
         var inside = installFolder is null
