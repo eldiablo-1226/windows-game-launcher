@@ -808,7 +808,13 @@ public sealed partial class LibraryViewModel : ObservableObject
         _library.Dispose();
     }
 
-    partial void OnSearchChanged(string value) => ShowChanges();
+    // The name nearest to what was typed comes first, and Enter leads to it. A search that is cleared leaves the game it
+    // found selected.
+    partial void OnSearchChanged(string value)
+    {
+        ShowChanges();
+        if (value.Trim() != "") Selected = Games.FirstOrDefault();
+    }
 
     // Both are remembered as they change. The constructor sets them to what was remembered, before there is any list.
 
