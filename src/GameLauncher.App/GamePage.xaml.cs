@@ -258,13 +258,22 @@ public sealed partial class GamePage : UserControl
         catch (Exception e) when (Gone(e)) { }
     }
 
-    // Once a picture has been decoded, whether it could be. Nothing promises that the surface says so only once.
+    // Once a picture has been decoded, whether it could be. Nothing promises that the surface says so only once. Until then
+    // it is held here: nothing else leads to it or to who waits for it, and a collection meanwhile took both, so that the
+    // page was left without its art.
     static Task<bool> Decoded(LoadedImageSurface surface)
     {
         var decoded = new TaskCompletionSource<bool>();
-        surface.LoadCompleted += (_, e) => decoded.TrySetResult(e.Status == LoadedImageSourceLoadStatus.Success);
+        Decoding.Add(surface);
+        surface.LoadCompleted += (_, e) =>
+        {
+            Decoding.Remove(surface);
+            decoded.TrySetResult(e.Status == LoadedImageSourceLoadStatus.Success);
+        };
         return decoded.Task;
     }
+
+    static readonly HashSet<LoadedImageSurface> Decoding = [];
 
     // What an answer that comes once the window has closed throws when it touches the page: there is nothing left to
     // show it on.
