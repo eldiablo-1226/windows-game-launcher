@@ -6,8 +6,10 @@
 # launcher there. No game, cover, studio or app id is real, so nothing of a real library is read, sent or shown. The
 # covers are drawn by Chrome, without a window.
 #
-# The pictures are of the window at 1280 by 800, as WebP with its round corners cut out. The light theme follows Windows'
-# own setting: that picture is of a build with RequestedTheme = Light in App.xaml.cs.
+# The pictures are of the window at 1280 by 800, as WebP: two pixels are cut from each side, since the window's own border
+# shows what is behind it, then the corners are cut round and a gray border is drawn. The theme follows Windows' own
+# setting: the light picture is of a build with RequestedTheme = Light in App.xaml.cs and the title bar's
+# PreferredTheme = Light in MainWindow.xaml.cs.
 import datetime, pathlib, shutil, sqlite3, struct, subprocess, sys, time, urllib.parse
 
 here, folder = pathlib.Path(__file__).resolve().parent, pathlib.Path(sys.argv[1])
@@ -44,7 +46,7 @@ games = [
     ("Glasswater", "Plain Shapes", (2024, 1, 11), [C, I], 0, None),
     ("Folded Crown", "Paper Cut Lab", (2026, 5, 7), [S], 0, None),
 ]
-favorites = ["The Last Ferry North", "Cloudharbor", "Cinderdeep", "Harbor of Salt", "Hexgrove"]
+favorites = ["The Last Ferry North", "The Clockmaker's Garden", "Harbor of Salt", "Winter Signal", "Moss & Iron"]  # the star hides no title on these
 # The game whose page is shown: its evenings, as days ago and minutes, and what the store would say of it.
 evenings = [(1, 142), (3, 95), (5, 128), (9, 160), (10, 205), (12, 118), (14, 92), (16, 75), (19, 130), (23, 190), (24, 165), (27, 88), (30, 240),
             (31, 175), (33, 110), (38, 96), (44, 145), (45, 132), (48, 85), (51, 210), (52, 185), (54, 60), (65, 120), (72, 150), (75, 70), (79, 105)]

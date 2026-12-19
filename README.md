@@ -19,7 +19,7 @@ A native Windows 11 library for all your PC games. It finds your installed Steam
 - **It looks like part of Windows 11**: native controls, Mica, your light or dark theme and your accent color. The interface is in English and Russian.
 - **It is fast with thousands of games.** With 5,000 in the library, the window is up in about half a second on the author's PC, and scrolling stays smooth.
 
-![A game's page: wide artwork, the cover, the hours by week, and Play](docs/images/game-page.webp)
+![A game's page: wide artwork, the cover, Play with the hours played, the hours by week, and the description](docs/images/game-page.webp)
 
 ## Install
 
@@ -63,4 +63,4 @@ The launcher is then in `src/GameLauncher.App/bin/Release/net10.0-windows10.0.22
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The download also contains .NET, the Windows App SDK and SQLite, each under its own license: the texts are in its `licenses` folder.
