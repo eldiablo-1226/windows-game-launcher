@@ -64,7 +64,15 @@
   <data name="RemoveFavoriteMenuItem.Text" xml:space="preserve"><value>Remove from favorites</value></data>
   <data name="HideMenuItem.Text" xml:space="preserve"><value>Hide</value></data>
   <data name="UnhideMenuItem.Text" xml:space="preserve"><value>Unhide</value></data>
+  <data name="RenameMenuItem.Text" xml:space="preserve"><value>Rename</value></data>
   <data name="RemoveMenuItem.Text" xml:space="preserve"><value>Remove from library</value></data>
+  <data name="HideDone" xml:space="preserve"><value>{0} is hidden.</value></data>
+  <data name="HideDone_Several" xml:space="preserve"><value>Games hidden: {0}.</value></data>
+  <data name="UnhideDone" xml:space="preserve"><value>{0} is back in the library.</value></data>
+  <data name="UnhideDone_Several" xml:space="preserve"><value>Games back in the library: {0}.</value></data>
+  <data name="UnfavoriteDone" xml:space="preserve"><value>{0} is no longer a favorite.</value></data>
+  <data name="UnfavoriteDone_Several" xml:space="preserve"><value>Games no longer favorites: {0}.</value></data>
+  <data name="UndoButton.Content" xml:space="preserve"><value>Undo</value></data>
   <data name="Play_NotRunning" xml:space="preserve"><value>Play</value></data>
   <data name="Play_Starting" xml:space="preserve"><value>Starting</value></data>
   <data name="Play_Running" xml:space="preserve"><value>Running</value></data>
@@ -181,6 +189,11 @@ Data folder: {0}</value></data>
 Data folder: {0}
 Logs: {1}</value></data>
   <data name="RefreshButton.Label" xml:space="preserve"><value>Refresh</value></data>
+  <data name="RefreshButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Refresh (F5)</value></data>
+  <data name="ChooseButton.Label" xml:space="preserve"><value>Select</value></data>
+  <data name="ChooseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Select several games (Ctrl+click)</value></data>
+  <data name="ChooseAllButton.Label" xml:space="preserve"><value>Select all</value></data>
+  <data name="StopChoosingButton.Label" xml:space="preserve"><value>Cancel</value></data>
   <data name="RefreshFailed_FilesUnreadable" xml:space="preserve"><value>Could not refresh {0} games: the files of {0} could not be read. The library is as it was; the details are in the log folder.</value></data>
   <data name="RefreshFailed_TimedOut" xml:space="preserve"><value>Could not refresh {0} games: reading them took too long. The library is as it was.</value></data>
   <data name="RefreshFailed_Error" xml:space="preserve"><value>Could not refresh {0} games: an unexpected error occurred. The library is as it was; the details are in the log folder.</value></data>
@@ -194,6 +207,7 @@ Logs: {1}</value></data>
   <data name="GameCount" xml:space="preserve"><value>Games: {0:N0}</value></data>
   <data name="GameCount_Of" xml:space="preserve"><value>{0:N0} of {1:N0}</value></data>
   <data name="GameCount_NotInstalled" xml:space="preserve"><value>{0} · {1:N0} more not installed</value></data>
+  <data name="GameCount_Chosen" xml:space="preserve"><value>Selected: {0}</value></data>
   <data name="ClearFilterLink.Content" xml:space="preserve"><value>Clear</value></data>
   <data name="ClearFilterLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Clear the search and the genre</value></data>
   <data name="Refreshed_NoChanges" xml:space="preserve"><value>{0} · no changes</value></data>
@@ -253,7 +267,11 @@ Logs: {1}</value></data>
   <data name="LogsHint.Text" xml:space="preserve"><value>What GameLauncher did and what went wrong. The files stay on this PC.</value></data>
   <data name="OpenLogFolderButton.Content" xml:space="preserve"><value>Open the log folder</value></data>
   <data name="KeysHeader.Text" xml:space="preserve"><value>Keyboard</value></data>
-  <data name="KeysHint.Text" xml:space="preserve"><value>Enter starts the selected game, Space opens its page. Typing a name starts a search, as Ctrl+F does; Esc clears it. Esc or Alt+Left leads back from a game's page.</value></data>
+  <data name="KeysHint.Text" xml:space="preserve"><value>Enter starts the selected game, Space opens its page.
+F2 renames a game you added, Delete removes it from the library.
+Ctrl+click, Shift+click and Ctrl+A select several games. Ctrl+Z takes back what you last hid or made a favorite.
+Typing a name starts a search, as Ctrl+F does; Esc clears it.
+F5 refreshes the library. Esc or Alt+Left leads back from a game's page.</value></data>
   <data name="OnlineSourcesHeader.Text" xml:space="preserve"><value>Online sources</value></data>
   <data name="SteamGridDbHeader.Text" xml:space="preserve"><value>SteamGridDB</value></data>
   <data name="SteamGridDbHint.Text" xml:space="preserve"><value>Covers and background art for games that have none</value></data>

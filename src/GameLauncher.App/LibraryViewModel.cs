@@ -170,6 +170,39 @@ public sealed partial class LibraryViewModel : ObservableObject
     public partial Game? Selected { get; set; }
 
     /// <summary>
+    /// Set while the player chooses several games: the line next to the view's title counts them, and which tile is the
+    /// selected one is the grid's alone.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool Choosing { get; set; }
+
+    /// <summary>How many games are chosen, those that a search has left out of the view since among them.</summary>
+    [ObservableProperty]
+    public partial int Chosen { get; set; }
+
+    partial void OnChoosingChanged(bool value) => CountText = Count();
+
+    partial void OnChosenChanged(int value) => CountText = Count();
+
+    /// <summary>
+    /// Set while the grid is given its games anew, or what has changed of them: what its selection loses then, the player
+    /// has not taken out of it.
+    /// </summary>
+    public bool Relisting { get; private set; }
+
+    /// <summary>The grid has its games: raised before <see cref="Relisting"/> is over.</summary>
+    public event Action? Relisted;
+
+    void Relist(Action show)
+    {
+        var within = Relisting; // a genre that has gone lists the games anew while they are being brought up to date
+        Relisting = true;
+        show();
+        Relisted?.Invoke();
+        Relisting = within;
+    }
+
+    /// <summary>
     /// The game whose page is shown in place of the grid; null while the grid is shown. It follows every change to
     /// the game, out of the view too, and is null once the game has left the library.
     /// </summary>
@@ -509,7 +542,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     public bool RemoveGame(Game game)
     {
         if (!_library.RemoveManualGame(game)) return false;
-        ShowChangesAfter(game);
+        ShowChangesAfter([game]);
         ReadGenres(); // its genres may have gone with it, which the library does not announce
         return true;
     }
@@ -629,23 +662,24 @@ public sealed partial class LibraryViewModel : ObservableObject
         ? string.Format(Strings.GetString($"KeyFailed_{state}"), SourceName(source))
         : null;
 
-    public void SetFavorite(Game game, bool favorite)
+    public void SetFavorite(IReadOnlyList<Game> games, bool favorite)
     {
-        _library.SetFavorite(game, favorite);
-        ShowChangesAfter(game);
+        _library.SetFavorite(games, favorite);
+        ShowChangesAfter(games);
     }
 
-    public void SetHidden(Game game, bool hidden)
+    public void SetHidden(IReadOnlyList<Game> games, bool hidden)
     {
-        _library.SetHidden(game, hidden);
-        ShowChangesAfter(game);
+        _library.SetHidden(games, hidden);
+        ShowChangesAfter(games);
     }
 
-    // A game the player's change takes out of the view hands the selection to the tile that takes its place, or to
-    // the one before it when it was the last: the keyboard keeps its place in the grid.
-    void ShowChangesAfter(Game game)
+    // Games the player's change takes out of the view hand the selection to the tile that takes the place of the first of
+    // them, or to the last one when there is none: the keyboard keeps its place in the grid.
+    void ShowChangesAfter(IReadOnlyList<Game> games)
     {
-        var at = Games.Select(shown => shown.Id).ToList().IndexOf(game.Id);
+        var changed = games.Select(game => game.Id).ToHashSet();
+        var at = Games.Select(shown => shown.Id).ToList().FindIndex(changed.Contains);
         ShowChanges();
         if (Selected is null && at >= 0 && Games.Count > 0) Selected = Games[Math.Min(at, Games.Count - 1)];
     }
@@ -834,7 +868,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     partial void OnSearchChanged(string value)
     {
         ShowChanges();
-        if (value.Trim() != "") Selected = Games.FirstOrDefault();
+        if (value.Trim() != "" && !Choosing) Selected = Games.FirstOrDefault();
     }
 
     // The constructor sets both of these to what was remembered, before there is any list.
@@ -858,15 +892,15 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     // A new order, another genre or another view moves or replaces most tiles, so the grid is given a new list and starts
     // from its top. The selected game stays selected while it is there.
-    void ShowAnew()
+    void ShowAnew() => Relist(() =>
     {
         var selected = Selected?.Id;
         _order = View == View.Recent ? SortOrder.LastPlayed : Sort;
         Games = new(TakeLook());
-        Selected = Games.FirstOrDefault(game => game.Id == selected);
+        if (!Choosing) Selected = Games.FirstOrDefault(game => game.Id == selected);
         CountText = Count();
         ShowEmptyState();
-    }
+    });
 
     // ponytail: two reads of the whole library, only while the open game is out of the view. A Library.GetGame(id)
     // in Core when that is ever felt.
@@ -879,9 +913,10 @@ public sealed partial class LibraryViewModel : ObservableObject
     IReadOnlyList<Game> TakeLook() => (_look = _library.GetLook(Search, Sort, ShowNotInstalled, View, Genre)).Games;
 
     // "Games: 80", or "23 of 80" while a search or a genre narrows the view; and how many more there are that are not
-    // installed, while those are left out.
+    // installed, while those are left out. While several games are being chosen, how many are.
     string Count()
     {
+        if (Choosing) return string.Format(Strings.GetString("GameCount_Chosen"), Chosen);
         var count = string.Format(Strings.GetString(Narrowed ? "GameCount_Of" : "GameCount"), _look.Games.Count, _look.InView);
         return _look.NotInstalled == 0 ? count
             : string.Format(Strings.GetString("GameCount_NotInstalled"), count, _look.NotInstalled);
@@ -945,7 +980,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     // position. A game that has moved in the order (its name or times changed) is taken out and put back where it
     // belongs: two steps, and the games it passes keep their tiles. One whose place is still its own is not: taken out,
     // it would be out of sight for a second. Everything else keeps its order, which is decided by those fields alone.
-    void ShowChanges()
+    void ShowChanges() => Relist(() =>
     {
         Volatile.Write(ref _changesQueued, 0); // before the look: a change that comes during it queues the next
         if (_closed) return; // queued before the window closed
@@ -984,7 +1019,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             }
             Games.Insert(i, game);
         }
-        Selected = Games.FirstOrDefault(game => game.Id == selected);
+        if (!Choosing) Selected = Games.FirstOrDefault(game => game.Id == selected);
         if (Opened is { } opened) Opened = latest.GetValueOrDefault(opened.Id) ?? Find(opened.Id);
         CountText = Count();
         ShowLateGames();
@@ -992,5 +1027,5 @@ public sealed partial class LibraryViewModel : ObservableObject
 
         static bool Moves(Game was, Game now) =>
             was.Name != now.Name || was.TimePlayed != now.TimePlayed || was.LastPlayed != now.LastPlayed;
-    }
+    });
 }

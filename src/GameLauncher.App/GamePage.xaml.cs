@@ -623,6 +623,15 @@ public sealed partial class GamePage : UserControl
         return PlayButton.Focus(FocusState.Programmatic);
     }
 
+    /// <summary>Puts the keyboard in the name of a game added by hand, all of it selected.</summary>
+    public void Rename()
+    {
+        UpdateLayout(); // the page may have been shown just now
+        NameBox.StartBringIntoView();
+        NameBox.Focus(FocusState.Keyboard);
+        NameBox.SelectAll();
+    }
+
     /// <summary>Saves a text field still being typed in, as leaving it would: the page is about to go.</summary>
     public void SaveFields()
     {

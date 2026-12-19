@@ -64,7 +64,15 @@
   <data name="RemoveFavoriteMenuItem.Text" xml:space="preserve"><value>Убрать из избранного</value></data>
   <data name="HideMenuItem.Text" xml:space="preserve"><value>Скрыть</value></data>
   <data name="UnhideMenuItem.Text" xml:space="preserve"><value>Показать</value></data>
+  <data name="RenameMenuItem.Text" xml:space="preserve"><value>Переименовать</value></data>
   <data name="RemoveMenuItem.Text" xml:space="preserve"><value>Удалить из библиотеки</value></data>
+  <data name="HideDone" xml:space="preserve"><value>Игра «{0}» скрыта.</value></data>
+  <data name="HideDone_Several" xml:space="preserve"><value>Скрыто игр: {0}.</value></data>
+  <data name="UnhideDone" xml:space="preserve"><value>Игра «{0}» возвращена в библиотеку.</value></data>
+  <data name="UnhideDone_Several" xml:space="preserve"><value>Возвращено в библиотеку игр: {0}.</value></data>
+  <data name="UnfavoriteDone" xml:space="preserve"><value>Игра «{0}» убрана из избранного.</value></data>
+  <data name="UnfavoriteDone_Several" xml:space="preserve"><value>Убрано из избранного игр: {0}.</value></data>
+  <data name="UndoButton.Content" xml:space="preserve"><value>Отменить</value></data>
   <data name="Play_NotRunning" xml:space="preserve"><value>Играть</value></data>
   <data name="Play_Starting" xml:space="preserve"><value>Запускается</value></data>
   <data name="Play_Running" xml:space="preserve"><value>Запущена</value></data>
@@ -181,6 +189,11 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
 Папка данных: {0}
 Журналы: {1}</value></data>
   <data name="RefreshButton.Label" xml:space="preserve"><value>Обновить</value></data>
+  <data name="RefreshButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Обновить (F5)</value></data>
+  <data name="ChooseButton.Label" xml:space="preserve"><value>Выбрать</value></data>
+  <data name="ChooseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Выбрать несколько игр (Ctrl+щелчок)</value></data>
+  <data name="ChooseAllButton.Label" xml:space="preserve"><value>Выбрать все</value></data>
+  <data name="StopChoosingButton.Label" xml:space="preserve"><value>Отмена</value></data>
   <data name="RefreshFailed_FilesUnreadable" xml:space="preserve"><value>Не удалось обновить игры {0}: файлы {0} не читаются. Библиотека осталась прежней; подробности — в папке журналов.</value></data>
   <data name="RefreshFailed_TimedOut" xml:space="preserve"><value>Не удалось обновить игры {0}: чтение заняло слишком много времени. Библиотека осталась прежней.</value></data>
   <data name="RefreshFailed_Error" xml:space="preserve"><value>Не удалось обновить игры {0}: произошла непредвиденная ошибка. Библиотека осталась прежней; подробности — в папке журналов.</value></data>
@@ -194,6 +207,7 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="GameCount" xml:space="preserve"><value>Игр: {0:N0}</value></data>
   <data name="GameCount_Of" xml:space="preserve"><value>{0:N0} из {1:N0}</value></data>
   <data name="GameCount_NotInstalled" xml:space="preserve"><value>{0} · ещё неустановленных: {1:N0}</value></data>
+  <data name="GameCount_Chosen" xml:space="preserve"><value>Выбрано: {0}</value></data>
   <data name="ClearFilterLink.Content" xml:space="preserve"><value>Сбросить</value></data>
   <data name="ClearFilterLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Сбросить поиск и жанр</value></data>
   <data name="Refreshed_NoChanges" xml:space="preserve"><value>{0} · без изменений</value></data>
@@ -253,7 +267,11 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="LogsHint.Text" xml:space="preserve"><value>Что делал GameLauncher и что пошло не так. Файлы остаются на этом компьютере.</value></data>
   <data name="OpenLogFolderButton.Content" xml:space="preserve"><value>Открыть папку журналов</value></data>
   <data name="KeysHeader.Text" xml:space="preserve"><value>Клавиши</value></data>
-  <data name="KeysHint.Text" xml:space="preserve"><value>Enter запускает выбранную игру, пробел открывает её страницу. Набранное название сразу ищется, как и по Ctrl+F; Esc очищает поиск. Esc или Alt+Left возвращает со страницы игры.</value></data>
+  <data name="KeysHint.Text" xml:space="preserve"><value>Enter запускает выбранную игру, пробел открывает её страницу.
+F2 переименовывает игру, добавленную вами, Delete удаляет её из библиотеки.
+Ctrl+щелчок, Shift+щелчок и Ctrl+A выбирают несколько игр. Ctrl+Z возвращает то, что вы скрыли или отметили последним.
+Набранное название сразу ищется, как и по Ctrl+F; Esc очищает поиск.
+F5 обновляет библиотеку. Esc или Alt+Left возвращает со страницы игры.</value></data>
   <data name="OnlineSourcesHeader.Text" xml:space="preserve"><value>Онлайн-источники</value></data>
   <data name="SteamGridDbHeader.Text" xml:space="preserve"><value>SteamGridDB</value></data>
   <data name="SteamGridDbHint.Text" xml:space="preserve"><value>Обложки и фоновые изображения для игр, у которых их нет</value></data>

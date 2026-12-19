@@ -409,6 +409,12 @@ static class Motion
             : (Page, Curve());
     }
 
+    /// <summary>
+    /// Set while several games are being chosen: a tile stays at rest under the pointer then, with no Play, for a click on
+    /// it checks its box.
+    /// </summary>
+    public static bool Still { get; set; }
+
     enum TileState { Rest, Up, Down }
 
     // A touch has no hover: a finger that lands is already pressing.
@@ -432,6 +438,7 @@ static class Motion
             return;
         }
         var rest = state == TileState.Rest;
+        if (Still && !rest) return;
         if (rest) Raised.Remove(tile);
         else Raised.AddOrUpdate(tile, tile);
         var (scale, lift, shadow, duration) = state switch
