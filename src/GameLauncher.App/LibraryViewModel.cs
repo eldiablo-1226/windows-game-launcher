@@ -81,8 +81,8 @@ public sealed partial class LibraryViewModel : ObservableObject
     internal void LookAtLibrary() => AroundLibraryChange(ShowChanges);
 
     /// <summary>
-    /// Runs each update of the grid that the library itself asked for, the player having done nothing: the window
-    /// keeps the keyboard on the tile it was on, which the update may have made anew.
+    /// Runs an update of the grid that may make anew, or take away, the tile the keyboard is on, whether the library asked
+    /// for it or the player did with the mouse: the window keeps the keyboard on that tile, or on one in its place.
     /// </summary>
     public Action<Action> AroundLibraryChange { get; set; } = show => show();
 
@@ -804,7 +804,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         if (Games is null) return;
         _library.ShowNotInstalled = value;
-        ShowChanges();
+        AroundLibraryChange(ShowChanges); // the switch leaves the keyboard on its tile, which may be one that goes
     }
 
     partial void OnSortChanged(SortOrder value)

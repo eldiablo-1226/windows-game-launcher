@@ -192,6 +192,7 @@ Logs: {1}</value></data>
   <data name="Refreshed_AndMore" xml:space="preserve"><value>{0} and {1:N0} more</value></data>
   <data name="ShowGoneLink.Content" xml:space="preserve"><value>Show not installed</value></data>
   <data name="SortButton.Label" xml:space="preserve"><value>Sort</value></data>
+  <data name="SortButton_Chosen" xml:space="preserve"><value>Sort: {0}</value></data>
   <data name="SortByName.Text" xml:space="preserve"><value>By name</value></data>
   <data name="SortByLastPlayed.Text" xml:space="preserve"><value>By last played</value></data>
   <data name="SortByTimePlayed.Text" xml:space="preserve"><value>By time played</value></data>

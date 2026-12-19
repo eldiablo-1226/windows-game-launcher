@@ -168,11 +168,12 @@
                         <!-- Disabled while it looks; the keyboard stays on it all the same. -->
                         <AppBarButton x:Uid="RefreshButton" Icon="Refresh" Command="{x:Bind ViewModel.RefreshCommand}"
                                       AllowFocusWhenDisabled="True" />
-                        <!-- The items are Core's SortOrder by name. Not shown in the recent view, which has an order of
-                             its own. -->
+                        <!-- Its label says the order in force (ShowSort). The items are Core's SortOrder by name. Not
+                             shown in the recent view, which has an order of its own. -->
                         <AppBarButton x:Name="SortButton" x:Uid="SortButton" Icon="Sort">
                             <AppBarButton.Flyout>
-                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="SortMenu_Opening" Opened="Menu_Opened">
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="SortMenu_Opening" Opened="Menu_Opened"
+                                            Closed="Menu_Closed">
                                     <RadioMenuFlyoutItem x:Uid="SortByName" Tag="Name" GroupName="Sort" Click="Sort_Click" />
                                     <RadioMenuFlyoutItem x:Uid="SortByLastPlayed" Tag="LastPlayed" GroupName="Sort"
                                                          Click="Sort_Click" />
@@ -185,7 +186,8 @@
                         <AppBarButton x:Name="GenreButton" x:Uid="GenreButton" Icon="Tag"
                                       Visibility="{x:Bind ViewModel.HasGenres, Mode=OneWay}">
                             <AppBarButton.Flyout>
-                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="GenreMenu_Opening" Opened="Menu_Opened" />
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="GenreMenu_Opening" Opened="Menu_Opened"
+                                            Closed="Menu_Closed" />
                             </AppBarButton.Flyout>
                         </AppBarButton>
                         <AppBarToggleButton x:Uid="ShowNotInstalledButton" IsChecked="{x:Bind ViewModel.ShowNotInstalled, Mode=TwoWay}">
@@ -321,7 +323,7 @@
                         <!-- Attached rather than set as the context flyout, which the framework would open by itself. -->
                         <FlyoutBase.AttachedFlyout>
                             <!-- Of each pair, the item that says what will happen to the game is shown. -->
-                            <MenuFlyout Opened="Menu_Opened" Closed="TileMenu_Closed">
+                            <MenuFlyout Opened="Menu_Opened" Closed="Menu_Closed">
                                 <MenuFlyoutItem x:Name="PlayItem" x:Uid="PlayMenuItem" Icon="Play" Click="Play_Click" />
                                 <MenuFlyoutItem x:Name="InstallItem" x:Uid="InstallMenuItem" Icon="Download" Click="Play_Click" />
                                 <MenuFlyoutSeparator />

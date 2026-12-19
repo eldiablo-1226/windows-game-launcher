@@ -21,7 +21,7 @@ namespace GameLauncher.App;
 public sealed partial class MainWindow : Window
 {
     readonly ResourceLoader _strings = new();
-    Action<Game>? _afterMenu; // what the item chosen in a tile's menu does, once the menu has closed
+    Action? _afterMenu; // what the item chosen in a menu does, once the menu has closed
     bool _minimizedForGame; // the window went down for a game, and the keyboard is to be back on its tile
     (InfoBar Bar, long Game, Func<Game, bool> Holds)? _answered; // the bar that says what is so of a game for now (Answer)
     PointerPoint? _press; // the latest press on the grid: the first of a double-click, when it opens a page
@@ -41,6 +41,7 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall; // the window's buttons as high as the bar
         SetTitleBar(TitleBarArea);
         SpaceBars(Bars);
+        ShowSort();
         // The settings take the place of the library while their item in the rail is the selected one. Any other
         // item is a view of the library. The one that takes the other's place rises into it. A game's page gives way
         // to either.
@@ -75,6 +76,7 @@ public sealed partial class MainWindow : Window
             if (e.PropertyName == nameof(ViewModel.ShowNotInstalled)) AnnounceView();
             // What a refresh makes of the count, if only that it has not changed.
             if (e.PropertyName == nameof(ViewModel.CountText) && ViewModel.RefreshCommand.IsRunning) AnnounceView();
+            if (e.PropertyName == nameof(ViewModel.Sort)) ShowSort();
             if (e.PropertyName == nameof(ViewModel.Genre)) ShowGenre();
             if (e.PropertyName == nameof(ViewModel.Opened)) ShowGame(ViewModel.Opened);
             if (e.PropertyName != nameof(ViewModel.Search)) return;
@@ -643,8 +645,31 @@ public sealed partial class MainWindow : Window
             item.IsChecked = (string)item.Tag == ViewModel.Sort.ToString();
     }
 
-    void Sort_Click(object sender, RoutedEventArgs e) =>
-        ViewModel.Sort = Enum.Parse<SortOrder>((string)((FrameworkElement)sender).Tag);
+    void Sort_Click(object sender, RoutedEventArgs e)
+    {
+        var order = Enum.Parse<SortOrder>((string)((FrameworkElement)sender).Tag);
+        _afterMenu = () => ShowAnew(() => ViewModel.Sort = order);
+    }
+
+    // Another order, or another genre, once its menu has closed and given the keyboard back: to a tile, most often, for a
+    // press of the mouse on the button leaves it there. The grid starts from its top then, and the keyboard with it: a grid
+    // whose tile has the keyboard stays where it was, and left to itself gives the keyboard to a tile out of sight.
+    void ShowAnew(Action change)
+    {
+        var (games, onTile) = (ViewModel.Games, FocusManager.GetFocusedElement(Content.XamlRoot) is GridViewItem);
+        change();
+        if (!onTile || ViewModel.Games == games) return; // the same order chosen again changes nothing
+        ViewModel.Selected = ViewModel.Games.FirstOrDefault();
+        ScrollerOf(GamesGrid)?.ChangeView(null, 0, null, disableAnimation: true);
+        FocusSelected();
+    }
+
+    // The button says which order the games are in, as its menu has it.
+    void ShowSort()
+    {
+        var order = _strings.GetString($"SortBy{ViewModel.Sort}/Text");
+        Relabel(SortButton, string.Format(_strings.GetString("SortButton_Chosen"), char.ToLower(order[0]) + order[1..]));
+    }
 
     // Every genre there is now, after the item that takes the filter away, whose tag is null.
     void GenreMenu_Opening(object? sender, object e)
@@ -664,8 +689,12 @@ public sealed partial class MainWindow : Window
     }
 
     // A genre that has gone since the menu opened filters nothing.
-    void Genre_Click(object sender, RoutedEventArgs e) =>
-        ViewModel.Genre = ViewModel.Genres.FirstOrDefault(genre => genre.Id == (long?)((FrameworkElement)sender).Tag)?.Id;
+    void Genre_Click(object sender, RoutedEventArgs e)
+    {
+        var chosen = (long?)((FrameworkElement)sender).Tag;
+        _afterMenu = () => ShowAnew(
+            () => ViewModel.Genre = ViewModel.Genres.FirstOrDefault(genre => genre.Id == chosen)?.Id);
+    }
 
     // The button says which genre the grid is filtered by; a screen reader is told what that word is, too. A genre can go
     // by itself: while its menu is open, whose check mark then moves to the first item, or while another page is shown,
@@ -673,15 +702,22 @@ public sealed partial class MainWindow : Window
     void ShowGenre()
     {
         var chosen = ViewModel.ChosenGenre;
-        GenreButton.Label = chosen ?? _strings.GetString("GenreButton/Label");
-        // A long name drives buttons into the bar's overflow, and the bar takes them back when it is given more room, but
-        // not for a shorter name: so it is given all the room there is, and then its own again.
-        Commands.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
-        Commands.InvalidateMeasure();
-        AutomationProperties.SetName(GenreButton,
+        Relabel(GenreButton, chosen ?? _strings.GetString("GenreButton/Label"),
             chosen is null ? "" : string.Format(_strings.GetString("GenreButton_Chosen"), chosen));
         if (chosen is null && GenreButton.Flyout is MenuFlyout { Items: [RadioMenuFlyoutItem all, ..] }) all.IsChecked = true;
         if (LibraryView.Visibility == Visibility.Visible) AnnounceView();
+    }
+
+    // What a command says, and what a screen reader is told of it where that is more. A long label drives buttons into the
+    // bar's overflow, and the bar takes them back when it is given more room, but not for a shorter label: so it is given
+    // all the room there is, and then its own again.
+    void Relabel(AppBarButton button, string label, string name = "")
+    {
+        button.Label = label;
+        AutomationProperties.SetName(button, name);
+        if (!Commands.IsLoaded) return;
+        Commands.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+        Commands.InvalidateMeasure();
     }
 
     // Steam was not found where the launcher looked: the way to the setting, with the keyboard on its button.
@@ -886,34 +922,39 @@ public sealed partial class MainWindow : Window
     // An open menu is named for a screen reader by what it acts on: the game, or the order or the genre of the grid.
     void Menu_Opened(object? sender, object e)
     {
-        var name = ReferenceEquals(sender, SortButton.Flyout) ? SortButton.Label
+        var name = ReferenceEquals(sender, SortButton.Flyout) ? _strings.GetString("SortButton/Label")
             : ReferenceEquals(sender, GenreButton.Flyout) ? _strings.GetString("GenreButton/Label")
             : ViewModel.Selected?.Name ?? "";
         foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Content.XamlRoot))
             if (popup.Child is MenuFlyoutPresenter menu) AutomationProperties.SetName(menu, name);
     }
 
-    void Play_Click(object sender, RoutedEventArgs e) => _afterMenu = Launch;
+    void Play_Click(object sender, RoutedEventArgs e) => AfterMenu(Launch);
 
-    void AddFavorite_Click(object sender, RoutedEventArgs e) => _afterMenu = game => Organize(() => ViewModel.SetFavorite(game, true));
+    void AddFavorite_Click(object sender, RoutedEventArgs e) => AfterMenu(game => Organize(() => ViewModel.SetFavorite(game, true)));
 
-    void RemoveFavorite_Click(object sender, RoutedEventArgs e) => _afterMenu = game => Organize(() => ViewModel.SetFavorite(game, false));
+    void RemoveFavorite_Click(object sender, RoutedEventArgs e) => AfterMenu(game => Organize(() => ViewModel.SetFavorite(game, false)));
 
-    void Hide_Click(object sender, RoutedEventArgs e) => _afterMenu = game => Organize(() => ViewModel.SetHidden(game, true));
+    void Hide_Click(object sender, RoutedEventArgs e) => AfterMenu(game => Organize(() => ViewModel.SetHidden(game, true)));
 
-    void Unhide_Click(object sender, RoutedEventArgs e) => _afterMenu = game => Organize(() => ViewModel.SetHidden(game, false));
+    void Unhide_Click(object sender, RoutedEventArgs e) => AfterMenu(game => Organize(() => ViewModel.SetHidden(game, false)));
 
-    void Remove_Click(object sender, RoutedEventArgs e) => _afterMenu = Remove;
+    void Remove_Click(object sender, RoutedEventArgs e) => AfterMenu(Remove);
 
-    // A chosen item acts once its menu has closed, and after the menu is done giving the focus back to the tile it
-    // was opened on: the focus a change sets is the last word. Launching minimizes the window, and a window
-    // minimized under a flyout that is still open keeps the flyout's popup: invisible, but swallowing clicks where
-    // the menu was.
-    void TileMenu_Closed(object? sender, object e)
+    // An item of a tile's menu acts on the game of the tile, which the menu selected as it opened.
+    void AfterMenu(Action<Game> act) => _afterMenu = () =>
+    {
+        if (ViewModel.Selected is { } game) act(game);
+    };
+
+    // A chosen item acts once its menu has closed, and after the menu is done giving the focus back to where it was: the
+    // focus a change sets is the last word. Launching minimizes the window, and a window minimized under a flyout that is
+    // still open keeps the flyout's popup: invisible, but swallowing clicks where the menu was.
+    void Menu_Closed(object? sender, object e)
     {
         var action = _afterMenu;
         _afterMenu = null;
-        if (action is not null && ViewModel.Selected is { } game) DispatcherQueue.TryEnqueue(() => action(game));
+        if (action is not null) DispatcherQueue.TryEnqueue(() => action());
     }
 
     // After a change from a tile's menu the keyboard goes on from the selected tile: the game's own, made anew
