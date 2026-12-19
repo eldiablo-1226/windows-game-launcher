@@ -265,6 +265,10 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial bool OnlineFailed { get; set; }
 
+    /// <summary>Whether <see cref="OnlineFailures"/> names one whose details are in the log.</summary>
+    [ObservableProperty]
+    public partial bool OnlineLogged { get; private set; }
+
     /// <summary>What the settings page says of the SteamGridDB key, beside its field.</summary>
     [ObservableProperty]
     public partial string SteamGridDbKeyText { get; private set; } = "";
@@ -716,6 +720,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         OnlineFailures = string.Join(Environment.NewLine,
             from each in _onlineFailures
             select string.Format(Strings.GetString($"OnlineFailed_{each.Failure}"), SourceName(each.Source)));
+        OnlineLogged = _onlineFailures.Any(each => each.Failure == OnlineFailure.Error);
         OnlineFailed = _onlineFailures.Count > 0;
     }
 

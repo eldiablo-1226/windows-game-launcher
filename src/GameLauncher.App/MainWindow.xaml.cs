@@ -40,6 +40,7 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall; // the window's buttons as high as the bar
         SetTitleBar(TitleBarArea);
+        SpaceBars(Bars);
         // The settings take the place of the library while their item in the rail is the selected one. Any other
         // item is a view of the library. The one that takes the other's place rises into it. A game's page gives way
         // to either.
@@ -315,6 +316,8 @@ public sealed partial class MainWindow : Window
         page.RemoveFailedBar.Closed += Bar_Closed;
         page.DataFailedBar.Closed += Bar_Closed;
         page.OnlineFailedBar.Closed += Bar_Closed;
+        page.OnlineLogLink.Click += OpenLogFolder_Click;
+        page.DataLogLink.Click += OpenLogFolder_Click;
         return page;
     }
 
@@ -545,6 +548,18 @@ public sealed partial class MainWindow : Window
         bar.Message = message;
         bar.Tag = game.Id;
         bar.IsOpen = true;
+    }
+
+    // A closed bar leaves nothing behind: the space after a bar is its own, and there only while it is open. A panel's
+    // spacing would be there for the closed ones too.
+    internal static void SpaceBars(Panel bars)
+    {
+        foreach (var bar in bars.Children.OfType<InfoBar>())
+        {
+            void Space() => bar.Margin = new(0, 0, 0, bar.IsOpen ? 4 : 0);
+            bar.RegisterPropertyChangedCallback(InfoBar.IsOpenProperty, (_, _) => Space());
+            Space();
+        }
     }
 
     // A bar that names a game does not outlive the game as it was: once the player changes or removes it, the bar

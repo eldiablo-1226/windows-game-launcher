@@ -122,8 +122,8 @@
                             </Button>
                         </local:WrapPanel>
                     </StackPanel>
-                    <!-- A closed bar keeps the space between it and the next: no more of it than in the library. -->
-                    <StackPanel Margin="0,8,0,0" Spacing="4">
+                    <!-- Where they are, and the space between them, is in the code (PlaceBars, MainWindow.SpaceBars). -->
+                    <StackPanel x:Name="Bars">
                         <!-- Why the game did not start, or was not removed; announced as it opens, the keyboard staying
                              where it is. So are the bars after them. The one plate of a bar that the art shows through is
                              the one for information, such as that the game is running already: here it is the system's
@@ -147,12 +147,21 @@
                         </InfoBar>
                         <InfoBar x:Name="RemoveFailedBar" x:FieldModifier="internal" Severity="Warning" />
                         <!-- Why a command on the game's link or data did not get all it was to. -->
-                        <InfoBar x:Name="DataFailedBar" x:FieldModifier="internal" Severity="Warning" />
+                        <InfoBar x:Name="DataFailedBar" x:FieldModifier="internal" Severity="Warning">
+                            <InfoBar.ActionButton>
+                                <HyperlinkButton x:Name="DataLogLink" x:Uid="OpenLogFolderLink" x:FieldModifier="internal" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
                         <!-- The online sources that stopped for the run, and the games that have not opened since they
                              were launched: the library's own notices, and closing either closes both. -->
                         <InfoBar x:Name="OnlineFailedBar" x:FieldModifier="internal" Severity="Warning"
                                  Message="{x:Bind ViewModel.OnlineFailures, Mode=OneWay}"
-                                 IsOpen="{x:Bind ViewModel.OnlineFailed, Mode=TwoWay}" />
+                                 IsOpen="{x:Bind ViewModel.OnlineFailed, Mode=TwoWay}">
+                            <InfoBar.ActionButton>
+                                <HyperlinkButton x:Name="OnlineLogLink" x:Uid="OpenLogFolderLink" x:FieldModifier="internal"
+                                                 Visibility="{x:Bind ViewModel.OnlineLogged, Mode=OneWay}" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
                         <InfoBar x:Name="LateGamesBar" x:FieldModifier="internal" Severity="Warning"
                                  Message="{x:Bind ViewModel.LateGames, Mode=OneWay}"
                                  IsOpen="{x:Bind ViewModel.GamesLate, Mode=TwoWay}" />

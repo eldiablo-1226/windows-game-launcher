@@ -196,9 +196,9 @@
                     </CommandBar>
 
                     <!-- A bar that opens is announced by a screen reader without taking the keyboard from where it is.
-                         Closing one with its button leaves the keyboard on the grid. A closed bar keeps the space between
-                         it and the next, and what is under them comes up for it. -->
-                    <StackPanel Grid.Row="2" Margin="0,0,24,-8" Spacing="4">
+                         Closing one with its button leaves the keyboard on the grid. The space between them is in the
+                         code (SpaceBars). -->
+                    <StackPanel x:Name="Bars" Grid.Row="2" Margin="0,0,24,0">
                         <InfoBar x:Uid="CrashedBar" Severity="Warning" IsOpen="{x:Bind ViewModel.PreviousRunCrashed}"
                                  Closed="Bar_Closed">
                             <InfoBar.ActionButton>
@@ -223,7 +223,12 @@
                              opened since they were launched, one line per game. A game's page has bars bound to the same
                              state: closing either closes both. -->
                         <InfoBar Severity="Warning" Message="{x:Bind ViewModel.OnlineFailures, Mode=OneWay}"
-                                 IsOpen="{x:Bind ViewModel.OnlineFailed, Mode=TwoWay}" Closed="Bar_Closed" />
+                                 IsOpen="{x:Bind ViewModel.OnlineFailed, Mode=TwoWay}" Closed="Bar_Closed">
+                            <InfoBar.ActionButton>
+                                <HyperlinkButton x:Uid="OpenLogFolderLink" Click="OpenLogFolder_Click"
+                                                 Visibility="{x:Bind ViewModel.OnlineLogged, Mode=OneWay}" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
                         <InfoBar Severity="Warning" Message="{x:Bind ViewModel.LateGames, Mode=OneWay}"
                                  IsOpen="{x:Bind ViewModel.GamesLate, Mode=TwoWay}" Closed="Bar_Closed" />
                         <InfoBar x:Name="LaunchFailedBar" Severity="Error" Closed="Bar_Closed" />

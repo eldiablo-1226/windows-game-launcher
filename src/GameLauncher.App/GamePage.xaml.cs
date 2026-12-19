@@ -64,6 +64,7 @@ public sealed partial class GamePage : UserControl
         ViewModel = viewModel;
         InitializeComponent();
         Say(RemoveButton, RemoveIcon, ("RemoveMenuItem", "\uE74D"));
+        MainWindow.SpaceBars(Bars);
         // A refusal is read with the field it is about.
         foreach (var box in Fields)
             if (ErrorOf(box) is { } error) AutomationProperties.GetDescribedBy(box).Add(error);
@@ -74,8 +75,13 @@ public sealed partial class GamePage : UserControl
         {
             Art.Width = e.NewSize.Width;
             Shape();
+            PlaceBars();
         };
-        TextColumn.SizeChanged += (_, _) => Across();
+        TextColumn.SizeChanged += (_, _) =>
+        {
+            Across();
+            PlaceBars();
+        };
         ShowPlayColour(null);
         ActualThemeChanged += (_, _) =>
         {
@@ -442,6 +448,7 @@ public sealed partial class GamePage : UserControl
             AskAgain();
             if (failure is null) return;
             DataFailedBar.Message = failure;
+            DataLogLink.Visibility = failure == Strings.GetString("GameDataFailed") ? Visibility.Visible : Visibility.Collapsed;
             DataFailedBar.IsOpen = true;
             DataFailedBar.StartBringIntoView(); // the page may be scrolled down to the command
         }
@@ -553,6 +560,15 @@ public sealed partial class GamePage : UserControl
         var end = (float)TextColumn.TransformToVisual(this).TransformPoint(new(TextColumn.ActualWidth, 0)).X;
         (_across.StartPoint, _across.EndPoint) = (new(end, 0), new(end + Rise, 0));
     }
+
+    // The bars are beside the cover, under the actions. Where the page is too narrow for a line of text there, they are
+    // under the cover, from one edge of the page to the other.
+    void PlaceBars() => Bars.Margin = ActualWidth < 640
+        ? new(-CoverCard.Width - Header.ColumnSpacing, Math.Max(8, CoverCard.Height + 4 - TextColumn.ActualHeight), 0, 0)
+        : new(0, 8, 0, 0);
+
+    // The whole of a path that its field may be too narrow for, as the field's tooltip; none for an empty one.
+    static string? Whole(string path) => path == "" ? null : path;
 
     // The hero's mask as large as the art.
     void Shape()
