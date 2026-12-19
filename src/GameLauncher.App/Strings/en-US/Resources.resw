@@ -191,9 +191,14 @@ Logs: {1}</value></data>
   <data name="Steam_NotFoundIn" xml:space="preserve"><value>Steam was not found in {0}.</value></data>
   <data name="Steam_NotInChosenFolder" xml:space="preserve"><value>Steam was not found in the folder you chose, {0}.</value></data>
   <data name="OpenSettingsLink.Content" xml:space="preserve"><value>Choose the Steam folder in Settings</value></data>
-  <data name="Empty_NoMatch" xml:space="preserve"><value>No games match "{0}".</value></data>
-  <data name="Empty_NoGenre" xml:space="preserve"><value>None of the games here has the genre "{0}". To see them, choose All genres.</value></data>
-  <data name="Empty_NotInstalled" xml:space="preserve"><value>None of the games here is installed. To see them, turn on Show not installed.</value></data>
+  <data name="Empty_NoMatch" xml:space="preserve"><value>No games here match "{0}".</value></data>
+  <data name="Empty_NoMatchInGenre" xml:space="preserve"><value>No games here match "{0}" and the genre "{1}".</value></data>
+  <data name="Empty_NoGenre" xml:space="preserve"><value>There are no games of the genre "{0}" here.</value></data>
+  <data name="Empty_NotInstalled" xml:space="preserve"><value>None of the games here is installed.</value></data>
+  <data name="Show_AllGenres" xml:space="preserve"><value>Show {0:N0} in all genres</value></data>
+  <data name="Show_NotInstalled" xml:space="preserve"><value>Show {0:N0} not installed</value></data>
+  <data name="Show_WholeLibrary" xml:space="preserve"><value>Show {0:N0} in the whole library</value></data>
+  <data name="ClearSearch" xml:space="preserve"><value>Clear search</value></data>
   <data name="Empty_All" xml:space="preserve"><value>Every game in the library is hidden.</value></data>
   <data name="Empty_Favorites" xml:space="preserve"><value>No favorites yet. To add a game, choose Add to favorites in its menu.</value></data>
   <data name="Empty_Recent" xml:space="preserve"><value>No games played yet.</value></data>

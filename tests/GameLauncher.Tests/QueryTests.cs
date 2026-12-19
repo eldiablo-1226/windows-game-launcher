@@ -67,6 +67,41 @@ public sealed class QueryTests : IDisposable
         Assert.Equal(expected.Order(), Names(search).Order());
     }
 
+    [Theory]
+    [InlineData("counter strike", "Counter-Strike 2")] // a sign in the name is not one that has to be typed
+    [InlineData("counter-strike", "Counter-Strike 2")]
+    [InlineData("counter - strike", "Counter-Strike 2")]
+    [InlineData("stalker", "S.T.A.L.K.E.R.: Тень Чернобыля")]
+    [InlineData("dont starve", "Don't Starve Together")]
+    [InlineData("don’t starve", "Don't Starve Together")] // nor is it the very sign that was typed
+    [InlineData("40000", "Warhammer 40,000: Dawn of War")]
+    [InlineData("pokemon", "Pokémon")] // an accent makes no other letter of it, in the name or in the search
+    [InlineData("елка", "Ёлка")]
+    [InlineData("tömb", "Tomb Raider")]
+    [InlineData("together starve", "Don't Starve Together")] // each word by itself, in any order and any spaces
+    [InlineData("тень   stalker", "S.T.A.L.K.E.R.: Тень Чернобыля")]
+    [InlineData("tomb strike")] // all of them, not some
+    [InlineData("br")] // within a word: not the end of one and the beginning of the next, as in "Tomb Raider"
+    public void Search_finds_every_word_typed_whatever_the_signs_accents_and_order(string search, params string[] expected)
+    {
+        Add("Counter-Strike 2", "S.T.A.L.K.E.R.: Тень Чернобыля", "Don't Starve Together", "Warhammer 40,000: Dawn of War",
+            "Pokémon", "Ёлка", "Tomb Raider");
+
+        Assert.Equal(expected, Names(search));
+    }
+
+    // Half of an emoji and U+FFFE are no text, and .NET's normalisation of a text throws on them: at every key typed, for
+    // a name that has one.
+    [Fact]
+    public void What_is_no_character_in_a_name_or_a_search_is_looked_past()
+    {
+        Add("Odd \uFFFE Name", "Tomb Raider");
+
+        Assert.Equal(["Odd \uFFFE Name"], Names("odd name"));
+        Assert.Equal(["Tomb Raider"], Names("tomb \uD83D"));
+        Assert.Equal(["Tomb Raider"], Names("raider\uFFFE"));
+    }
+
     [Fact]
     public void By_name_games_come_in_the_order_of_a_dictionary_whatever_their_case_and_alphabet()
     {

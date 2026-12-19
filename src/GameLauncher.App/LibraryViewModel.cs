@@ -12,6 +12,12 @@ using Microsoft.Windows.ApplicationModel.Resources;
 
 namespace GameLauncher.App;
 
+/// <summary>
+/// A link out of an empty view: what it says, and the look at the library it leads to, or null for the one that clears the
+/// search.
+/// </summary>
+public sealed record WayOut(string Text, WiderLook? Look);
+
 public sealed partial class LibraryViewModel : ObservableObject
 {
     static readonly ResourceLoader Strings = new();
@@ -144,6 +150,13 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// </summary>
     [ObservableProperty]
     public partial string EmptyText { get; private set; } = "";
+
+    /// <summary>
+    /// The links under <see cref="EmptyText"/> that lead from the empty view to games, each saying how many: past the
+    /// genre, past the view, or to the games that are not installed. With a search, the last one clears it.
+    /// </summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<WayOut> WaysOut { get; private set; } = [];
 
     /// <summary>Whether the empty view offers the way to the settings: Steam was not found where the launcher looked.</summary>
     [ObservableProperty]
@@ -667,32 +680,43 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     string Count() => string.Format(Strings.GetString("GameCount"), Games.Count);
 
-    // An empty view says why, in one line: nothing matches the search, none of what does has the genre, none of that is
-    // installed, or the view itself has no games. A library with no game at all says how to add one and what is known of
-    // Steam. The library is asked again only while the view is empty.
     void ShowEmptyState()
     {
         Empty = Games.Count == 0;
         LibraryEmpty = OffersSettings = false;
         EmptyText = "";
-        if (!Empty) return;
+        List<WayOut> ways = Empty ? SayWhyEmpty() : [];
+        // Links that say the same stay, and the keyboard on them: the library is looked at with every cover that arrives.
+        if (!ways.SequenceEqual(WaysOut)) WaysOut = ways;
+    }
 
+    // An empty view says in one line what was looked for in it, the search and the genre, and has links to the games
+    // there are, which this returns. A view with no games of its own says that, unless they are searched for; and a
+    // library with no game at all says how to add one and what is known of Steam. The library is asked again only while
+    // the view is empty.
+    List<WayOut> SayWhyEmpty()
+    {
+        var ways = new List<WayOut>();
+        var libraryEmpty = _library.IsEmpty;
         var search = Search.Trim();
-        if (_library.GetGames("", Sort, true, View).Count > 0)
+        foreach (var look in _library.GetWiderLooks(search, ShowNotInstalled, View, Genre))
+            ways.Add(new(string.Format(Strings.GetString($"Show_{look.By}"), look.Count), look));
+        if (search != "" && !libraryEmpty) ways.Add(new(Strings.GetString("ClearSearch"), null));
+        if (ways.Count > 0)
         {
-            EmptyText = search != "" && _library.GetGames(search, Sort, true, View).Count == 0
-                ? string.Format(Strings.GetString("Empty_NoMatch"), search)
-                : Genre is not null && _library.GetGames(search, Sort, true, View, Genre).Count == 0
-                ? string.Format(Strings.GetString("Empty_NoGenre"), ChosenGenre)
-                : Strings.GetString("Empty_NotInstalled");
-            return;
+            EmptyText = (search, Genre) switch
+            {
+                ("", null) => Strings.GetString("Empty_NotInstalled"),
+                ("", _) => string.Format(Strings.GetString("Empty_NoGenre"), ChosenGenre),
+                (_, null) => string.Format(Strings.GetString("Empty_NoMatch"), search),
+                _ => string.Format(Strings.GetString("Empty_NoMatchInGenre"), search, ChosenGenre),
+            };
+            return ways;
         }
-        var libraryEmpty = _library.GetGames(includeNotInstalled: true).Count == 0
-            && _library.GetGames(includeNotInstalled: true, view: View.Hidden).Count == 0;
         if (!libraryEmpty && View != View.Steam)
         {
             EmptyText = Strings.GetString($"Empty_{View}");
-            return;
+            return ways;
         }
 
         // About Steam, once a refresh has looked, and unless it failed: its bar says so.
@@ -706,6 +730,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         LibraryEmpty = libraryEmpty && _looked;
         EmptyText = steam ?? (libraryEmpty ? "" : Strings.GetString("Empty_Steam"));
         OffersSettings = _looked && !found;
+        return ways;
     }
 
     // Brings the tiles up to date in place: the grid is told of each game that went, came or changed, and of

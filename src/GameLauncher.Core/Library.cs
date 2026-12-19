@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 
@@ -75,6 +76,27 @@ public enum View
     /// <summary>The games the player added by hand.</summary>
     Manual,
 }
+
+/// <summary>How a look at the library is wider than the one that found nothing.</summary>
+public enum Widening
+{
+    /// <summary>Whatever the genre; with the games that are not installed, when there are no others.</summary>
+    AllGenres,
+
+    /// <summary>With the games that are not installed.</summary>
+    NotInstalled,
+
+    /// <summary>
+    /// Every game that is not hidden, whatever its genre; with those that are not installed, when there are no others.
+    /// </summary>
+    WholeLibrary,
+}
+
+/// <summary>
+/// A look at the library that finds games where another found none: what <see cref="Library.GetGames"/> is to be asked,
+/// with the same search, and how many games that finds.
+/// </summary>
+public sealed record WiderLook(Widening By, int Count, bool IncludeNotInstalled, View View, long? Genre);
 
 /// <summary>The language of the interface, as the player chose it.</summary>
 public enum InterfaceLanguage
@@ -601,10 +623,44 @@ public sealed partial class Library : IDisposable
     static readonly StringComparer ByName = StringComparer.Create(
         CultureInfo.InvariantCulture, CompareOptions.NumericOrdering);
 
+    /// <summary>Whether the library has no game at all: none that is hidden or not installed either.</summary>
+    public bool IsEmpty
+    {
+        get { lock (_gate) return Scalar("SELECT 1 FROM games LIMIT 1") is null; }
+    }
+
     /// <summary>
-    /// The games of <paramref name="view"/> whose name has <paramref name="search"/> somewhere in it, whatever the
-    /// case of the letters, in the order asked for (the recent view has its own). An empty search, or one of nothing
-    /// but spaces, is every game. Games that are not installed are left out unless
+    /// Where there are games when <see cref="GetGames"/>, asked the same, finds none: the wider looks that find some, the
+    /// least wide first, each with a game that none before it has. Only for a search is there one past the view, at the
+    /// whole library. There is none at all when the view has no games, or when nothing matches the search. A hidden game
+    /// is in the hidden view and nowhere else, so a look from any other view does not tell of it.
+    /// </summary>
+    public IReadOnlyList<WiderLook> GetWiderLooks(string search, bool includeNotInstalled, View view, long? genre)
+    {
+        var looks = new List<WiderLook>();
+        var found = new HashSet<long>();
+        if (genre is not null) Look(Widening.AllGenres, includeNotInstalled, view, null);
+        if (!includeNotInstalled) Look(Widening.NotInstalled, true, view, genre);
+        if (genre is not null && looks.Count == 0) Look(Widening.AllGenres, true, view, null);
+        if (search.Trim() != "" && view != View.All && !Look(Widening.WholeLibrary, includeNotInstalled, View.All, null))
+            Look(Widening.WholeLibrary, true, View.All, null);
+        return looks;
+
+        bool Look(Widening by, bool all, View there, long? ofGenre)
+        {
+            var games = GetGames(search, SortOrder.Name, all, there, ofGenre);
+            if (games.All(game => found.Contains(game.Id))) return false;
+            found.UnionWith(games.Select(game => game.Id));
+            looks.Add(new(by, games.Count, all, there, ofGenre));
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// The games of <paramref name="view"/> whose name has every word of <paramref name="search"/> somewhere in it,
+    /// whatever the case of the letters, their accents and the signs between them, in the order asked for (the recent
+    /// view has its own). An empty search, or one of nothing but spaces, is every game; one of nothing but signs is
+    /// looked for as it stands. Games that are not installed are left out unless
     /// <paramref name="includeNotInstalled"/> asks for them. With a <paramref name="genre"/>, by its id, only the games
     /// of that genre.
     /// </summary>
@@ -613,6 +669,7 @@ public sealed partial class Library : IDisposable
         long? genre = null)
     {
         search = search.Trim();
+        var words = Plain(search).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (view == View.Recent) sort = SortOrder.LastPlayed;
         var games = new List<Game>();
         lock (_gate)
@@ -629,7 +686,7 @@ public sealed partial class Library : IDisposable
             {
                 // Searched and sorted here and not by SQLite, whose LIKE, lower() and NOCASE know the case of
                 // ASCII letters only: "ведьмак" would not find "ВЕДЬМАК".
-                if (reader.GetString(1).Contains(search, StringComparison.OrdinalIgnoreCase)) games.Add(GameFrom(reader));
+                if (Found(reader.GetString(1))) games.Add(GameFrom(reader));
             }
         }
 
@@ -646,7 +703,23 @@ public sealed partial class Library : IDisposable
             return order != 0 ? order : a.Id.CompareTo(b.Id);
         });
         return games;
+
+        bool Found(string name)
+        {
+            if (words.Length == 0) return name.Contains(search, StringComparison.OrdinalIgnoreCase);
+            var plain = Plain(name);
+            return words.All(word => plain.Contains(word, StringComparison.OrdinalIgnoreCase));
+        }
     }
+
+    // A text as the search compares it: its letters without their accents, its digits and its spaces. "S.T.A.L.K.E.R." is
+    // "STALKER", "Don't" is "Dont", "Ёлка" is "Елка". The signs go first, and with them what Normalize throws on: half of
+    // a character, and U+FFFE. Not a comparison by culture that ignores signs: to that a space is one too, and "br" would
+    // find "Tomb Raider".
+    static string Plain(string text) => string.Concat(
+        string.Concat(text.EnumerateRunes().Where(rune => Rune.IsLetterOrDigit(rune) || Rune.IsWhiteSpace(rune)))
+            .Normalize(NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
 
     // The columns a game is read from, for GameFrom; the caller adds the conditions and "GROUP BY g.id".
     const string GameRows =

@@ -105,6 +105,8 @@ public sealed partial class MainWindow : Window
         // A press on the grid is heard handled or not: a tile marks it handled, for its selection.
         GamesGrid.AddHandler(UIElement.PointerPressedEvent,
             new PointerEventHandler((_, e) => _press = e.GetCurrentPoint(null)), handledEventsToo: true);
+        // Enter still held down in the search box does not press the link it has led to.
+        WaysOutList.PreviewKeyDown += (_, e) => e.Handled |= e.Key == VirtualKey.Enter && e.KeyStatus.WasKeyDown;
         // The mouse's back button leads back from a game's page wherever the pointer is in the window: once the press
         // is done, for the pane's scroller takes the keyboard on a press over it.
         Content.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
@@ -513,13 +515,46 @@ public sealed partial class MainWindow : Window
         e.Handled = true;
     }
 
-    // Enter in the search box: the keyboard goes to what was found, the selected game if it was found, or else the
-    // first one. A pane that lies over the content folds away.
+    // Enter in the search box: the keyboard goes to what was found, or, with nothing found, to the first link out of the
+    // empty view. A pane that lies over the content folds away.
     void Search_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        if (ViewModel.Games.Count == 0) return;
         if (Navigation.DisplayMode != NavigationViewDisplayMode.Expanded) Navigation.IsPaneOpen = false;
-        ViewModel.Selected ??= ViewModel.Games[0];
+        if (ViewModel.Games.Count > 0)
+        {
+            FocusFound();
+            return;
+        }
+        WaysOutList.UpdateLayout(); // the links of what was typed a moment ago
+        (FocusManager.FindFirstFocusableElement(WaysOutList) as Control)?.Focus(FocusState.Programmatic);
+    }
+
+    // Escape clears the search; in an empty box it leads back to the games. Before the box has the key: it keeps Escape to
+    // itself, for the list of suggestions, which it has not.
+    void SearchBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Escape) return;
+        e.Handled = true;
+        if (ViewModel.Search != "") ViewModel.Search = "";
+        else FocusSelected();
+    }
+
+    // A link out of an empty view: what stood between it and the games goes, the view by its item in the rail.
+    void WayOut_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).Tag is WiderLook look)
+        {
+            (ViewModel.Genre, ViewModel.ShowNotInstalled) = (look.Genre, look.IncludeNotInstalled);
+            if (look.View != ViewModel.View) Navigation.SelectedItem = LibraryItem;
+        }
+        else ViewModel.Search = "";
+        FocusFound();
+    }
+
+    // The keyboard goes to the games found: to the selected one if it is among them, or else to the first.
+    void FocusFound()
+    {
+        ViewModel.Selected ??= ViewModel.Games.FirstOrDefault();
         FocusSelected();
     }
 

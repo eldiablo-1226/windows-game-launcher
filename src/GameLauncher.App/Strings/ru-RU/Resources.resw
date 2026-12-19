@@ -191,9 +191,14 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="Steam_NotFoundIn" xml:space="preserve"><value>Steam не найден в папке {0}.</value></data>
   <data name="Steam_NotInChosenFolder" xml:space="preserve"><value>Steam не найден в выбранной вами папке {0}.</value></data>
   <data name="OpenSettingsLink.Content" xml:space="preserve"><value>Выбрать папку Steam в параметрах</value></data>
-  <data name="Empty_NoMatch" xml:space="preserve"><value>По запросу «{0}» игр не найдено.</value></data>
-  <data name="Empty_NoGenre" xml:space="preserve"><value>Ни у одной игры здесь нет жанра «{0}». Чтобы увидеть их, выберите «Все жанры».</value></data>
-  <data name="Empty_NotInstalled" xml:space="preserve"><value>Ни одна игра здесь не установлена. Чтобы увидеть их, включите «Показывать неустановленные».</value></data>
+  <data name="Empty_NoMatch" xml:space="preserve"><value>По запросу «{0}» игр здесь не найдено.</value></data>
+  <data name="Empty_NoMatchInGenre" xml:space="preserve"><value>По запросу «{0}» в жанре «{1}» игр здесь не найдено.</value></data>
+  <data name="Empty_NoGenre" xml:space="preserve"><value>Игр в жанре «{0}» здесь нет.</value></data>
+  <data name="Empty_NotInstalled" xml:space="preserve"><value>Ни одна игра здесь не установлена.</value></data>
+  <data name="Show_AllGenres" xml:space="preserve"><value>Показать во всех жанрах: {0:N0}</value></data>
+  <data name="Show_NotInstalled" xml:space="preserve"><value>Показать неустановленные: {0:N0}</value></data>
+  <data name="Show_WholeLibrary" xml:space="preserve"><value>Показать во всей библиотеке: {0:N0}</value></data>
+  <data name="ClearSearch" xml:space="preserve"><value>Очистить поиск</value></data>
   <data name="Empty_All" xml:space="preserve"><value>Все игры библиотеки скрыты.</value></data>
   <data name="Empty_Favorites" xml:space="preserve"><value>Избранных игр пока нет. Чтобы добавить игру, выберите «Добавить в избранное» в её меню.</value></data>
   <data name="Empty_Recent" xml:space="preserve"><value>Сыгранных игр пока нет.</value></data>

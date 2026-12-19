@@ -42,9 +42,10 @@
             </StackPanel>
             <!-- Bound to the text itself, which changes with every keystroke: the box's TextChanged event is
                  held back for a moment, for boxes that look their suggestions up. Enter takes the keyboard to what
-                 the search found. -->
+                 the search found, Escape clears it. -->
             <AutoSuggestBox x:Name="SearchBox" x:Uid="SearchBox" MaxWidth="532" VerticalAlignment="Center" QueryIcon="Find"
-                            QuerySubmitted="Search_QuerySubmitted" LostFocus="SearchBox_LostFocus" SizeChanged="TitleBar_SizeChanged"
+                            QuerySubmitted="Search_QuerySubmitted" PreviewKeyDown="SearchBox_PreviewKeyDown" LostFocus="SearchBox_LostFocus"
+                            SizeChanged="TitleBar_SizeChanged"
                             Text="{x:Bind ViewModel.Search, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
             <Button x:Name="SearchButton" x:Uid="SearchButton" Style="{StaticResource SubtleButtonStyle}" Width="40"
                     VerticalAlignment="Stretch" HorizontalAlignment="Right" Visibility="Collapsed" Click="SearchButton_Click"
@@ -213,8 +214,8 @@
                         <InfoBar x:Name="AddFailedBar" Severity="Warning" Closed="Bar_Closed" />
                     </StackPanel>
 
-                    <!-- In place of an empty grid: why the view is empty, in one line; for a library with no game at
-                         all, how to add one and what is known of Steam. -->
+                    <!-- In place of an empty grid: why the view is empty, in one line, and the links to the games there
+                         are; for a library with no game at all, how to add one and what is known of Steam. -->
                     <StackPanel Grid.Row="3" Margin="0,40,24,0" MaxWidth="480" Spacing="12" HorizontalAlignment="Center"
                                 VerticalAlignment="Top" Visibility="{x:Bind ViewModel.Empty, Mode=OneWay}">
                         <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.LibraryEmpty, Mode=OneWay}">
@@ -228,6 +229,15 @@
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <HyperlinkButton x:Uid="OpenSettingsLink" HorizontalAlignment="Center" Click="OpenSettings_Click"
                                          Visibility="{x:Bind ViewModel.OffersSettings, Mode=OneWay}" />
+                        <!-- Last, for with no links it still takes the panel's spacing. -->
+                        <ItemsControl x:Name="WaysOutList" ItemsSource="{x:Bind ViewModel.WaysOut, Mode=OneWay}" IsTabStop="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:WayOut">
+                                    <HyperlinkButton Content="{x:Bind Text}" Tag="{x:Bind Look}" HorizontalAlignment="Center"
+                                                     Click="WayOut_Click" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
 
                     <!-- Named by the view's title. Folded away while empty, so that the keyboard does not stop on it.

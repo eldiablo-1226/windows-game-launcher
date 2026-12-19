@@ -45,6 +45,21 @@ public sealed class ResourceTests
         Assert.False(string.IsNullOrWhiteSpace(Russian.GetValueOrDefault($"Genre_{id}")));
     }
 
+    // Asked for by the names of Core's values: one without its text would bring the launcher down where it is first shown.
+    [Fact]
+    public void An_empty_view_has_its_words_in_both_languages_and_so_has_each_way_to_the_games_there_are()
+    {
+        foreach (var texts in new[] { English, Russian })
+        {
+            Assert.All(Enum.GetNames<View>(), view => Assert.False(string.IsNullOrWhiteSpace(texts.GetValueOrDefault($"Empty_{view}"))));
+            Assert.All(Enum.GetNames<Widening>(), by => Assert.Contains("{0", texts.GetValueOrDefault($"Show_{by}") ?? ""));
+            Assert.Contains("{0}", texts["Empty_NoMatch"]);
+            Assert.Contains("{0}", texts.GetValueOrDefault("Empty_NoMatchInGenre") ?? "");
+            Assert.Contains("{1}", texts.GetValueOrDefault("Empty_NoMatchInGenre") ?? "");
+            Assert.Contains("{0}", texts["Empty_NoGenre"]);
+        }
+    }
+
     [Fact]
     public void The_Steam_store_is_asked_in_the_language_of_the_texts()
     {
