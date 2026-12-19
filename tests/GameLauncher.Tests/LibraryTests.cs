@@ -94,6 +94,56 @@ public sealed class LibraryTests : IDisposable
     }
 
     [Fact]
+    public void How_the_player_last_had_the_library_shown_is_there_after_reopening()
+    {
+        using (var library = Library.Open(_dataFolder))
+        {
+            Assert.Equal(SortOrder.Name, library.Sort);
+            Assert.False(library.ShowNotInstalled);
+            Assert.Null(library.WindowPlace);
+
+            library.Sort = SortOrder.TimePlayed;
+            library.ShowNotInstalled = true;
+            library.WindowPlace = new(-1920, 40, -320, 1040, Maximized: true); // on a screen to the left of the first
+        }
+
+        using (var library = Library.Open(_dataFolder))
+        {
+            Assert.Equal(SortOrder.TimePlayed, library.Sort);
+            Assert.True(library.ShowNotInstalled);
+            Assert.Equal(new WindowPlace(-1920, 40, -320, 1040, Maximized: true), library.WindowPlace);
+
+            library.Sort = SortOrder.Name;
+            library.ShowNotInstalled = false;
+            library.WindowPlace = new(10, 20, 1610, 1020, Maximized: false);
+        }
+
+        using var reopened = Library.Open(_dataFolder);
+        Assert.Equal(SortOrder.Name, reopened.Sort);
+        Assert.False(reopened.ShowNotInstalled);
+        Assert.Equal(new WindowPlace(10, 20, 1610, 1020, Maximized: false), reopened.WindowPlace);
+    }
+
+    // A library from a later version, or one edited by hand: never a reason not to start, nor for a window of no size.
+    [Theory]
+    [InlineData("sort", "Loudness")]
+    [InlineData("sort", "7")]
+    [InlineData("window", "in the corner")]
+    [InlineData("window", "null")]
+    [InlineData("window", "{}")]
+    [InlineData("window", """{"Left":300,"Top":100,"Right":200,"Bottom":900}""")]
+    public void A_way_of_showing_the_library_that_cannot_be_read_is_the_one_it_starts_with(string setting, string value)
+    {
+        Library.Open(_dataFolder).Dispose();
+        Sql(Path.Combine(_dataFolder, "library.db"), $"INSERT INTO settings (key, value) VALUES ('{setting}', '{value}')");
+
+        using var library = Library.Open(_dataFolder);
+
+        Assert.Equal(SortOrder.Name, library.Sort);
+        Assert.Null(library.WindowPlace);
+    }
+
+    [Fact]
     public void A_database_at_the_previous_schema_version_opens_migrates_and_keeps_its_games_and_a_copy_of_the_old_file_exists()
     {
         // Schema version 1, exactly as the first release wrote it.

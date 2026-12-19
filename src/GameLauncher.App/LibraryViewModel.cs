@@ -39,8 +39,10 @@ public sealed partial class LibraryViewModel : ObservableObject
     public LibraryViewModel(Library library)
     {
         _library = library;
-        // The library as it was last saved is on screen at once...
-        Games = new(library.GetGames());
+        // The library as it was last saved is on screen at once, in the order and with the games it was last left with...
+        (Sort, ShowNotInstalled) = (library.Sort, library.ShowNotInstalled);
+        _order = Sort;
+        Games = new(library.GetGames(Search, Sort, ShowNotInstalled));
         CountText = Count();
         ShowEmptyState();
         ShowSteamFolder();
@@ -186,13 +188,13 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial string Search { get; set; } = "";
 
-    // ponytail: the order is not remembered between runs; the spec keeps two settings and this is neither.
+    /// <summary>The order of the games, in every view but the recent one, which has its own. Remembered between runs.</summary>
     [ObservableProperty]
     public partial SortOrder Sort { get; set; }
 
     /// <summary>
     /// The genre whose games alone the view has, by its id; null for the games of every genre. Not remembered between
-    /// runs, as the order is not.
+    /// runs, as the search is not.
     /// </summary>
     [ObservableProperty]
     public partial long? Genre { get; set; }
@@ -210,10 +212,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasGenres { get; private set; }
 
-    /// <summary>
-    /// Whether the view has the games that are not installed too. Off at every start: the spec keeps two settings
-    /// and this is neither.
-    /// </summary>
+    /// <summary>Whether the view has the games that are not installed too. Remembered between runs.</summary>
     [ObservableProperty]
     public partial bool ShowNotInstalled { get; set; }
 
@@ -305,6 +304,13 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         get => (int)_library.InterfaceLanguage;
         set => _library.InterfaceLanguage = (InterfaceLanguage)value;
+    }
+
+    /// <summary>Where the window was when it was last closed (<see cref="Library.WindowPlace"/>).</summary>
+    public WindowPlace? WindowPlace
+    {
+        get => _library.WindowPlace;
+        set => _library.WindowPlace = value;
     }
 
     /// <summary>The version this build was given, without the commit it was built from.</summary>
@@ -786,9 +792,21 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     partial void OnSearchChanged(string value) => ShowChanges();
 
-    partial void OnShowNotInstalledChanged(bool value) => ShowChanges();
+    // Both are remembered as they change. The constructor sets them to what was remembered, before there is any list.
 
-    partial void OnSortChanged(SortOrder value) => ShowAnew();
+    partial void OnShowNotInstalledChanged(bool value)
+    {
+        if (Games is null) return;
+        _library.ShowNotInstalled = value;
+        ShowChanges();
+    }
+
+    partial void OnSortChanged(SortOrder value)
+    {
+        if (Games is null) return;
+        _library.Sort = value;
+        ShowAnew();
+    }
 
     partial void OnGenreChanged(long? value) => ShowAnew();
 

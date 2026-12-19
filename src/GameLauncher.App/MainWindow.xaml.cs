@@ -598,6 +598,13 @@ public sealed partial class MainWindow : Window
         FocusSearch();
     }
 
+    // The order in force has the check mark: it may be one from the last run.
+    void SortMenu_Opening(object? sender, object e)
+    {
+        foreach (var item in ((MenuFlyout)sender!).Items.Cast<RadioMenuFlyoutItem>())
+            item.IsChecked = (string)item.Tag == ViewModel.Sort.ToString();
+    }
+
     void Sort_Click(object sender, RoutedEventArgs e) =>
         ViewModel.Sort = Enum.Parse<SortOrder>((string)((FrameworkElement)sender).Tag);
 

@@ -172,9 +172,8 @@
                              its own. -->
                         <AppBarButton x:Name="SortButton" x:Uid="SortButton" Icon="Sort">
                             <AppBarButton.Flyout>
-                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opened="Menu_Opened">
-                                    <RadioMenuFlyoutItem x:Uid="SortByName" Tag="Name" GroupName="Sort" IsChecked="True"
-                                                         Click="Sort_Click" />
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="SortMenu_Opening" Opened="Menu_Opened">
+                                    <RadioMenuFlyoutItem x:Uid="SortByName" Tag="Name" GroupName="Sort" Click="Sort_Click" />
                                     <RadioMenuFlyoutItem x:Uid="SortByLastPlayed" Tag="LastPlayed" GroupName="Sort"
                                                          Click="Sort_Click" />
                                     <RadioMenuFlyoutItem x:Uid="SortByTimePlayed" Tag="TimePlayed" GroupName="Sort"
