@@ -42,7 +42,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         // The library as it was last saved is on screen at once, in the order and with the games it was last left with...
         (Sort, ShowNotInstalled) = (library.Sort, library.ShowNotInstalled);
         _order = Sort;
-        Games = new(library.GetGames(Search, Sort, ShowNotInstalled));
+        Games = new(TakeLook());
         CountText = Count();
         ShowEmptyState();
         ShowSteamFolder();
@@ -120,7 +120,6 @@ public sealed partial class LibraryViewModel : ObservableObject
     void ShowGenres(IReadOnlyList<Genre> genres)
     {
         Genres = [.. genres.Select(genre => genre with { Name = GenreName(genre) }).OrderBy(genre => genre.Name, ByGenreName)];
-        HasGenres = Genres.Count > 0;
         if (Genre is not null && ChosenGenre is null) AroundLibraryChange(() => Genre = null);
     }
 
@@ -131,9 +130,12 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial ObservableCollection<Game> Games { get; private set; }
 
-    /// <summary>How many games the current view has, as the line next to its title.</summary>
+    /// <summary>How many games the current view shows, and how many it leaves out, as the line next to its title.</summary>
     [ObservableProperty]
     public partial string CountText { get; private set; }
+
+    /// <summary>Whether a search or a genre leaves out games of the view: the line next to its title offers to clear both.</summary>
+    public bool Narrowed => Search.Trim() != "" || Genre is not null;
 
     /// <summary>Set while the view has no game to show: the grid gives its place to what is said about it.</summary>
     [ObservableProperty]
@@ -186,6 +188,7 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     /// <summary>What the player typed into the search box. The view follows every keystroke.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Narrowed))]
     public partial string Search { get; set; } = "";
 
     /// <summary>The order of the games, in every view but the recent one, which has its own. Remembered between runs.</summary>
@@ -197,6 +200,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// runs, as the search is not.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Narrowed))]
     public partial long? Genre { get; set; }
 
     /// <summary>The name of <see cref="Genre"/>; null while there is none, and for one that no game has.</summary>
@@ -208,13 +212,15 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// </summary>
     public IReadOnlyList<Genre> Genres { get; private set; } = [];
 
-    /// <summary>Whether there is any genre to choose.</summary>
-    [ObservableProperty]
-    public partial bool HasGenres { get; private set; }
-
-    /// <summary>Whether the view has the games that are not installed too. Remembered between runs.</summary>
+    /// <summary>
+    /// Whether the view has the games that are not installed too. Set by a link that leads to some of them, it holds for
+    /// this run; what the player chooses is remembered (<see cref="KeepShowNotInstalled"/>).
+    /// </summary>
     [ObservableProperty]
     public partial bool ShowNotInstalled { get; set; }
+
+    /// <summary>Sets <see cref="ShowNotInstalled"/> for the runs to come too.</summary>
+    public void KeepShowNotInstalled(bool shown) => ShowNotInstalled = _library.ShowNotInstalled = shown;
 
     /// <summary>What the last refresh could not do, one line per source; empty when it all went well.</summary>
     [ObservableProperty]
@@ -816,12 +822,11 @@ public sealed partial class LibraryViewModel : ObservableObject
         if (value.Trim() != "") Selected = Games.FirstOrDefault();
     }
 
-    // Both are remembered as they change. The constructor sets them to what was remembered, before there is any list.
+    // The constructor sets both of these to what was remembered, before there is any list.
 
     partial void OnShowNotInstalledChanged(bool value)
     {
         if (Games is null) return;
-        _library.ShowNotInstalled = value;
         AroundLibraryChange(ShowChanges); // the switch leaves the keyboard on its tile, which may be one that goes
     }
 
@@ -842,7 +847,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         var selected = Selected?.Id;
         _order = View == View.Recent ? SortOrder.LastPlayed : Sort;
-        Games = new(_library.GetGames(Search, Sort, ShowNotInstalled, View, Genre));
+        Games = new(TakeLook());
         Selected = Games.FirstOrDefault(game => game.Id == selected);
         CountText = Count();
         ShowEmptyState();
@@ -854,7 +859,18 @@ public sealed partial class LibraryViewModel : ObservableObject
         .Concat(_library.GetGames(includeNotInstalled: true, view: View.Hidden))
         .FirstOrDefault(game => game.Id == id);
 
-    string Count() => string.Format(Strings.GetString("GameCount"), Games.Count);
+    Look _look = new([], 0, 0); // the last one at the library: the games in the grid, and how many it left out
+
+    IReadOnlyList<Game> TakeLook() => (_look = _library.GetLook(Search, Sort, ShowNotInstalled, View, Genre)).Games;
+
+    // "Games: 80", or "23 of 80" while a search or a genre narrows the view; and how many more there are that are not
+    // installed, while those are left out.
+    string Count()
+    {
+        var count = string.Format(Strings.GetString(Narrowed ? "GameCount_Of" : "GameCount"), _look.Games.Count, _look.InView);
+        return _look.NotInstalled == 0 ? count
+            : string.Format(Strings.GetString("GameCount_NotInstalled"), count, _look.NotInstalled);
+    }
 
     void ShowEmptyState()
     {
@@ -919,13 +935,13 @@ public sealed partial class LibraryViewModel : ObservableObject
         Volatile.Write(ref _changesQueued, 0); // before the look: a change that comes during it queues the next
         if (_closed) return; // queued before the window closed
         var selected = Selected?.Id;
-        var games = _library.GetGames(Search, Sort, ShowNotInstalled, View, Genre);
+        var games = TakeLook();
         // A genre that has gone is seen here, and not once the grid has shown that it finds nothing and lost the keyboard.
         // Only a view that finds nothing can have lost its genre: the library is not asked for its genres at every look.
         if (games.Count == 0 && Genre is not null && _library.GetGenres().All(genre => genre.Id != Genre))
         {
             Genre = null;
-            games = _library.GetGames(Search, Sort, ShowNotInstalled, View, Genre);
+            games = TakeLook();
         }
 
         var latest = games.ToDictionary(game => game.Id);

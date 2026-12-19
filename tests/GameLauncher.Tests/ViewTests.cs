@@ -196,6 +196,33 @@ public sealed class ViewTests : IDisposable
     }
 
     [Fact]
+    public async Task A_look_says_how_many_games_its_view_has_and_how_many_more_it_would_find_not_installed()
+    {
+        AddManual("Hollow", "Ember");
+        await AddSteam((990000010, "Lantern Tides"), (990000020, "Paper Comet"), (990000030, "Paper Meridian"));
+        _library.SetFavorite(The("Ember"), true);
+        _library.SetFavorite(The("Paper Meridian"), true);
+        SteamTests.Uninstall(Steam, 990000030);
+        await _library.Refresh();
+
+        Looks("", View.All, found: 4, inView: 4, notInstalled: 1);
+        Looks("paper", View.All, found: 1, inView: 4, notInstalled: 1);
+        Looks("ember", View.All, found: 1, inView: 4, notInstalled: 0);
+        Looks("paper", View.Manual, found: 0, inView: 2, notInstalled: 0);
+        Looks("", View.Favorites, found: 1, inView: 1, notInstalled: 1); // a favorite that was uninstalled is not lost
+        // Asked for, they are among the others.
+        Looks("", View.All, found: 5, inView: 5, notInstalled: 0, all: true);
+        Looks("paper", View.All, found: 2, inView: 5, notInstalled: 0, all: true);
+
+        void Looks(string search, View view, int found, int inView, int notInstalled, bool all = false)
+        {
+            var look = _library.GetLook(search, SortOrder.Name, all, view);
+            Assert.Equal((found, inView, notInstalled), (look.Games.Count, look.InView, look.NotInstalled));
+            Assert.Equal(_library.GetGames(search, SortOrder.Name, all, view), look.Games);
+        }
+    }
+
+    [Fact]
     public async Task The_flags_survive_reopening_the_library_and_a_Steam_refresh()
     {
         AddManual("Hollow");

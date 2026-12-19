@@ -175,7 +175,6 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
 Папка данных: {0}
 Журналы: {1}</value></data>
   <data name="RefreshButton.Label" xml:space="preserve"><value>Обновить</value></data>
-  <data name="ShowNotInstalledButton.Label" xml:space="preserve"><value>Показывать неустановленные</value></data>
   <data name="RefreshFailed_FilesUnreadable" xml:space="preserve"><value>Не удалось обновить игры {0}: файлы {0} не читаются. Библиотека осталась прежней; подробности — в папке журналов.</value></data>
   <data name="RefreshFailed_TimedOut" xml:space="preserve"><value>Не удалось обновить игры {0}: чтение заняло слишком много времени. Библиотека осталась прежней.</value></data>
   <data name="RefreshFailed_Error" xml:space="preserve"><value>Не удалось обновить игры {0}: произошла непредвиденная ошибка. Библиотека осталась прежней; подробности — в папке журналов.</value></data>
@@ -187,6 +186,10 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="SearchBox.PlaceholderText" xml:space="preserve"><value>Поиск</value></data>
   <data name="SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Поиск игр</value></data>
   <data name="GameCount" xml:space="preserve"><value>Игр: {0:N0}</value></data>
+  <data name="GameCount_Of" xml:space="preserve"><value>{0:N0} из {1:N0}</value></data>
+  <data name="GameCount_NotInstalled" xml:space="preserve"><value>{0} · ещё неустановленных: {1:N0}</value></data>
+  <data name="ClearFilterLink.Content" xml:space="preserve"><value>Сбросить</value></data>
+  <data name="ClearFilterLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Сбросить поиск и жанр</value></data>
   <data name="Refreshed_NoChanges" xml:space="preserve"><value>{0} · без изменений</value></data>
   <data name="Refreshed_Came" xml:space="preserve"><value>Теперь установлено: {0}</value></data>
   <data name="Refreshed_Gone" xml:space="preserve"><value>Больше не установлено: {0}</value></data>
@@ -197,8 +200,9 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="SortByName.Text" xml:space="preserve"><value>По названию</value></data>
   <data name="SortByLastPlayed.Text" xml:space="preserve"><value>По последнему запуску</value></data>
   <data name="SortByTimePlayed.Text" xml:space="preserve"><value>По времени в игре</value></data>
-  <data name="GenreButton.Label" xml:space="preserve"><value>Жанр</value></data>
-  <data name="GenreButton_Chosen" xml:space="preserve"><value>Жанр: {0}</value></data>
+  <data name="FilterButton.Label" xml:space="preserve"><value>Фильтр</value></data>
+  <data name="FilterButton_Chosen" xml:space="preserve"><value>Фильтр: {0}</value></data>
+  <data name="NotInstalledItem.Text" xml:space="preserve"><value>Показывать неустановленные</value></data>
   <data name="GenreAll" xml:space="preserve"><value>Все жанры</value></data>
   <data name="EmptyLibraryTitle.Text" xml:space="preserve"><value>Библиотека пуста</value></data>
   <data name="EmptyLibraryHint.Text" xml:space="preserve"><value>Добавьте игру, выбрав её исполняемый файл, или перетащите сюда этот файл либо ярлык. Установленные игры Steam появляются здесь сами.</value></data>

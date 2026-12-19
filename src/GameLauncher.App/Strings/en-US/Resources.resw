@@ -175,7 +175,6 @@ Data folder: {0}</value></data>
 Data folder: {0}
 Logs: {1}</value></data>
   <data name="RefreshButton.Label" xml:space="preserve"><value>Refresh</value></data>
-  <data name="ShowNotInstalledButton.Label" xml:space="preserve"><value>Show not installed</value></data>
   <data name="RefreshFailed_FilesUnreadable" xml:space="preserve"><value>Could not refresh {0} games: the files of {0} could not be read. The library is as it was; the details are in the log folder.</value></data>
   <data name="RefreshFailed_TimedOut" xml:space="preserve"><value>Could not refresh {0} games: reading them took too long. The library is as it was.</value></data>
   <data name="RefreshFailed_Error" xml:space="preserve"><value>Could not refresh {0} games: an unexpected error occurred. The library is as it was; the details are in the log folder.</value></data>
@@ -187,6 +186,10 @@ Logs: {1}</value></data>
   <data name="SearchBox.PlaceholderText" xml:space="preserve"><value>Search</value></data>
   <data name="SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search games</value></data>
   <data name="GameCount" xml:space="preserve"><value>Games: {0:N0}</value></data>
+  <data name="GameCount_Of" xml:space="preserve"><value>{0:N0} of {1:N0}</value></data>
+  <data name="GameCount_NotInstalled" xml:space="preserve"><value>{0} · {1:N0} more not installed</value></data>
+  <data name="ClearFilterLink.Content" xml:space="preserve"><value>Clear</value></data>
+  <data name="ClearFilterLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Clear the search and the genre</value></data>
   <data name="Refreshed_NoChanges" xml:space="preserve"><value>{0} · no changes</value></data>
   <data name="Refreshed_Came" xml:space="preserve"><value>Now installed: {0}</value></data>
   <data name="Refreshed_Gone" xml:space="preserve"><value>No longer installed: {0}</value></data>
@@ -197,8 +200,9 @@ Logs: {1}</value></data>
   <data name="SortByName.Text" xml:space="preserve"><value>By name</value></data>
   <data name="SortByLastPlayed.Text" xml:space="preserve"><value>By last played</value></data>
   <data name="SortByTimePlayed.Text" xml:space="preserve"><value>By time played</value></data>
-  <data name="GenreButton.Label" xml:space="preserve"><value>Genre</value></data>
-  <data name="GenreButton_Chosen" xml:space="preserve"><value>Genre: {0}</value></data>
+  <data name="FilterButton.Label" xml:space="preserve"><value>Filter</value></data>
+  <data name="FilterButton_Chosen" xml:space="preserve"><value>Filter: {0}</value></data>
+  <data name="NotInstalledItem.Text" xml:space="preserve"><value>Show not installed</value></data>
   <data name="GenreAll" xml:space="preserve"><value>All genres</value></data>
   <data name="EmptyLibraryTitle.Text" xml:space="preserve"><value>The library is empty</value></data>
   <data name="EmptyLibraryHint.Text" xml:space="preserve"><value>Add a game by choosing its executable file, or drag the file or a shortcut to it here. Installed Steam games appear here on their own.</value></data>
