@@ -122,6 +122,9 @@ public sealed class GenreTests : IDisposable
             [new(Widening.AllGenres, 1, false, View.Favorites, null), new(Widening.WholeLibrary, 2, false, View.All, null)]);
         Looks("portal 2", view: View.Steam, genre: Platformer, expected: new WiderLook(Widening.AllGenres, 1, false, View.Steam, null));
         Looks("hades", view: View.Favorites, expected: new WiderLook(Widening.NotInstalled, 1, true, View.Favorites, null));
+        // "hades" and "portal", typed with the other keyboard layout on.
+        Looks("рфвуы", genre: RolePlaying, expected: new WiderLook(Widening.NotInstalled, 1, true, View.All, RolePlaying));
+        Looks("зщкефд", view: View.Manual, expected: new WiderLook(Widening.WholeLibrary, 2, false, View.All, null));
         // With no search, the whole library is no answer: it is what the view was chosen from.
         Looks("", view: View.Favorites, genre: RolePlaying, expected:
             [new(Widening.AllGenres, 1, false, View.Favorites, null), new(Widening.NotInstalled, 1, true, View.Favorites, RolePlaying)]);

@@ -115,6 +115,54 @@ public sealed class QueryTests : IDisposable
         Assert.Equal(expected, Names(search));
     }
 
+    [Theory]
+    [InlineData("вщщь", "DOOM")] // "doom", typed with the Russian layout on
+    [InlineData("ВЩЩЬ", "DOOM")]
+    [InlineData("пеф5", "Grand Theft Auto V")] // the short ways too
+    [InlineData("цшесрук 3Ж цшдв", "The Witcher 3: Wild Hunt")] // and the signs, some of which are letters there
+    [InlineData("вщтэе ы", "Don't Starve Together")]
+    [InlineData("ьщгте ? и", "Mount & Blade")]
+    [InlineData("dtlmvfr", "Ведьмак 3: Дикая Охота")] // "ведьмак", typed with the English one on
+    [InlineData("\"djk.wbz", "Эволюция")]
+    [InlineData("жук")] // ";er": a letter that is a sign there is not dropped, or every name with "er" would be found
+    [InlineData("б3")] // ",3"
+    [InlineData("б")] // "," alone is no name
+    [InlineData("зельда")] // "ptkmlf": in neither
+    public void Search_finds_a_game_whose_name_was_typed_with_the_other_keyboard_layout_on(string search, params string[] expected)
+    {
+        Add("DOOM", "Grand Theft Auto V", "The Witcher 3: Wild Hunt", "Don't Starve Together", "Mount & Blade",
+            "Warhammer 40,000", "Ведьмак 3: Дикая Охота", "Эволюция");
+
+        Assert.Equal(expected, Names(search));
+    }
+
+    [Fact]
+    public void Every_letter_is_known_in_both_keyboard_layouts()
+    {
+        const string english = "The quick brown fox jumps over the lazy dog";
+        const string russian = "Съешь же ещё этих мягких французских булок, да выпей чаю";
+        Add(english, russian);
+
+        Assert.Equal([english], Names("еру йгшсл икщцт ащч огьзы щмук еру дфян вщп"));
+        Assert.Equal([english], Names("ЕРУ ЙГШСЛ ИКЩЦТ АЩЧ ОГЬЗЫ ЩМУК ЕРУ ДФЯН ВЩП"));
+        Assert.Equal([russian], Names("c]tim ;t to` 'nb[ vzurb[ ahfywepcrb[ ,ekjr? lf dsgtq xf."));
+        Assert.Equal([russian], Names("C}TIM :T TO~ \"NB{ VZURB{ AHFYWEPCRB{ <EKJR? LF DSGTQ XF>"));
+    }
+
+    [Fact]
+    public void What_a_name_in_the_library_has_as_it_was_typed_is_never_read_in_the_other_layout()
+    {
+        Add("Kenshi", "Тёмный лес", "DOOM");
+        _library.SetFavorite(_games["Тёмный лес"], true);
+
+        Assert.Equal(["Kenshi"], Names("k")); // which is "л"
+        Assert.Equal(["Тёмный лес"], Names("л"));
+        // Nor in a view whose own games do not have it: it means the same in all of them.
+        Assert.Empty(_library.GetGames("k", view: View.Favorites));
+        Assert.Equal([new(Widening.WholeLibrary, 1, false, View.All, null)],
+            _library.GetWiderLooks("k", includeNotInstalled: false, View.Favorites, genre: null));
+    }
+
     [Fact]
     public void Search_puts_the_names_nearest_to_what_was_typed_first_each_lot_in_the_order_asked_for()
     {
