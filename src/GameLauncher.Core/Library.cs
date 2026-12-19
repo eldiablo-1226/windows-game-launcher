@@ -745,6 +745,8 @@ public sealed partial class Library : IDisposable
     /// </summary>
     public IReadOnlyList<WiderLook> GetWiderLooks(string search, bool includeNotInstalled, View view, long? genre)
     {
+        var typed = new NameSearch(search);
+        typed = MeantInOtherLayout(typed) ?? typed;
         var looks = new List<WiderLook>();
         var found = new HashSet<long>();
         if (genre is not null) Look(Widening.AllGenres, includeNotInstalled, view, null);
@@ -756,7 +758,7 @@ public sealed partial class Library : IDisposable
 
         bool Look(Widening by, bool all, View there, long? ofGenre)
         {
-            var games = GetGames(search, SortOrder.Name, all, there, ofGenre);
+            var games = GetLook(typed, SortOrder.Name, all, there, ofGenre).Games;
             if (games.All(game => found.Contains(game.Id))) return false;
             found.UnionWith(games.Select(game => game.Id));
             looks.Add(new(by, games.Count, all, there, ofGenre));
@@ -766,10 +768,10 @@ public sealed partial class Library : IDisposable
 
     /// <summary>
     /// The games of <paramref name="view"/> that <paramref name="search"/> finds by name (<see cref="NameSearch"/>), the
-    /// names nearest to it first, and those as near in the order asked for (the recent view has its own). An empty search,
-    /// or one of nothing but spaces, is every game. Games that are not installed are left out unless
-    /// <paramref name="includeNotInstalled"/> asks for them. With a <paramref name="genre"/>, by its id, only the games
-    /// of that genre.
+    /// names nearest to it first, and those as near in the order asked for (the recent view has its own). What no name in
+    /// the library has is taken for the same keys with the other layout on. An empty search, or one of nothing but spaces,
+    /// is every game. Games that are not installed are left out unless <paramref name="includeNotInstalled"/> asks for
+    /// them. With a <paramref name="genre"/>, by its id, only the games of that genre.
     /// </summary>
     public IReadOnlyList<Game> GetGames(
         string search = "", SortOrder sort = SortOrder.Name, bool includeNotInstalled = false, View view = View.All,
@@ -781,6 +783,28 @@ public sealed partial class Library : IDisposable
         long? genre = null)
     {
         var typed = new NameSearch(search);
+        var look = GetLook(typed, sort, includeNotInstalled, view, genre);
+        return look.Games.Count == 0 && MeantInOtherLayout(typed) is { } other
+            ? GetLook(other, sort, includeNotInstalled, view, genre) : look;
+    }
+
+    // The search in the other layout, if no name in the whole library has it as it was typed: asked of the view alone, the
+    // same text would mean one thing in one view and another in the next.
+    NameSearch? MeantInOtherLayout(NameSearch typed)
+    {
+        if (typed.InOtherLayout() is not { } other) return null;
+        lock (_gate)
+        {
+            using var command = Command("SELECT name FROM games");
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+                if (typed.Nearness(reader.GetString(0)) is not null) return null;
+        }
+        return other;
+    }
+
+    Look GetLook(NameSearch typed, SortOrder sort, bool includeNotInstalled, View view, long? genre)
+    {
         if (view == View.Recent) sort = SortOrder.LastPlayed;
         var games = new List<(Game Game, int Nearness)>();
         var (inView, notInstalled) = (0, 0);

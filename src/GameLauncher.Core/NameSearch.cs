@@ -10,16 +10,36 @@ namespace GameLauncher.Core;
 /// </summary>
 sealed partial class NameSearch
 {
+    // The keys that give one character with the English layout on and another with the Russian, without Shift and with it.
+    // ponytail: the layouts of the launcher's own two languages. Ask Windows for the player's others if one is missed.
+    const string English = "qwertyuiop[]asdfghjkl;'zxcvbnm,./`QWERTYUIOP{}ASDFGHJKL:\"ZXCVBNM<>?~@#$^&";
+    const string Russian = "йцукенгшщзхъфывапролджэячсмитьбю.ёЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮ,Ё\"№;:?";
+
     readonly string _typed;
     readonly string[] _parts; // the words typed, parted where letters meet digits too: "civ6" is "civ" and "6"
     readonly string _whole, _wholeNumbered; // all of them in one, as typed and with numbers for numerals
+    readonly string[] _signed; // the words that a name has to have with their signs
 
-    public NameSearch(string typed)
+    public NameSearch(string typed, bool withSigns = false)
     {
         _typed = typed.Trim();
-        _parts = [.. Parts().Matches(WithoutSigns(Letters(_typed))).Select(part => part.Value)];
+        var letters = Letters(_typed);
+        _parts = [.. Parts().Matches(WithoutSigns(letters)).Select(part => part.Value)];
         _whole = string.Concat(_parts);
         _wholeNumbered = string.Concat(_parts.Select(Rawg.Numbered));
+        _signed = withSigns ? [.. letters.Split(' ').Where(word => word.Contains('-'))] : [];
+    }
+
+    /// <summary>
+    /// The search the same keys are with the other layout on, Russian or English: "doom" for "вщщь", "ведьмак" for
+    /// "dtlmvfr"; null when they are no word there. Some letters of the one are signs in the other, and those have to be
+    /// in the name: "жук" is ";er" there, and does not find every name with "er".
+    /// </summary>
+    public NameSearch? InOtherLayout()
+    {
+        var (from, to) = _typed.Any(c => char.IsLetter(c) && Russian.Contains(c)) ? (Russian, English) : (English, Russian);
+        var text = string.Concat(_typed.Select(c => from.IndexOf(c) is var key and >= 0 ? to[key] : c));
+        return text.Any(char.IsLetter) ? new(text, withSigns: true) : null;
     }
 
     /// <summary>
@@ -34,6 +54,7 @@ sealed partial class NameSearch
         // ponytail: every name is taken apart anew at every key, 16 ms for 5,000 of them. Keep them taken apart if that is
         // ever felt.
         var letters = Letters(name);
+        if (!_signed.All(word => letters.Contains(word, StringComparison.Ordinal))) return null;
         var plain = WithoutSigns(letters);
         var words = letters.Split([' ', '-'], StringSplitOptions.RemoveEmptyEntries);
         var numbered = Array.ConvertAll(words, Rawg.Numbered);
