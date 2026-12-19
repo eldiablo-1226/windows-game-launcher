@@ -74,6 +74,17 @@ public sealed class ResourceTests
         }
     }
 
+    // A tile shows when its game was last played while the grid is in the order of that: its name says it, too.
+    [Fact]
+    public void A_tiles_name_says_in_both_languages_when_the_game_was_last_played()
+    {
+        foreach (var texts in new[] { English, Russian })
+        {
+            Assert.Contains("{0}", texts.GetValueOrDefault("TileName_LastPlayed") ?? "");
+            Assert.Contains("{1:d}", texts.GetValueOrDefault("TileName_LastPlayed") ?? "");
+        }
+    }
+
     // One that did not have the names in it would say that something changed, and not what.
     [Fact]
     public void What_a_refresh_changed_is_said_with_its_games_in_both_languages()

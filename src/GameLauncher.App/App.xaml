@@ -63,7 +63,8 @@
                  hard edge, and is dark enough under the text for white to stand out on any picture: 55 % black at the
                  name's top at rest, and 60 % at its top under the pointer, give white text at least 4.7 to 1 over a
                  white cover. The text keeps clear of a shade's start by 24 at rest and by 20 under the pointer: the
-                 margins in the tile's template (MainWindow.xaml). -->
+                 margins in the tile's template (MainWindow.xaml). The shade at rest goes by units, not by its height,
+                 so that it is as dark there however much text there is under its start. -->
             <Style x:Key="TileStripName" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TileStripTextBrush}" />
                 <Setter Property="TextWrapping" Value="NoWrap" />
@@ -129,7 +130,7 @@
                         <GradientStop Offset="0" Color="#66FFFFFF" />
                         <GradientStop Offset="0.35" Color="#00FFFFFF" />
                     </LinearGradientBrush>
-                    <LinearGradientBrush x:Key="TileStripBrush" StartPoint="0,0" EndPoint="0,1">
+                    <LinearGradientBrush x:Key="TileStripBrush" MappingMode="Absolute" StartPoint="0,0" EndPoint="0,53">
                         <GradientStop Offset="0" Color="#00000000" />
                         <GradientStop Offset="0.45" Color="#8C000000" />
                         <GradientStop Offset="1" Color="#B3000000" />
@@ -150,7 +151,7 @@
                         <GradientStop Offset="0" Color="#B3FFFFFF" />
                         <GradientStop Offset="0.35" Color="#00FFFFFF" />
                     </LinearGradientBrush>
-                    <LinearGradientBrush x:Key="TileStripBrush" StartPoint="0,0" EndPoint="0,1">
+                    <LinearGradientBrush x:Key="TileStripBrush" MappingMode="Absolute" StartPoint="0,0" EndPoint="0,53">
                         <GradientStop Offset="0" Color="#00000000" />
                         <GradientStop Offset="0.45" Color="#8C000000" />
                         <GradientStop Offset="1" Color="#B3000000" />

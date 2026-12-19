@@ -141,6 +141,7 @@
   <data name="TileName_Starting" xml:space="preserve"><value>{0}, запускается</value></data>
   <data name="TileName_Running" xml:space="preserve"><value>{0}, запущена</value></data>
   <data name="TileName_TimePlayed" xml:space="preserve"><value>{0}, {1}</value></data>
+  <data name="TileName_LastPlayed" xml:space="preserve"><value>{0}, последний запуск {1:d}</value></data>
   <data name="TileName_Favorite" xml:space="preserve"><value>{0}, в избранном</value></data>
   <data name="TilePlay" xml:space="preserve"><value>Играть: {0}</value></data>
   <data name="TilePlayButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Играть</value></data>

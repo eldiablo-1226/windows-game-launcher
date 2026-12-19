@@ -327,6 +327,20 @@ public sealed partial class LibraryViewModel : ObservableObject
         : time < TimeSpan.FromHours(1) ? string.Format(Strings.GetString("TimePlayed_Minutes"), time.Minutes)
         : string.Format(Strings.GetString("TimePlayed_Hours"), (int)time.TotalHours, time.Minutes);
 
+    // What the grid is in the order of, which its tiles say under their names. Set before the grid is given its list.
+    // Static, for a tile's bindings see its game and nothing else.
+    static SortOrder _order;
+
+    /// <summary>
+    /// What a tile says under its name while it is at rest: the time played, or the day the game was last played, by
+    /// which the grid is in order.
+    /// </summary>
+    public static string OrderText(TimeSpan time, DateTimeOffset? lastPlayed) =>
+        _order == SortOrder.LastPlayed && lastPlayed is { } last ? last.LocalDateTime.ToString("d") : TimePlayedText(time, lastPlayed);
+
+    /// <summary>Whether a tile says it: the names themselves say that the grid is in the order of them.</summary>
+    public static Visibility OrderShown() => _order == SortOrder.Name ? Visibility.Collapsed : Visibility.Visible;
+
     /// <summary>What a tile's hover strip says: the time played, and when the game was last played, as its page says it.</summary>
     public static string HoverText(TimeSpan time, DateTimeOffset? lastPlayed) =>
         lastPlayed is { } last
@@ -386,6 +400,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         string name, TimeSpan time, DateTimeOffset? lastPlayed, bool installed, bool favorite, RunState state)
     {
         name = string.Format(Strings.GetString("TileName_TimePlayed"), name, TimePlayedText(time, lastPlayed));
+        if (_order == SortOrder.LastPlayed && lastPlayed is { } last)
+            name = string.Format(Strings.GetString("TileName_LastPlayed"), name, last.LocalDateTime);
         if (favorite) name = string.Format(Strings.GetString("TileName_Favorite"), name);
         if (state != RunState.NotRunning) name = string.Format(Strings.GetString($"TileName_{state}"), name);
         return installed ? name : string.Format(Strings.GetString("TileName_NotInstalled"), name);
@@ -777,6 +793,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     void ShowAnew()
     {
         var selected = Selected?.Id;
+        _order = View == View.Recent ? SortOrder.LastPlayed : Sort;
         Games = new(_library.GetGames(Search, Sort, ShowNotInstalled, View, Genre));
         Selected = Games.FirstOrDefault(game => game.Id == selected);
         CountText = Count();

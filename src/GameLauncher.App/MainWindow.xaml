@@ -402,23 +402,25 @@
                                             <FontIcon Glyph="&#xE735;" FontSize="14"
                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                         </Border>
-                                        <!-- The strips, on the cover's bottom and clipped by its corners. At rest the name alone, in
-                                             the lower row, over a shade that keeps it legible on any picture. Under the
-                                             pointer the name goes up to where the upper row is, and that row shows below
-                                             it, where the name was, over a shade of the whole height: the time played,
-                                             when the game was last played, and Play for a game that can be started. The
-                                             rows are laid out as they are at rest, and Motion.Lift moves them: there is
-                                             one name, so no text ever lies on another. Play is no tab stop: Enter on the
-                                             tile starts the game. Children in the order Lift takes them in. -->
+                                        <!-- The strips, on the cover's bottom and clipped by its corners. At rest the name, over a
+                                             shade that keeps it legible on any picture, and under it what the grid is in
+                                             the order of, if not of the names. Under the pointer the name goes up to
+                                             where the upper row is, and that row shows below it, where the name was, over
+                                             a shade of the whole height: the time played, when the game was last played,
+                                             and Play for a game that can be started. The rows are laid out as they are at
+                                             rest, and Motion.Lift moves them: there is one name, so no text ever lies on
+                                             another. Play is no tab stop: Enter on the tile starts the game. Children in
+                                             the order Lift takes them in. -->
                                         <Grid VerticalAlignment="Bottom" CornerRadius="0,0,8,8">
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="Auto" />
                                                 <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
                                             </Grid.RowDefinitions>
-                                            <!-- The shade at rest: the name's row and 18 above it. -->
-                                            <Border Grid.Row="1" Margin="0,-18,0,0" IsHitTestVisible="False"
+                                            <!-- The shade at rest: the name's row, the one under it and 18 above them. -->
+                                            <Border Grid.Row="1" Grid.RowSpan="2" Margin="0,-18,0,0" IsHitTestVisible="False"
                                                     Background="{ThemeResource TileStripBrush}" />
-                                            <Border Grid.RowSpan="2" Opacity="0" IsHitTestVisible="False"
+                                            <Border Grid.RowSpan="3" Opacity="0" IsHitTestVisible="False"
                                                     Background="{ThemeResource TileHoverStripBrush}" />
                                             <!-- Moved by a RenderTransform, which a click on Play goes by. -->
                                             <Grid Margin="10,20,10,0" ColumnSpacing="8" Opacity="0" IsHitTestVisible="False">
@@ -443,8 +445,13 @@
                                                     <FontIcon Glyph="&#xE768;" FontSize="14" />
                                                 </Button>
                                             </Grid>
-                                            <TextBlock Grid.Row="1" Margin="10,6,10,9" Text="{x:Bind Name}"
+                                            <TextBlock x:Name="NameOnTile" Grid.Row="1" Margin="10,6,10,9" Text="{x:Bind Name}"
                                                        Style="{StaticResource TileStripName}" />
+                                            <!-- One below the name, whose margin it takes the place of. -->
+                                            <TextBlock Grid.Row="2" Margin="10,-8,10,9" TextWrapping="NoWrap"
+                                                       Text="{x:Bind local:LibraryViewModel.OrderText(TimePlayed, LastPlayed)}"
+                                                       Visibility="{x:Bind local:LibraryViewModel.OrderShown()}"
+                                                       Style="{StaticResource TileStripDetail}" />
                                         </Grid>
                                         <!-- Drawn as the system draws its focus ring, a step outside the card's corners
                                              (TileCornerRadius 8). -->
