@@ -75,9 +75,9 @@
                             <!-- Two lines, as the Store's: Play and the time played, both in the button's own foreground.
                                  It is painted in the cover's colour, set by the code on these brushes (ShowPlayColour): the
                                  accent's colours until a colour is known, or when the cover has none. With high contrast
-                                 it has none of them, and takes the system's. Disabled, it has the system's disabled look.
-                                 While the game is starting or running it says so, as a plain button (code: Show): pressed
-                                 all the same, it is answered. -->
+                                 it has none of them, and takes the system's. For a game that is not installed it has one
+                                 line, and hands the game to Steam. While the game is starting or running it says so, as a
+                                 plain button with no icon (code: Show): pressed all the same, it is answered. -->
                             <Button x:Name="PlayButton" Style="{StaticResource AccentButtonStyle}" Click="Play_Click"
                                     MinWidth="200" Height="48" Padding="16,0" HorizontalContentAlignment="Left">
                                 <Button.Resources>
@@ -103,9 +103,12 @@
                                         </ResourceDictionary.ThemeDictionaries>
                                     </ResourceDictionary>
                                 </Button.Resources>
-                                <StackPanel>
-                                    <TextBlock x:Name="PlayText" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock x:Name="PlayTimeText" Style="{StaticResource CaptionTextBlockStyle}" />
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <FontIcon x:Name="PlayIcon" FontSize="16" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="PlayText" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock x:Name="PlayTimeText" Style="{StaticResource CaptionTextBlockStyle}" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="FavoriteButton" x:FieldModifier="internal" Style="{StaticResource GameIconButton}">
@@ -118,9 +121,6 @@
                                 <FontIcon x:Name="RemoveIcon" FontSize="16" />
                             </Button>
                         </local:WrapPanel>
-                        <!-- Why Play is disabled: the words of a tile's label. -->
-                        <TextBlock x:Name="NotInstalledBlock" Margin="0,4,0,0" Text="{x:Bind local:LibraryViewModel.NotInstalledText}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                     <!-- A closed bar keeps the space between it and the next: no more of it than in the library. -->
                     <StackPanel Margin="0,8,0,0" Spacing="4">

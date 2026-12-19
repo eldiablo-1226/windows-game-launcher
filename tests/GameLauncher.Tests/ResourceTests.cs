@@ -70,7 +70,7 @@ public sealed class ResourceTests
             Assert.Contains("{0}", texts.GetValueOrDefault("TileName_Starting") ?? "");
             Assert.Contains("{0}", texts.GetValueOrDefault("TileName_Running") ?? "");
             Assert.All(Enum.GetNames<LaunchFailure>(), failure => Assert.Contains("{0}", texts.GetValueOrDefault($"LaunchFailed_{failure}") ?? ""));
-            Assert.Contains("{0}", texts.GetValueOrDefault("LaunchLate") ?? "");
+            Assert.All(new[] { "LaunchLate", "InstallAsked", "InstallFailed" }, text => Assert.Contains("{0}", texts.GetValueOrDefault(text) ?? ""));
         }
     }
 

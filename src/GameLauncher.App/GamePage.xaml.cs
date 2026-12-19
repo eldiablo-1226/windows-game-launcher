@@ -177,22 +177,26 @@ public sealed partial class GamePage : UserControl
         AutomationProperties.SetName(IconImage, game.Name);
         // ponytail: v1 has two sources, and a game added by hand is the one with launch details. A third store needs
         // the source on Game.
+        // The time played is on Play, and here only where Play has none: under "Install" it would be the time that takes.
+        var time = LibraryViewModel.TimePlayedText(game.TimePlayed, game.LastPlayed);
         PlayedBlock.Text = string.Join(" · ", new[]
         {
             Strings.GetString(game.Manual is null ? "GameSource_Steam" : "GameSource_Manual"),
-            LibraryViewModel.TimePlayedText(game.TimePlayed, game.LastPlayed),
+            game.Installed ? null : LibraryViewModel.NotInstalledText,
+            game.Installed ? null : time,
             game.LastPlayed is { } last ? string.Format(Strings.GetString("GameLastPlayed"), last.LocalDateTime) : null,
         }.OfType<string>());
 
-        // A game that is not installed cannot be started, and the page says why. Play of one that is starting or running
-        // says that, and is no longer the thing to do here. Favorite and Hide say what they will do, as a tile's menu does.
-        PlayButton.IsEnabled = game.Installed;
-        PlayButton.Style = (Style)Application.Current.Resources[
-            game.RunState == RunState.NotRunning ? "AccentButtonStyle" : "DefaultButtonStyle"];
-        PlayText.Text = LibraryViewModel.PlayText(game.RunState);
-        AutomationProperties.SetName(PlayButton, PlayText.Text);
-        PlayTimeText.Text = LibraryViewModel.TimePlayedText(game.TimePlayed, game.LastPlayed);
-        NotInstalledBlock.Visibility = game.Installed ? Visibility.Collapsed : Visibility.Visible;
+        // A game that is not installed is Steam's to install, as a tile's menu has it. Play of one that is starting or
+        // running says that, and is no longer the thing to do here. Favorite and Hide say what they will do, as the menu does.
+        var idle = game.RunState == RunState.NotRunning;
+        PlayButton.Style = (Style)Application.Current.Resources[idle ? "AccentButtonStyle" : "DefaultButtonStyle"];
+        PlayIcon.Glyph = game.Installed ? "\uE768" : "\uE896";
+        PlayIcon.Visibility = idle ? Visibility.Visible : Visibility.Collapsed;
+        PlayText.Text = Strings.GetString(game.Installed ? $"Play_{game.RunState}" : "InstallMenuItem/Text");
+        PlayTimeText.Text = game.Installed ? time : "";
+        PlayTimeText.Visibility = game.Installed ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(PlayButton, game.Installed ? $"{PlayText.Text}, {time}" : PlayText.Text);
         Say(FavoriteButton, FavoriteIcon,
             game.Favorite ? ("RemoveFavoriteMenuItem", "\uE8D9") : ("AddFavoriteMenuItem", "\uE734"));
         Say(HideButton, HideIcon, game.Hidden ? ("UnhideMenuItem", "\uE7B3") : ("HideMenuItem", "\uED1A"));
@@ -585,11 +589,11 @@ public sealed partial class GamePage : UserControl
         icon.Glyph = what.Glyph;
     }
 
-    /// <summary>Puts the keyboard on Play, or on the first action when Play is disabled.</summary>
-    public bool FocusFirstAction()
+    /// <summary>Puts the keyboard on Play.</summary>
+    public bool FocusPlay()
     {
         UpdateLayout(); // the page may have been shown just now
-        return (PlayButton.IsEnabled ? PlayButton : FavoriteButton).Focus(FocusState.Programmatic);
+        return PlayButton.Focus(FocusState.Programmatic);
     }
 
     /// <summary>Saves a text field still being typed in, as leaving it would: the page is about to go.</summary>
@@ -794,7 +798,7 @@ public sealed partial class GamePage : UserControl
             for (var element = e.OriginalSource as DependencyObject; element is not null; element = VisualTreeHelper.GetParent(element))
                 if (element is ButtonBase or TextBox or TextBlock) ((UIElement)element).ReleasePointerCaptures();
             Play?.Invoke(game);
-            if (FocusManager.GetFocusedElement(XamlRoot) is TextBox or TextBlock) FocusFirstAction();
+            if (FocusManager.GetFocusedElement(XamlRoot) is TextBox or TextBlock) FocusPlay();
         }
     }
 

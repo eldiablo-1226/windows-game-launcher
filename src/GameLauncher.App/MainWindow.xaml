@@ -311,6 +311,7 @@
                             <!-- Of each pair, the item that says what will happen to the game is shown. -->
                             <MenuFlyout Opened="Menu_Opened" Closed="TileMenu_Closed">
                                 <MenuFlyoutItem x:Name="PlayItem" x:Uid="PlayMenuItem" Icon="Play" Click="Play_Click" />
+                                <MenuFlyoutItem x:Name="InstallItem" x:Uid="InstallMenuItem" Icon="Download" Click="Play_Click" />
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutItem x:Name="AddFavoriteItem" x:Uid="AddFavoriteMenuItem" Icon="Favorite"
                                                 Click="AddFavorite_Click" />

@@ -1612,6 +1612,27 @@ public sealed partial class Library : IDisposable
         return failure;
     }
 
+    /// <summary>
+    /// Hands a Steam game that is not installed to Steam, to install: Steam asks the player where to, and whether at all,
+    /// and what becomes of it is seen by the next refresh. Returns false when Windows could not open Steam.
+    /// </summary>
+    public bool Install(Game game)
+    {
+        string appId;
+        lock (_gate) appId = (string)Scalar("SELECT source_key FROM games WHERE id = $id", ("$id", game.Id))!;
+        try
+        {
+            _processes.Open($"steam://install/{appId}");
+        }
+        catch (Win32Exception)
+        {
+            Note($"Could not open Steam to install \"{game.Name}\".");
+            return false;
+        }
+        Note($"Asked Steam to install \"{game.Name}\".");
+        return true;
+    }
+
     // Steam starts the game, not the launcher, so there is no process of the launcher's own to wait for. The
     // session is read off the processes whose executable lies in the game's install folder: it starts when the
     // first one is seen, and ends once none has been seen for the grace period.

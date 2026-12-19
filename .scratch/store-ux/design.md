@@ -246,7 +246,6 @@ Step 5 needs steps 1 and 2. Each numbered step is one reviewable change.
   - Pointer-over and pressed: the fill moved 8 % and 16 % lightness away from the text colour. With white text the
     fill darkens; with black text it lightens. Moving away from the text only raises contrast.
   - The second line uses the same foreground at full opacity, so its contrast equals the first line's.
-  - Disabled (not installed): the system disabled button style, with no sampled colour.
   - Tests over a grid of fills (dark, light, mid-grey, saturated, the 0.18-luminance crossover): every state's
     contrast is ≥ 4.5:1, and the shades move away from the text.
 - **`Blur(bgra, w, h)`**, with a test that a single bright pixel spreads and keeps the total brightness within 1 %.

@@ -57,6 +57,7 @@
   <data name="AddFailed_NotAProgram" xml:space="preserve"><value>Could not add {0}: it is not a program (.exe) or a shortcut to one.</value></data>
   <data name="AddFailed_SteamGame" xml:space="preserve"><value>{0} is a Steam game. Installed Steam games appear here on their own: if it is not there, press Refresh.</value></data>
   <data name="PlayMenuItem.Text" xml:space="preserve"><value>Play</value></data>
+  <data name="InstallMenuItem.Text" xml:space="preserve"><value>Install in Steam</value></data>
   <data name="AddFavoriteMenuItem.Text" xml:space="preserve"><value>Add to favorites</value></data>
   <data name="RemoveFavoriteMenuItem.Text" xml:space="preserve"><value>Remove from favorites</value></data>
   <data name="HideMenuItem.Text" xml:space="preserve"><value>Hide</value></data>
@@ -132,6 +133,8 @@
   <data name="LaunchFailed_AlreadyStarting" xml:space="preserve"><value>{0} is already starting. If nothing appears, check Steam: it may be updating the game or waiting for an answer.</value></data>
   <data name="LaunchFailed_CouldNotOpenSteam" xml:space="preserve"><value>Could not start {0}: Windows could not open Steam.</value></data>
   <data name="LaunchFailed_NotInstalled" xml:space="preserve"><value>Could not start {0}: it is not installed. Install it in Steam, then press Refresh.</value></data>
+  <data name="InstallAsked" xml:space="preserve"><value>Continue in Steam to install {0}. Once it is installed, you can play it from here.</value></data>
+  <data name="InstallFailed" xml:space="preserve"><value>Could not install {0}: Windows could not open Steam.</value></data>
   <data name="LaunchLate" xml:space="preserve"><value>{0} has not opened yet, and no time is being counted. Check Steam: it may be updating the game or waiting for an answer.</value></data>
   <data name="NotInstalled" xml:space="preserve"><value>Not installed</value></data>
   <data name="TileName_NotInstalled" xml:space="preserve"><value>{0}, not installed</value></data>
