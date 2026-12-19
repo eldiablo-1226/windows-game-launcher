@@ -32,7 +32,7 @@
                         SizeChanged="TitleBar_SizeChanged">
                 <!-- As wide as the rail's items below it and over them, not the style's 40 in the window's corner. -->
                 <Button x:Name="BackButton" x:Uid="BackButton" Style="{StaticResource TitleBarBackButtonStyle}"
-                        Width="64" Margin="3,2,0,2" Visibility="Collapsed" IsEnabled="False" Click="BackButton_Click" />
+                        Width="72" Margin="3,2,0,2" Visibility="Collapsed" IsEnabled="False" Click="BackButton_Click" />
                 <Button x:Name="PaneButton" x:Uid="PaneButton" Style="{StaticResource TitleBarPaneToggleButtonStyle}"
                         Visibility="Collapsed" Click="PaneButton_Click" />
                 <Image Source="ms-appx:///Assets/GameLauncher.ico" Width="16" Height="16" Margin="14,0,0,0"
@@ -54,13 +54,15 @@
             </Button>
         </Grid>
 
-        <!-- The rail, as the Store's: always a strip 72 wide, each item an icon over its label, with no wide pane at any
+        <!-- The rail, as the Store's: always a strip 80 wide, each item an icon over its label, with no wide pane at any
              width; behind the menu button in a narrow window, where the pane it opens is as wide. An item's tag is the
              name of the view it shows, one of Core's View; its own Settings item, at the bottom, shows the settings in
              place of the library. The items have no Icon, so that the label can sit under the icon, and are named by
              hand. The first is selected from code (MainWindow): a selected item with such content, selected in markup,
-             stops the app at start. -->
-        <NavigationView x:Name="Navigation" Grid.Row="1" OpenPaneLength="72" CompactPaneLength="72"
+             stops the app at start. The colour of its text is given to the pages in it: a heading with none of its own
+             would be a pure black in the light theme, beside the softer black of all the rest. -->
+        <NavigationView x:Name="Navigation" Grid.Row="1" OpenPaneLength="80" CompactPaneLength="80"
+                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                         ExpandedModeThresholdWidth="100000" IsSettingsVisible="False" IsBackButtonVisible="Collapsed"
                         IsPaneToggleButtonVisible="False" ItemInvoked="Navigation_ItemInvoked"
                         DisplayModeChanged="Navigation_DisplayModeChanged" CharacterReceived="Library_CharacterReceived">
@@ -80,9 +82,8 @@
                 <Style x:Key="RailIcon" TargetType="FontIcon">
                     <Setter Property="FontSize" Value="20" />
                 </Style>
-                <!-- Smaller than a caption, as the Store's: the longest label, "Библиотека", fits in the item whole. -->
+                <!-- The longest label, "Библиотека", fits in the item whole. -->
                 <Style x:Key="RailLabel" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-                    <Setter Property="FontSize" Value="10.5" />
                     <Setter Property="HorizontalAlignment" Value="Center" />
                     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                 </Style>

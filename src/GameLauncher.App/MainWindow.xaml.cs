@@ -777,15 +777,15 @@ public sealed partial class MainWindow : Window
 
     void Games_SizeChanged(object sender, SizeChangedEventArgs e) => FitTiles();
 
-    // As many tiles to a row as there is room for at no less than 140 wide, and each as wide as fills the row: nothing is
-    // left empty at its end. A cover is half as high again as it is wide. In whole pixels of the screen, and half a unit
-    // short of the row, so that no rounding takes the last tile of it into the next.
+    // As many tiles to a row as there is room for at no less than 136 wide, three of them in the smallest window, and each
+    // as wide as fills the row: nothing is left empty at its end. A cover is half as high again as it is wide. In whole
+    // pixels of the screen, and half a unit short of the row, so that no rounding takes the last tile of it into the next.
     void FitTiles()
     {
         const double margins = 12; // 4 round the cover, and 4 after it, the tile's own
         if (GamesGrid.ItemsPanelRoot is not ItemsWrapGrid panel || Content.XamlRoot is not { RasterizationScale: var scale }) return;
         var row = GamesGrid.ActualWidth - GamesGrid.Padding.Left - GamesGrid.Padding.Right - 0.5;
-        var cover = Math.Floor(row / Math.Max(1, Math.Floor(row / (140 + margins))) * scale) / scale - margins;
+        var cover = Math.Floor(row / Math.Max(1, Math.Floor(row / (136 + margins))) * scale) / scale - margins;
         if (cover <= 0) return;
         var height = Math.Round(cover * 1.5 * scale) / scale;
         (panel.ItemWidth, panel.ItemHeight) = (cover + margins, height + margins);

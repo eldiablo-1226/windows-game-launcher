@@ -2,7 +2,8 @@
     x:Class="GameLauncher.App.GamePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:GameLauncher.App">
+    xmlns:local="using:GameLauncher.App"
+    Foreground="{ThemeResource TextFillColorPrimaryBrush}">
 
     <!-- The page of one game, in the content area in place of the grid. One scroller holds all of it; for a screen
          reader it is the main landmark, named by the game. The left edge and the top are the library view's, so the
