@@ -181,9 +181,13 @@ public sealed partial class GamePage : UserControl
             game.LastPlayed is { } last ? string.Format(Strings.GetString("GameLastPlayed"), last.LocalDateTime) : null,
         }.OfType<string>());
 
-        // A game that is not installed cannot be started, and the page says why. Favorite and Hide say what they will
-        // do, as a tile's menu does.
+        // A game that is not installed cannot be started, and the page says why. Play of one that is starting or running
+        // says that, and is no longer the thing to do here. Favorite and Hide say what they will do, as a tile's menu does.
         PlayButton.IsEnabled = game.Installed;
+        PlayButton.Style = (Style)Application.Current.Resources[
+            game.RunState == RunState.NotRunning ? "AccentButtonStyle" : "DefaultButtonStyle"];
+        PlayText.Text = LibraryViewModel.PlayText(game.RunState);
+        AutomationProperties.SetName(PlayButton, PlayText.Text);
         PlayTimeText.Text = LibraryViewModel.TimePlayedText(game.TimePlayed, game.LastPlayed);
         NotInstalledBlock.Visibility = game.Installed ? Visibility.Collapsed : Visibility.Visible;
         Say(FavoriteButton, FavoriteIcon,

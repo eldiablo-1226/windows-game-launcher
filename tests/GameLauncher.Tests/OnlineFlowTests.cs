@@ -210,7 +210,7 @@ public sealed class OnlineFlowTests : IDisposable
     async Task Start()
     {
         _library.StartOnlineSources();
-        Assert.Equal([new RefreshResult("Steam", null)], await _library.Refresh());
+        Assert.Null(Assert.Single(await _library.Refresh()).Failure);
         await SteamTests.Eventually(() => _library.Online.CoversSettled("Steam"));
         _library.AskOnlineAgain();
         await _time.RunWithClock(_library.Online.Pass, step: 250);

@@ -59,7 +59,7 @@ public sealed class ImportTests : IDisposable
         _library = Open();
     }
 
-    async Task Refresh() => Assert.Equal([new RefreshResult("Steam", null)], await _library.Refresh());
+    async Task Refresh() => Assert.Null(Assert.Single(await _library.Refresh()).Failure);
 
     // The games installed in Steam now, found by a refresh.
     async Task Discover(params int[] games)

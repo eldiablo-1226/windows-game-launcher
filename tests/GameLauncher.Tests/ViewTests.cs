@@ -56,7 +56,7 @@ public sealed class ViewTests : IDisposable
     async Task AddSteam(params (int Id, string Name)[] games)
     {
         foreach (var (id, name) in games) SteamTests.WriteManifest(Steam, id, name);
-        Assert.Equal([new RefreshResult("Steam", null)], await _library.Refresh());
+        Assert.Null(Assert.Single(await _library.Refresh()).Failure);
     }
 
     // The library's current record of a game, whatever its flags and state.

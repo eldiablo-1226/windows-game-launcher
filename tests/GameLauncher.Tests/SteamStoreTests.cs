@@ -369,7 +369,7 @@ public sealed class SteamStoreTests : IDisposable
         _library.AddManualGame(@"C:\Games\Doom\doom.exe", "Doom");
 
         _library.StartOnlineSources();
-        Assert.Equal([new RefreshResult("Steam", null)], await _library.Refresh());
+        Assert.Null(Assert.Single(await _library.Refresh()).Failure);
         await SteamTests.Eventually(() => _library.Online.CoversSettled("Steam") && _library.Online.Pass.IsCompleted);
         foreach (var game in _library.GetGames())
         {

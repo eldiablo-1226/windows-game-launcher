@@ -723,7 +723,7 @@ public sealed class HeroTests : IDisposable
     async Task<Game> Found(int id, string name)
     {
         SteamTests.WriteManifest(Steam, id, name);
-        Assert.Equal([new RefreshResult("Steam", null)], await _library.Refresh());
+        Assert.Null(Assert.Single(await _library.Refresh()).Failure);
         return _library.GetGames().Single(game => game.Name == name);
     }
 

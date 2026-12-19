@@ -28,9 +28,25 @@ namespace GameLauncher.Core;
 /// <param name="Favorite">Set by the player. Kept whatever happens to the game in its store.</param>
 /// <param name="Hidden">Set by the player: the game is in the hidden view only. Kept like <paramref name="Favorite"/>.</param>
 /// <param name="Manual">How a game the player added by hand is started; null for a game a store found.</param>
+/// <param name="RunState">Whether the game is starting or running, launched from here.</param>
 public sealed record Game(
     long Id, string Name, TimeSpan TimePlayed, DateTimeOffset? LastPlayed, string? Cover, bool CoverIsIcon,
-    bool Installed, bool Favorite, bool Hidden, ManualDetails? Manual);
+    bool Installed, bool Favorite, bool Hidden, ManualDetails? Manual, RunState RunState = RunState.NotRunning);
+
+/// <summary>How far a game launched from here is.</summary>
+public enum RunState
+{
+    /// <summary>
+    /// It was not launched, or has exited; or it has not opened in the time a game has for that
+    /// (<see cref="Library.LateGames"/>).
+    /// </summary>
+    NotRunning,
+
+    /// <summary>Its store was asked to start it, and no process of its own has been seen yet.</summary>
+    Starting,
+
+    Running,
+}
 
 /// <summary>How a game added by hand is started.</summary>
 /// <param name="Arguments">Handed to the game exactly as the player typed them; empty for none.</param>
@@ -134,6 +150,9 @@ public enum LaunchFailure
     CouldNotStart,
     AlreadyRunning,
 
+    /// <summary>Its store was asked to start it a moment ago, and it has not opened yet.</summary>
+    AlreadyStarting,
+
     /// <summary>Windows could not hand the game to Steam: nothing answers Steam's links.</summary>
     CouldNotOpenSteam,
 
@@ -155,7 +174,17 @@ public enum RefreshFailure
 }
 
 /// <summary>How the refresh of one source went. No failure means its installed games are in the library.</summary>
-public sealed record RefreshResult(string Source, RefreshFailure? Failure);
+public sealed record RefreshResult(string Source, RefreshFailure? Failure)
+{
+    /// <summary>
+    /// The names of the games that can be played from now on: new to the library, or installed again. In their order, and
+    /// without the hidden ones, as in <see cref="Gone"/>.
+    /// </summary>
+    public IReadOnlyList<string> Came { get; init; } = [];
+
+    /// <summary>The names of the games that are no longer installed, as of this refresh.</summary>
+    public IReadOnlyList<string> Gone { get; init; } = [];
+}
 
 /// <summary>Why the folder named on the command line is not used for the launcher's data.</summary>
 public enum DataFolderRefusal
@@ -348,14 +377,17 @@ public sealed partial class Library : IDisposable
     static readonly TimeSpan LastSeenInterval = TimeSpan.FromSeconds(60);
 
     // Provisional, until checked against real games. How long a game that Steam was asked to run has to show a
-    // process from its install folder, and how long it may then be without one before its session ends: a game's
-    // own launcher exits before the game it started is up.
+    // process from its install folder before it is said to be late, and how long it may then be without one before its
+    // session ends: a game's own launcher exits before the game it started is up.
     internal static readonly TimeSpan SteamWait = TimeSpan.FromMinutes(2);
     internal static readonly TimeSpan SteamGrace = TimeSpan.FromSeconds(10);
 
     // How often the running processes are looked at for a game that Steam was asked to run. A session's start
     // and end are each noticed up to this much late, which evens out in its length.
     static readonly TimeSpan ProcessCheckInterval = TimeSpan.FromSeconds(5);
+
+    // How often they are looked at for a game that is late: it may open in an hour, when Steam has updated it, or never.
+    static readonly TimeSpan LateCheckInterval = TimeSpan.FromSeconds(30);
 
     // Provisional: how long a refresh waits for one integration.
     internal static readonly TimeSpan IntegrationTimeout = TimeSpan.FromSeconds(30);
@@ -380,8 +412,9 @@ public sealed partial class Library : IDisposable
     readonly Func<Uri, Task<byte[]>> _fetchCover;
     readonly string _covers; // the folder of the cover files
     readonly string? _steamFolderGiven; // what Open was told detection finds; null to ask the registry
-    readonly HashSet<ITimer> _timers = []; // one per open session
-    readonly HashSet<long> _running = []; // the games whose process this library started and has not seen exit
+    // The games launched from here, by their ids, until they have exited. One that is late is not running, and stays here
+    // all the same: it is still looked for.
+    readonly Dictionary<long, Run> _runs = [];
     readonly HashSet<long> _awaitingCover = []; // the games whose cover is being read or downloaded right now
     readonly string _heroes; // the folder of the hero art downloaded
     // The downloads of hero art and descriptions under way, and those that failed in this run: Steam's hero art by the
@@ -391,6 +424,14 @@ public sealed partial class Library : IDisposable
     readonly Dictionary<string, Task> _downloads = [];
     readonly Dictionary<string, bool> _failedDownloads = [];
     bool _disposed;
+
+    // One launch of a game.
+    sealed class Run(string name)
+    {
+        public string Name { get; } = name;
+        public RunState State { get; set; } = RunState.Starting;
+        public ITimer? Timer { get; set; } // looks for the game's processes, or writes its session's last-seen time
+    }
 
     Library(
         string dataFolder, IProcessAdapter processes, TimeProvider time, string? steamFolder,
@@ -762,7 +803,8 @@ public sealed partial class Library : IDisposable
         row.GetBoolean(6),
         row.GetBoolean(7),
         row.GetBoolean(8),
-        row.GetBoolean(9) ? new(row.GetString(10), row[11] as string ?? "", row[12] as string) : null);
+        row.GetBoolean(9) ? new(row.GetString(10), row[11] as string ?? "", row[12] as string) : null,
+        _runs.GetValueOrDefault(row.GetInt64(0))?.State ?? RunState.NotRunning);
 
     // Callers hold _gate.
     Game Find(long id)
@@ -911,7 +953,7 @@ public sealed partial class Library : IDisposable
         {
             row = ArtOf(game.Id);
             if (row is not { ByHand: true }) throw new InvalidOperationException($"\"{game.Name}\" is not a game added by hand.");
-            if (_running.Contains(game.Id)) return false;
+            if (_runs.ContainsKey(game.Id)) return false;
             // One statement, so one transaction: the sessions go with the game (ON DELETE CASCADE).
             Execute("DELETE FROM games WHERE id = $id", ("$id", game.Id));
             ForgetFailures(row); // the next game added may get its id
@@ -1073,7 +1115,7 @@ public sealed partial class Library : IDisposable
             return new(integration.Source, failure);
         }
 
-        var (changed, gone, imported, recorded) = Save(integration.Source, found);
+        var (result, changed, gone, imported, recorded) = Save(integration.Source, found);
         // Counts only: what was played, and by which account, stays out of the log.
         Note($"Refresh: {integration.Source} has {found.Installed.Count} game(s) installed, {changed} of them new or " +
             $"changed; {gone} no longer installed; " +
@@ -1083,7 +1125,7 @@ public sealed partial class Library : IDisposable
         if (changed > 0) AskOnlineAgain(); // new games, which the online sources have not been asked about (N16)
         _ = GetCovers(integration.Source, found.Installed); // not waited for: the games are there, their covers follow
         SaveFacts(integration.Source, found.Facts);
-        return new(integration.Source, null);
+        return result;
     }
 
     // How many games' facts are written at a time, at most: between two such writes the interface gets its turn.
@@ -1420,14 +1462,30 @@ public sealed partial class Library : IDisposable
 
     // Adds the games an integration found, or brings them up to date and marks them installed; marks the ones it
     // had installed and did not find as no longer installed; and imports what the store recorded as played for the
-    // games that have had no import yet. All or nothing. Returns how many were new or changed, how many are no
-    // longer installed, how many had their import, and how many of those had a record in the store.
-    (int Changed, int Gone, int Imported, int Recorded) Save(string source, Findings found)
+    // games that have had no import yet. All or nothing. Returns what the player is told of it, and for the log, how many
+    // were new or changed, how many are no longer installed, how many had their import, and how many of those had a
+    // record in the store.
+    (RefreshResult Result, int Changed, int Gone, int Imported, int Recorded) Save(string source, Findings found)
     {
         lock (_gate)
         {
-            if (_disposed) return (0, 0, 0, 0); // the launcher was closed while the integration was still looking
+            if (_disposed) return (new(source, null), 0, 0, 0, 0); // closed while the integration was still looking
             using var transaction = _db.BeginTransaction();
+
+            // The games of the source, as they were until now.
+            var known = new List<(long Id, string Key, string Name, string? Folder, bool Installed, bool Hidden)>();
+            using (var command = Command(
+                "SELECT id, source_key, name, install_folder, installed, hidden FROM games WHERE source = $source",
+                ("$source", source)))
+            using (var reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    known.Add((reader.GetInt64(0), reader.GetString(1), reader.GetString(2), reader[3] as string,
+                        reader.GetBoolean(4), reader.GetBoolean(5)));
+                }
+            }
+
             var changed = 0;
             foreach (var game in found.Installed)
             {
@@ -1443,21 +1501,10 @@ public sealed partial class Library : IDisposable
 
             // Only where the integration looked: absence is no evidence where it could not. The game keeps its row,
             // its sessions and its cover, and is the same game when it is found again.
-            var gone = new List<long>();
-            if (found.Unsure is { } unsure)
-            {
-                var seen = found.Installed.Select(game => game.Key).ToHashSet();
-                using var command = Command(
-                    "SELECT id, source_key, install_folder FROM games WHERE source = $source AND installed = 1",
-                    ("$source", source));
-                using var reader = command.ExecuteReader();
-                while (reader.Read())
-                {
-                    if (!seen.Contains(reader.GetString(1)) && !Within(reader[2] as string, unsure))
-                        gone.Add(reader.GetInt64(0));
-                }
-            }
-            foreach (var id in gone) Execute("UPDATE games SET installed = 0 WHERE id = $id", ("$id", id));
+            var seen = found.Installed.Select(game => game.Key).ToHashSet();
+            var gone = known.Where(game => found.Unsure is { } unsure && game.Installed && !seen.Contains(game.Key)
+                && !Within(game.Folder, unsure)).ToList();
+            foreach (var game in gone) Execute("UPDATE games SET installed = 0 WHERE id = $id", ("$id", game.Id));
 
             // Once in a game's life, at the first refresh that can read the store's record: the games just found,
             // and the ones found before it could be read or before there was an import at all, installed or not.
@@ -1493,7 +1540,15 @@ public sealed partial class Library : IDisposable
                 imported = pending.Count;
             }
             transaction.Commit();
-            return (changed, gone.Count, imported, recorded);
+
+            // The player is told of the games that came into view or left it: not of one that was there, or is hidden.
+            var there = known.Where(game => game.Installed || game.Hidden).Select(game => game.Key).ToHashSet();
+            var result = new RefreshResult(source, null)
+            {
+                Came = [.. found.Installed.Where(game => !there.Contains(game.Key)).Select(game => game.Name).Order(ByName)],
+                Gone = [.. gone.Where(game => !game.Hidden).Select(game => game.Name).Order(ByName)],
+            };
+            return (result, changed, gone.Count, imported, recorded);
         }
 
         // Folders are compared as Windows compares them, and with the separator at the end, so that "Game" is not
@@ -1506,9 +1561,12 @@ public sealed partial class Library : IDisposable
     /// <summary>
     /// Starts the game and records its session. A game added by hand is started with its arguments in its working
     /// folder, and its session lasts until that process exits. A Steam game is started by Steam, and its session lasts
-    /// while a process from its install folder is running; when none appears, nothing is recorded.
+    /// while a process from its install folder is running; until one appears, nothing is recorded, and after a while the
+    /// game is late (<see cref="LateGames"/>).
     /// Returns null when the game was started, or Steam was asked to start it; otherwise the reason it was not.
     /// A failed launch records nothing. A game that is not installed is not asked of its store.
+    /// The game's <see cref="Game.RunState"/> is another from here on. That is not announced: the caller knows. What
+    /// becomes of it later is (<see cref="Changed"/>).
     /// </summary>
     // ponytail: starting the process blocks the caller, which is the interface thread. Make this a background
     // call if a slow start ever freezes the window.
@@ -1516,6 +1574,7 @@ public sealed partial class Library : IDisposable
     {
         string? source = null, key = null, executable = null, installFolder = null, arguments = null, workingFolder = null;
         var installed = true;
+        var run = new Run(game.Name);
         lock (_gate)
         {
             using (var command = Command(
@@ -1533,14 +1592,22 @@ public sealed partial class Library : IDisposable
             }
             // A game that is still running, or that Steam is still starting, is not started again: its two
             // sessions would overlap and both count. Claimed before the process starts, so a second request
-            // arriving during a slow start is refused too.
-            if (installed && !_running.Add(game.Id)) return LaunchFailure.AlreadyRunning;
+            // arriving during a slow start is refused too. One that is late gives way to the new launch, and is no
+            // longer looked for by the old one: it would be found twice.
+            if (installed)
+            {
+                var before = _runs.GetValueOrDefault(game.Id);
+                if (before?.State == RunState.Running) return LaunchFailure.AlreadyRunning;
+                if (before?.State == RunState.Starting) return LaunchFailure.AlreadyStarting;
+                before?.Timer?.Dispose();
+                _runs[game.Id] = run;
+            }
         }
 
         var failure = !installed ? LaunchFailure.NotInstalled
-            : source == "Steam" ? StartThroughSteam(game, key!, installFolder)
-            : Start(game, executable, arguments ?? "", workingFolder);
-        if (failure is not null && installed) lock (_gate) _running.Remove(game.Id);
+            : source == "Steam" ? StartThroughSteam(game, run, key!, installFolder)
+            : Start(game, run, executable, arguments ?? "", workingFolder);
+        if (failure is not null && installed) lock (_gate) _runs.Remove(game.Id);
         Note(failure is null ? $"Launched \"{game.Name}\"." : $"Could not launch \"{game.Name}\": {failure}.");
         return failure;
     }
@@ -1550,7 +1617,7 @@ public sealed partial class Library : IDisposable
     // first one is seen, and ends once none has been seen for the grace period.
     // ponytail: every look lists all running processes. Watch the ones found and list again only when they
     // exit, if the looks ever cost a game frames.
-    LaunchFailure? StartThroughSteam(Game game, string appId, string? installFolder)
+    LaunchFailure? StartThroughSteam(Game game, Run run, string appId, string? installFolder)
     {
         try
         {
@@ -1570,19 +1637,20 @@ public sealed partial class Library : IDisposable
         long? session = null; // open once a process was seen
         long started = 0, written = 0; // when that was, and when the session's last-seen time was last written
         long? gone = null; // when the game was first found without a process, while it still is
-        ITimer? timer = null;
-        lock (_gate)
-        {
-            timer = _time.CreateTimer(_ => Look(), null, ProcessCheckInterval, ProcessCheckInterval);
-            _timers.Add(timer);
-        }
+        lock (_gate) run.Timer = _time.CreateTimer(_ => Look(), null, ProcessCheckInterval, ProcessCheckInterval);
         return null;
+
+        // Not once the run has ended, or given way to another, or the library has closed: a look may be on its way then.
+        bool Going()
+        {
+            lock (_gate) return !_disposed && _runs.GetValueOrDefault(game.Id) == run;
+        }
 
         void Look()
         {
             lock (looking)
             {
-                if (timer is null) return; // a look that was already on its way when the watch ended
+                if (!Going()) return;
                 // Windows compares paths without regard to case, and neither Steam nor a process promises to
                 // spell a folder the way the other does.
                 var found = _processes.RunningExecutables()
@@ -1602,20 +1670,29 @@ public sealed partial class Library : IDisposable
                     {
                         lock (_gate)
                         {
-                            if (_disposed) return;
+                            if (!Going()) return;
                             session = (long)Scalar(
                                 "INSERT INTO sessions (game_id, started, last_seen) VALUES ($game, $now, $now) RETURNING id",
                                 ("$game", game.Id), ("$now", now))!;
+                            run.State = RunState.Running;
+                            run.Timer!.Change(ProcessCheckInterval, ProcessCheckInterval); // it may have been late
                         }
                         started = written = now;
                         Note($"\"{game.Name}\" is running ({string.Join(", ", found)}): its first process was seen " +
                             $"{Seconds(now - asked)} s after Steam was asked. The session has started.");
+                        Changed?.Invoke();
                     }
-                    else if (Over(SteamWait, asked))
+                    else if (run.State == RunState.Starting && Over(SteamWait, asked))
                     {
-                        Stop();
-                        Note($"\"{game.Name}\" did not start: no process from {installFolder} was seen within " +
-                            $"{Seconds(now - asked)} s of asking Steam. Nothing was recorded.");
+                        lock (_gate)
+                        {
+                            if (!Going()) return;
+                            run.State = RunState.NotRunning;
+                            run.Timer!.Change(LateCheckInterval, LateCheckInterval);
+                        }
+                        Note($"\"{game.Name}\" is late: no process from {installFolder} was seen within " +
+                            $"{Seconds(now - asked)} s of asking Steam. Nothing is recorded until one is.");
+                        Changed?.Invoke();
                     }
                 }
                 else if (found.Count > 0)
@@ -1634,7 +1711,11 @@ public sealed partial class Library : IDisposable
                 }
                 else if (Over(SteamGrace, gone ??= now))
                 {
-                    Stop();
+                    lock (_gate)
+                    {
+                        run.Timer!.Dispose();
+                        _runs.Remove(game.Id);
+                    }
                     // The session ends where the game was first found gone, not where the grace period ran out.
                     if (!Seen(session.Value, exited: true, gone)) return;
                     Note($"\"{game.Name}\" exited: no process from its install folder for {Seconds(now - gone.Value)} s. " +
@@ -1644,21 +1725,10 @@ public sealed partial class Library : IDisposable
             }
         }
 
-        void Stop()
-        {
-            lock (_gate)
-            {
-                timer.Dispose();
-                _timers.Remove(timer);
-                _running.Remove(game.Id);
-            }
-            timer = null;
-        }
-
         static long Seconds(double milliseconds) => (long)Math.Round(milliseconds / 1000);
     }
 
-    LaunchFailure? Start(Game game, string? executable, string arguments, string? workingFolder)
+    LaunchFailure? Start(Game game, Run run, string? executable, string arguments, string? workingFolder)
     {
         if (!File.Exists(executable)) return LaunchFailure.ExecutableMissing;
         workingFolder ??= Path.GetDirectoryName(executable)!;
@@ -1675,23 +1745,21 @@ public sealed partial class Library : IDisposable
         }
 
         long session;
-        ITimer timer;
         lock (_gate)
         {
             session = (long)Scalar(
                 "INSERT INTO sessions (game_id, started, last_seen) VALUES ($game, $now, $now) RETURNING id",
                 ("$game", game.Id), ("$now", Now()))!;
-            timer = _time.CreateTimer(_ => Seen(session, exited: false), null, LastSeenInterval, LastSeenInterval);
-            _timers.Add(timer);
+            run.State = RunState.Running;
+            run.Timer = _time.CreateTimer(_ => Seen(session, exited: false), null, LastSeenInterval, LastSeenInterval);
         }
         exited.ContinueWith(
             _ =>
             {
                 lock (_gate)
                 {
-                    timer.Dispose();
-                    _timers.Remove(timer);
-                    _running.Remove(game.Id);
+                    run.Timer.Dispose();
+                    _runs.Remove(game.Id);
                 }
                 if (!Seen(session, exited: true)) return;
                 Note($"\"{game.Name}\" exited.");
@@ -1699,6 +1767,19 @@ public sealed partial class Library : IDisposable
             },
             TaskContinuationOptions.ExecuteSynchronously);
         return null;
+    }
+
+    /// <summary>
+    /// The names of the games that a store was asked to start and that have not opened in the time a game has for that. They
+    /// are looked for all the same, for as long as the library is open: a game leaves the list once it opens, and its
+    /// session starts then, or once it is launched again.
+    /// </summary>
+    public IReadOnlyList<string> LateGames
+    {
+        get
+        {
+            lock (_gate) return [.. _runs.Values.Where(run => run.State == RunState.NotRunning).Select(run => run.Name)];
+        }
     }
 
     /// <summary>The name to offer for a game when the player picks its executable.</summary>
@@ -1726,7 +1807,7 @@ public sealed partial class Library : IDisposable
         lock (_gate)
         {
             _disposed = true;
-            foreach (var timer in _timers) timer.Dispose();
+            foreach (var run in _runs.Values) run.Timer?.Dispose();
             _db.Dispose();
         }
         // Only now: a request ended here finds the library closed, and writes and logs nothing (R7).

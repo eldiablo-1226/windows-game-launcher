@@ -62,8 +62,9 @@
   <data name="HideMenuItem.Text" xml:space="preserve"><value>Скрыть</value></data>
   <data name="UnhideMenuItem.Text" xml:space="preserve"><value>Показать</value></data>
   <data name="RemoveMenuItem.Text" xml:space="preserve"><value>Удалить из библиотеки</value></data>
-  <data name="GamePlayButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Играть</value></data>
-  <data name="GamePlayText.Text" xml:space="preserve"><value>Играть</value></data>
+  <data name="Play_NotRunning" xml:space="preserve"><value>Играть</value></data>
+  <data name="Play_Starting" xml:space="preserve"><value>Запускается</value></data>
+  <data name="Play_Running" xml:space="preserve"><value>Запущена</value></data>
   <data name="GameSource_Steam" xml:space="preserve"><value>Steam</value></data>
   <data name="GameSource_Manual" xml:space="preserve"><value>Добавлена вручную</value></data>
   <data name="GameLastPlayed" xml:space="preserve"><value>Последний запуск {0:d}</value></data>
@@ -127,11 +128,15 @@
   <data name="LaunchFailed_ExecutableMissing" xml:space="preserve"><value>Не удалось запустить «{0}»: исполняемый файл не найден.</value></data>
   <data name="LaunchFailed_WorkingFolderMissing" xml:space="preserve"><value>Не удалось запустить «{0}»: рабочая папка не найдена.</value></data>
   <data name="LaunchFailed_CouldNotStart" xml:space="preserve"><value>Не удалось запустить «{0}»: Windows не смогла выполнить исполняемый файл.</value></data>
-  <data name="LaunchFailed_AlreadyRunning" xml:space="preserve"><value>Не удалось запустить «{0}»: игра уже запущена.</value></data>
+  <data name="LaunchFailed_AlreadyRunning" xml:space="preserve"><value>Игра «{0}» уже запущена.</value></data>
+  <data name="LaunchFailed_AlreadyStarting" xml:space="preserve"><value>Игра «{0}» уже запускается. Если ничего не появляется, посмотрите в Steam: возможно, он обновляет игру или ждёт ответа.</value></data>
   <data name="LaunchFailed_CouldNotOpenSteam" xml:space="preserve"><value>Не удалось запустить «{0}»: Windows не смогла открыть Steam.</value></data>
   <data name="LaunchFailed_NotInstalled" xml:space="preserve"><value>Не удалось запустить «{0}»: игра не установлена. Установите её в Steam и нажмите «Обновить».</value></data>
+  <data name="LaunchLate" xml:space="preserve"><value>Игра «{0}» ещё не открылась, время не считается. Посмотрите в Steam: возможно, он обновляет её или ждёт ответа.</value></data>
   <data name="NotInstalled" xml:space="preserve"><value>Не установлена</value></data>
   <data name="TileName_NotInstalled" xml:space="preserve"><value>{0}, не установлена</value></data>
+  <data name="TileName_Starting" xml:space="preserve"><value>{0}, запускается</value></data>
+  <data name="TileName_Running" xml:space="preserve"><value>{0}, запущена</value></data>
   <data name="TileName_TimePlayed" xml:space="preserve"><value>{0}, {1}</value></data>
   <data name="TileName_Favorite" xml:space="preserve"><value>{0}, в избранном</value></data>
   <data name="TilePlay" xml:space="preserve"><value>Играть: {0}</value></data>
@@ -176,6 +181,11 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="SearchBox.PlaceholderText" xml:space="preserve"><value>Поиск</value></data>
   <data name="SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Поиск игр</value></data>
   <data name="GameCount" xml:space="preserve"><value>Игр: {0:N0}</value></data>
+  <data name="Refreshed_NoChanges" xml:space="preserve"><value>{0} · без изменений</value></data>
+  <data name="Refreshed_Came" xml:space="preserve"><value>Теперь установлено: {0}</value></data>
+  <data name="Refreshed_Gone" xml:space="preserve"><value>Больше не установлено: {0}</value></data>
+  <data name="Refreshed_AndMore" xml:space="preserve"><value>{0} и ещё {1:N0}</value></data>
+  <data name="ShowGoneLink.Content" xml:space="preserve"><value>Показать неустановленные</value></data>
   <data name="SortButton.Label" xml:space="preserve"><value>Сортировка</value></data>
   <data name="SortByName.Text" xml:space="preserve"><value>По названию</value></data>
   <data name="SortByLastPlayed.Text" xml:space="preserve"><value>По последнему запуску</value></data>

@@ -75,8 +75,10 @@
                             <!-- Two lines, as the Store's: Play and the time played, both in the button's own foreground.
                                  It is painted in the cover's colour, set by the code on these brushes (ShowPlayColour): the
                                  accent's colours until a colour is known, or when the cover has none. With high contrast
-                                 it has none of them, and takes the system's. Disabled, it has the system's disabled look. -->
-                            <Button x:Name="PlayButton" x:Uid="GamePlayButton" Style="{StaticResource AccentButtonStyle}" Click="Play_Click"
+                                 it has none of them, and takes the system's. Disabled, it has the system's disabled look.
+                                 While the game is starting or running it says so, as a plain button (code: Show): pressed
+                                 all the same, it is answered. -->
+                            <Button x:Name="PlayButton" Style="{StaticResource AccentButtonStyle}" Click="Play_Click"
                                     MinWidth="200" Height="48" Padding="16,0" HorizontalContentAlignment="Left">
                                 <Button.Resources>
                                     <ResourceDictionary>
@@ -102,7 +104,7 @@
                                     </ResourceDictionary>
                                 </Button.Resources>
                                 <StackPanel>
-                                    <TextBlock x:Uid="GamePlayText" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock x:Name="PlayText" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                     <TextBlock x:Name="PlayTimeText" Style="{StaticResource CaptionTextBlockStyle}" />
                                 </StackPanel>
                             </Button>
@@ -120,17 +122,41 @@
                         <TextBlock x:Name="NotInstalledBlock" Margin="0,4,0,0" Text="{x:Bind local:LibraryViewModel.NotInstalledText}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
-                    <!-- Why the game did not start, or was not removed; announced as it opens, the keyboard staying where it
-                         is. So are the bars after them. -->
-                    <InfoBar x:Name="LaunchFailedBar" x:FieldModifier="internal" Margin="0,8,0,0" Severity="Error" />
-                    <InfoBar x:Name="RemoveFailedBar" x:FieldModifier="internal" Margin="0,8,0,0" Severity="Warning" />
-                    <!-- Why a command on the game's link or data did not get all it was to. -->
-                    <InfoBar x:Name="DataFailedBar" x:FieldModifier="internal" Margin="0,8,0,0" Severity="Warning" />
-                    <!-- The online sources that stopped for the run: the library's own notice, and closing either closes
-                         both. -->
-                    <InfoBar x:Name="OnlineFailedBar" x:FieldModifier="internal" Margin="0,8,0,0" Severity="Warning"
-                             Message="{x:Bind ViewModel.OnlineFailures, Mode=OneWay}"
-                             IsOpen="{x:Bind ViewModel.OnlineFailed, Mode=TwoWay}" />
+                    <!-- A closed bar keeps the space between it and the next: no more of it than in the library. -->
+                    <StackPanel Margin="0,8,0,0" Spacing="4">
+                        <!-- Why the game did not start, or was not removed; announced as it opens, the keyboard staying
+                             where it is. So are the bars after them. The one plate of a bar that the art shows through is
+                             the one for information, such as that the game is running already: here it is the system's
+                             solid one. -->
+                        <InfoBar x:Name="LaunchFailedBar" x:FieldModifier="internal" Severity="Error">
+                            <InfoBar.Resources>
+                                <ResourceDictionary>
+                                    <ResourceDictionary.ThemeDictionaries>
+                                        <ResourceDictionary x:Key="Default">
+                                            <StaticResource x:Key="InfoBarInformationalSeverityBackgroundBrush"
+                                                            ResourceKey="SystemFillColorSolidAttentionBackgroundBrush" />
+                                        </ResourceDictionary>
+                                        <ResourceDictionary x:Key="Light">
+                                            <StaticResource x:Key="InfoBarInformationalSeverityBackgroundBrush"
+                                                            ResourceKey="SystemFillColorSolidAttentionBackgroundBrush" />
+                                        </ResourceDictionary>
+                                        <ResourceDictionary x:Key="HighContrast" />
+                                    </ResourceDictionary.ThemeDictionaries>
+                                </ResourceDictionary>
+                            </InfoBar.Resources>
+                        </InfoBar>
+                        <InfoBar x:Name="RemoveFailedBar" x:FieldModifier="internal" Severity="Warning" />
+                        <!-- Why a command on the game's link or data did not get all it was to. -->
+                        <InfoBar x:Name="DataFailedBar" x:FieldModifier="internal" Severity="Warning" />
+                        <!-- The online sources that stopped for the run, and the games that have not opened since they
+                             were launched: the library's own notices, and closing either closes both. -->
+                        <InfoBar x:Name="OnlineFailedBar" x:FieldModifier="internal" Severity="Warning"
+                                 Message="{x:Bind ViewModel.OnlineFailures, Mode=OneWay}"
+                                 IsOpen="{x:Bind ViewModel.OnlineFailed, Mode=TwoWay}" />
+                        <InfoBar x:Name="LateGamesBar" x:FieldModifier="internal" Severity="Warning"
+                                 Message="{x:Bind ViewModel.LateGames, Mode=OneWay}"
+                                 IsOpen="{x:Bind ViewModel.GamesLate, Mode=TwoWay}" />
+                    </StackPanel>
                 </StackPanel>
 
                 <!-- What is known of the game, each on a line of its own that is there only when it is known, and the

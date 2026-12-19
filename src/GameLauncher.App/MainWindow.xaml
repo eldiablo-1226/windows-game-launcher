@@ -165,7 +165,9 @@
                     <CommandBar x:Name="Commands" Grid.Row="1" HorizontalAlignment="Left" Margin="-4,0,24,0"
                                 DefaultLabelPosition="Right">
                         <AppBarButton x:Uid="AddGameButton" Icon="Add" Click="AddGame_Click" />
-                        <AppBarButton x:Uid="RefreshButton" Icon="Refresh" Command="{x:Bind ViewModel.RefreshCommand}" />
+                        <!-- Disabled while it looks; the keyboard stays on it all the same. -->
+                        <AppBarButton x:Uid="RefreshButton" Icon="Refresh" Command="{x:Bind ViewModel.RefreshCommand}"
+                                      AllowFocusWhenDisabled="True" />
                         <!-- The items are Core's SortOrder by name. Not shown in the recent view, which has an order of
                              its own. -->
                         <AppBarButton x:Name="SortButton" x:Uid="SortButton" Icon="Sort">
@@ -195,8 +197,9 @@
                     </CommandBar>
 
                     <!-- A bar that opens is announced by a screen reader without taking the keyboard from where it is.
-                         Closing one with its button leaves the keyboard on the grid. -->
-                    <StackPanel Grid.Row="2" Margin="0,0,24,0" Spacing="4">
+                         Closing one with its button leaves the keyboard on the grid. A closed bar keeps the space between
+                         it and the next, and what is under them comes up for it. -->
+                    <StackPanel Grid.Row="2" Margin="0,0,24,-8" Spacing="4">
                         <InfoBar x:Uid="CrashedBar" Severity="Warning" IsOpen="{x:Bind ViewModel.PreviousRunCrashed}"
                                  Closed="Bar_Closed">
                             <InfoBar.ActionButton>
@@ -204,11 +207,26 @@
                             </InfoBar.ActionButton>
                         </InfoBar>
                         <InfoBar Severity="Warning" Message="{x:Bind ViewModel.RefreshFailures, Mode=OneWay}"
-                                 IsOpen="{x:Bind ViewModel.RefreshFailed, Mode=TwoWay}" Closed="Bar_Closed" />
-                        <!-- An online source that stopped for the run, one line per source. A game's page has a bar
-                             bound to the same state: closing either closes both. -->
+                                 IsOpen="{x:Bind ViewModel.RefreshFailed, Mode=TwoWay}" Closed="Bar_Closed">
+                            <InfoBar.ActionButton>
+                                <HyperlinkButton x:Uid="OpenLogFolderLink" Click="OpenLogFolder_Click" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
+                        <!-- What a refresh changed. The games that are gone are out of the grid, and the link leads to them. -->
+                        <InfoBar Message="{x:Bind ViewModel.RefreshNews, Mode=OneWay}"
+                                 IsOpen="{x:Bind ViewModel.HasRefreshNews, Mode=TwoWay}" Closed="Bar_Closed">
+                            <InfoBar.ActionButton>
+                                <HyperlinkButton x:Uid="ShowGoneLink" Click="ShowGone_Click"
+                                                 Visibility="{x:Bind ViewModel.SomeGone, Mode=OneWay}" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
+                        <!-- An online source that stopped for the run, one line per source; and the games that have not
+                             opened since they were launched, one line per game. A game's page has bars bound to the same
+                             state: closing either closes both. -->
                         <InfoBar Severity="Warning" Message="{x:Bind ViewModel.OnlineFailures, Mode=OneWay}"
                                  IsOpen="{x:Bind ViewModel.OnlineFailed, Mode=TwoWay}" Closed="Bar_Closed" />
+                        <InfoBar Severity="Warning" Message="{x:Bind ViewModel.LateGames, Mode=OneWay}"
+                                 IsOpen="{x:Bind ViewModel.GamesLate, Mode=TwoWay}" Closed="Bar_Closed" />
                         <InfoBar x:Name="LaunchFailedBar" Severity="Error" Closed="Bar_Closed" />
                         <InfoBar x:Name="RemoveFailedBar" Severity="Warning" Closed="Bar_Closed" />
                         <InfoBar x:Name="AddFailedBar" Severity="Warning" Closed="Bar_Closed" />
@@ -318,7 +336,7 @@
                                 <!-- Nothing under the cover: its name is on it. A screen reader hears the time played
                                      with the name all the same. -->
                                 <StackPanel Width="150" Margin="4"
-                                            AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, TimePlayed, LastPlayed, Installed, Favorite)}">
+                                            AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, TimePlayed, LastPlayed, Installed, Favorite, RunState)}">
                                     <!-- A neutral card, and on it one of three: a cover that fills it, cropped around
                                          its middle; the icon of the game at its own size, never stretched to the
                                          card; or the name of a game that has neither, or whose picture cannot be
@@ -327,7 +345,8 @@
                                          decoded, a band of light sweeps the card (Motion.Shimmer). The card's stroke
                                          lies on top of them all: as a border of the card itself it would keep the
                                          card from rounding the cover's corners. A game that is not installed has
-                                         its card dimmed and a label over it, which is not dimmed. A favorite has the
+                                         its card dimmed and a label over it, which is not dimmed; one that is starting
+                                         or running has the label alone. A favorite has the
                                          system's filled star in a corner, on a plate that keeps it apart from the
                                          cover. The name is on a strip along the cover's bottom, out of the card, so
                                          that it is never dimmed; under the pointer a taller strip comes up over it,
@@ -367,12 +386,12 @@
                                             <Border CornerRadius="{StaticResource TileCornerRadius}" BorderThickness="1"
                                                     BorderBrush="{ThemeResource TileStrokeBrush}" />
                                         </Grid>
-                                        <Border Visibility="{x:Bind local:LibraryViewModel.NotInstalledMark(Installed)}"
+                                        <Border Visibility="{x:Bind local:LibraryViewModel.LabelShown(Installed, RunState)}"
                                                 HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6" Padding="8,2,8,4"
                                                 CornerRadius="4" BorderThickness="1"
                                                 Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                                            <TextBlock Text="{x:Bind local:LibraryViewModel.NotInstalledText}"
+                                            <TextBlock Text="{x:Bind local:LibraryViewModel.LabelText(Installed, RunState)}"
                                                        Style="{StaticResource CaptionTextBlockStyle}" />
                                         </Border>
                                         <Border Visibility="{x:Bind Favorite}" HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -386,7 +405,7 @@
                                              the lower row, over a shade that keeps it legible on any picture. Under the
                                              pointer the name goes up to where the upper row is, and that row shows below
                                              it, where the name was, over a shade of the whole height: the time played,
-                                             when the game was last played, and Play for a game that is installed. The
+                                             when the game was last played, and Play for a game that can be started. The
                                              rows are laid out as they are at rest, and Motion.Lift moves them: there is
                                              one name, so no text ever lies on another. Play is no tab stop: Enter on the
                                              tile starts the game. Children in the order Lift takes them in. -->
@@ -415,7 +434,8 @@
                                                 <!-- The tooltip comes from x:Uid, given once when the tile is made: an x:Bind would
                                                      give a new one each time the tile is reused, and that cost a late
                                                      frame with each new row while tiles were hovered. -->
-                                                <Button x:Uid="TilePlayButton" Grid.Column="1" Visibility="{x:Bind Installed}" IsTabStop="False"
+                                                <Button x:Uid="TilePlayButton" Grid.Column="1" IsTabStop="False"
+                                                        Visibility="{x:Bind local:LibraryViewModel.PlayShown(Installed, RunState)}"
                                                         Style="{StaticResource AccentButtonStyle}" Width="32" Height="32" Padding="0"
                                                         CornerRadius="16" VerticalAlignment="Center" Click="TilePlay_Click"
                                                         AutomationProperties.Name="{x:Bind local:LibraryViewModel.PlayName(Name)}">
@@ -526,7 +546,8 @@
                             <!-- The online sources, each on the player's own key: what it gives and where its key is had,
                                  then its field, Save and Remove, and what is known of the saved key, said aloud as it
                                  changes. A saved key is never shown: its field is empty and says that a key is saved.
-                                 Save with an empty field removes the key. -->
+                                 Save is there for a key that was typed, and the keyboard stays on it as it takes the
+                                 key: Remove is next to it. -->
                             <TextBlock x:Uid="OnlineSourcesHeader" Margin="0,20,0,4" Style="{StaticResource BodyStrongTextBlockStyle}"
                                        AutomationProperties.HeadingLevel="Level2" />
                             <Grid Style="{StaticResource Card}" RowSpacing="12">
@@ -559,7 +580,8 @@
                                                  PlaceholderText="{x:Bind ViewModel.SteamGridDbKeyPlaceholder, Mode=OneWay}" />
                                     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
                                         <Button x:Uid="SaveSteamGridDbKeyButton" Style="{StaticResource AccentButtonStyle}"
-                                                Click="SaveSteamGridDbKey_Click" />
+                                                Click="SaveSteamGridDbKey_Click" AllowFocusWhenDisabled="True"
+                                                IsEnabled="{x:Bind local:LibraryViewModel.Typed(SteamGridDbKeyBox.Password), Mode=OneWay}" />
                                         <Button x:Uid="RemoveSteamGridDbKeyButton" Click="RemoveSteamGridDbKey_Click" />
                                     </StackPanel>
                                     <TextBlock x:Name="SteamGridDbKeyState" Grid.Row="2" Style="{StaticResource CardHint}"
@@ -598,7 +620,8 @@
                                                  PlaceholderText="{x:Bind ViewModel.RawgKeyPlaceholder, Mode=OneWay}" />
                                     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
                                         <Button x:Uid="SaveRawgKeyButton" Style="{StaticResource AccentButtonStyle}"
-                                                Click="SaveRawgKey_Click" />
+                                                Click="SaveRawgKey_Click" AllowFocusWhenDisabled="True"
+                                                IsEnabled="{x:Bind local:LibraryViewModel.Typed(RawgKeyBox.Password), Mode=OneWay}" />
                                         <Button x:Uid="RemoveRawgKeyButton" Click="RemoveRawgKey_Click" />
                                     </StackPanel>
                                     <TextBlock x:Name="RawgKeyState" Grid.Row="2" Style="{StaticResource CardHint}"
