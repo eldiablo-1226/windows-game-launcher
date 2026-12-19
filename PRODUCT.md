@@ -84,6 +84,7 @@ Undecided:
 - A throwaway prototype with three main-screen layouts and their screenshots, on branch `prototype/winui-shell` under `prototype/winui-shell/shots/`. The author chose variant A: left navigation and a cover grid.
 - Measurements from that prototype on the author's machine: 260–310 ms to first frame on warm starts, no frame over 33 ms in a fast-scroll test of a 5,000-cover library.
 - The v1 spec and fifteen implementation tickets under `.scratch/launcher-v1/`.
+- The README's pictures in `docs/images/`, of 28 made-up games whose covers are drawn by `.scratch/readme/covers.html`; `.scratch/readme/library.py` makes the library they were taken of.
 
 Not on hand, and not to be invented: users other than the author, testimonials, comparisons or benchmarks against other launchers, a logo beyond that icon, and real cover art in the repository — the prototype's covers are generated placeholders.
 

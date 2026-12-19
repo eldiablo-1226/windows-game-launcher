@@ -1,0 +1,375 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>html, body { margin: 0; background: #202020; overflow: hidden } svg { display: block } .sheet { display: grid; grid-template-columns: repeat(7, 200px); gap: 10px; padding: 10px } .sheet > svg { width: 200px; height: 300px }</style>
+<body>
+<script>
+// Covers (600x900), and hero art (1920x620) for one, of made-up games: the README's pictures show no real game.
+// covers.html shows fourteen of them side by side, ?from=14 the rest; ?game=<name> draws one, &hero its hero art.
+let W = 600, H = 900, defs = [], uid = 0;
+const id = () => 'i' + (++uid), f = n => (+n).toFixed(1);
+const rnd = s => { let a = s * 7919 + 13; return () => (a = (a * 48271) % 2147483647) / 2147483647; };
+const stops = c => c.map((k, n) => Array.isArray(k) ? `<stop offset="${k[0]}" stop-color="${k[1]}" stop-opacity="${k[2] ?? 1}"/>` : `<stop offset="${n / (c.length - 1)}" stop-color="${k}"/>`).join('');
+const lin = (c, x1 = 0, y1 = 0, x2 = 0, y2 = 1) => { const i = id(); defs.push(`<linearGradient id="${i}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops(c)}</linearGradient>`); return `url(#${i})`; };
+const rad = (c, cx = .5, cy = .5, r = .5) => { const i = id(); defs.push(`<radialGradient id="${i}" cx="${cx}" cy="${cy}" r="${r}">${stops(c)}</radialGradient>`); return `url(#${i})`; };
+const blur = n => { const i = id(); defs.push(`<filter id="${i}" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="${n}"/></filter>`); return `filter="url(#${i})"`; };
+const shadow = (dy = 8, n = 9, o = .45, c = '#000') => { const i = id(); defs.push(`<filter id="${i}" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="${dy}" stdDeviation="${n}" flood-color="${c}" flood-opacity="${o}"/></filter>`); return `filter="url(#${i})"`; };
+const rect = (x, y, w, h, c, m = '') => `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" fill="${c}" ${m}/>`;
+const circ = (x, y, r, c, m = '') => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${c}" ${m}/>`;
+const oval = (x, y, a, b, c, m = '') => `<ellipse cx="${f(x)}" cy="${f(y)}" rx="${f(a)}" ry="${f(b)}" fill="${c}" ${m}/>`;
+const path = (d, c, m = '') => `<path d="${d}" fill="${c}" ${m}/>`;
+const line = (d, c, w, m = '') => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${m}/>`;
+const poly = (p, c, m = '') => path('M' + p.map(q => q.map(f).join(' ')).join('L') + 'Z', c, m);
+const g = (m, ...s) => `<g ${m}>${s.join('')}</g>`;
+const at = (x, y, s, ...c) => g(`transform="translate(${f(x)} ${f(y)}) scale(${s})"`, ...c);
+const many = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('');
+const sky = (...c) => rect(0, 0, W, H, lin(c));
+const glow = (x, y, r, c, o = 1) => circ(x, y, r, rad([[0, c, o], [.3, c, o * .5], [.65, c, o * .13], [1, c, 0]]));
+const stars = (s, n, h, c = '#fff') => { const r = rnd(s); return many(n, () => circ(r() * W, r() * h, .5 + r() * r() * 2.2, c, `opacity="${f(.25 + r() * .75)}"`)); };
+const dots = (s, n, x, y, w, h, a, b, c) => { const r = rnd(s); return many(n, () => circ(x + r() * w, y + r() * h, a + r() * (b - a), c, `opacity="${f(.2 + r() * .8)}"`)); };
+
+// A jagged ridge of mountains, and rolling hills, down to the foot of the picture.
+function ridge(s, y, amp, c, rough = .5) {
+    const r = rnd(s); let p = Array.from({ length: 4 }, () => y + (r() - .5) * amp), d = amp;
+    while (p.length < W / 6) { const n = []; for (let i = 0; i < p.length - 1; i++) n.push(p[i], (p[i] + p[i + 1]) / 2 + (r() - .5) * d); n.push(p.at(-1)); p = n; d *= rough; }
+    return path(`M0 ${H}L` + p.map((q, i) => `${f(i * W / (p.length - 1))} ${f(q)}`).join('L') + `L${W} ${H}Z`, c);
+}
+const roll = (s, amp, len = 1) => { const r = rnd(s), a = r() * 9, b = r() * 9; return x => Math.sin(x / (110 * len) + a) * amp + Math.sin(x / (47 * len) + b) * amp * .35; };
+const hills = (s, y, amp, c, len = 1, m = '') => { const w = roll(s, amp, len); let d = `M0 ${H}`; for (let x = 0; x <= W; x += 8) d += `L${x} ${f(y + w(x))}`; return path(d + `L${W} ${H}Z`, c, m); };
+
+function pine(x, y, h, c) {
+    const right = [], left = [];
+    for (let t = 1; t <= 6; t++) { const v = y - h + h * .9 * t / 6, w = h * .19 * Math.pow(t / 6, .85); right.push([x + w, v], [x + w * .5, v - h * .012]); left.push([x - w, v], [x - w * .5, v - h * .012]); }
+    return poly([[x, y - h], ...right.slice(0, -1), [x + h * .02, y - h * .1], [x + h * .02, y + 6], [x - h * .02, y + 6], [x - h * .02, y - h * .1], ...left.slice(0, -1).reverse()], c);
+}
+const wood = (s, y, amp, n, h1, h2, c, len = 1) => { const r = rnd(s + 1), w = roll(s, amp, len); return g('', many(n, i => { const x = (i + r()) * W / n; return pine(x, y + w(x) + 8, h1 + r() * (h2 - h1), c); }), hills(s, y, amp, c, len)); };
+
+const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255);
+function fog(s, y, h, c, o = .6, fx = .005, fy = .014) {
+    const i = id(), [r, gr, b] = rgb(c);
+    defs.push(`<filter id="${i}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="${fx} ${fy}" numOctaves="4" seed="${s}"/><feColorMatrix values="0 0 0 0 ${r} 0 0 0 0 ${gr} 0 0 0 0 ${b} 2.6 0 0 0 -.85"/></filter>`
+        + `<linearGradient id="${i}g" x2="0" y2="1">${stops([[0, '#fff', 0], [.5, '#fff', 1], [1, '#fff', 0]])}</linearGradient><mask id="${i}m"><rect x="0" y="${y}" width="${W}" height="${h}" fill="url(#${i}g)"/></mask>`);
+    return `<g mask="url(#${i}m)" opacity="${o}"><rect x="0" y="${y}" width="${W}" height="${h}" filter="url(#${i})"/></g>`;
+}
+const puff = (x, y, s, c1 = '#ffffff', c2 = '#dfe9f5', o = 1) => g(`transform="translate(${x} ${y}) scale(${s})" opacity="${o}"`, path('M-90 20a34 34 0 0 1 10-66 52 52 0 0 1 92-26 44 44 0 0 1 66 34 30 30 0 0 1 12 58z', lin([c1, c2])));
+const finish = (v = .4, n = .2) => { const i = id();
+    defs.push(`<filter id="${i}" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="3"/><feColorMatrix type="saturate" values="0"/></filter>`);
+    return rect(0, 0, W, H, rad([[0, '#000', 0], [.6, '#000', 0], [1, '#000', v]], .5, .5, .75)) + `<rect width="${W}" height="${H}" filter="url(#${i})" style="mix-blend-mode:overlay" opacity="${n}"/>`; };
+const person = (x, y, h, c) => at(x, y, h / 100, circ(0, -90, 9, c), path('M-9 -80Q0 -86 9 -80L20 -6Q0 4 -20 -6Z', c), rect(-9, -10, 7, 12, c), rect(3, -10, 7, 12, c));
+
+// A title: lines of { t text, w width, f font, b weight, s letter spacing, i italic, c colour, m more }, each as wide as
+// asked, one under another from `top`, or standing on `foot`; lay() measures them once they are in the page.
+const title = (lines, { x = 300, top = '', foot = '', gap = 16, a = 'middle', c = '#fff', m = '' } = {}) => `<g class="title" data-top="${top}" data-foot="${foot}" data-gap="${gap}" ${m}>`
+    + lines.map(l => `<text x="${l.x ?? x}" text-anchor="${l.a ?? a}" data-w="${l.w}" data-s="${l.s ?? 0}" font-family="${l.f}" font-weight="${l.b ?? 400}" font-style="${l.i ? 'italic' : 'normal'}" letter-spacing="${l.s ?? 0}em" fill="${l.c ?? c}" ${l.m ?? ''}>${l.t}</text>`).join('') + '</g>';
+const pen = document.createElement('canvas').getContext('2d');
+function lay(root) {
+    for (const t of root.querySelectorAll('.title')) {
+        const sizes = [...t.children].map(l => {
+            l.style.fontSize = '100px';
+            const size = 100 * l.dataset.w / (l.getComputedTextLength() - 100 * l.dataset.s);
+            l.style.fontSize = size + 'px';
+            if (l.getAttribute('text-anchor') === 'middle') l.setAttribute('x', +l.getAttribute('x') + size * l.dataset.s / 2);
+            pen.font = `${l.getAttribute('font-style')} ${l.getAttribute('font-weight')} 100px "${l.getAttribute('font-family')}"`;
+            return pen.measureText('H').actualBoundingBoxAscent * size / 100;
+        });
+        const gap = +t.dataset.gap, all = sizes.reduce((a, b) => a + b, 0) + gap * (sizes.length - 1);
+        let y = t.dataset.foot ? t.dataset.foot - all : +t.dataset.top;
+        sizes.forEach((cap, i) => { t.children[i].setAttribute('y', y += cap); y += gap; });
+    }
+}
+const art = {};
+function draw(name, hero) {
+    [W, H] = hero ? [1920, 620] : [600, 900]; defs = [];
+    const body = art[name](hero);
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs>${defs.join('')}</defs>${body}</svg>`;
+}
+
+art['Cinderdeep'] = () => sky([0, '#12060c'], [.28, '#3d0d17'], [.5, '#a82a17'], [.64, '#ff8a32'], [.75, '#ffd27a'])
+    + stars(5, 60, 260, '#ffcf9a') + fog(4, 60, 480, '#2a0a12', .9) + glow(300, 540, 380, '#ffd98a', .75)
+    + poly([[-60, 760], [90, 610], [196, 470], [250, 372], [276, 384], [306, 374], [336, 386], [362, 368], [424, 478], [520, 610], [680, 760]], lin(['#7c2019', '#3a0e14']))
+    + glow(306, 366, 190, '#fff0a8') + line('M300 380q-14 60 12 112t-26 130', '#ffdf7a', 9) + line('M322 384q26 50 22 96t44 120', '#ffb340', 6) + line('M280 386q-30 70 -34 112t-50 92', '#ff8a2a', 5)
+    + ridge(3, 640, 70, '#57151a') + ridge(8, 705, 80, '#350c14')
+    + g(blur(14) + ' opacity=".8"', path('M300 690Q330 740 290 780T330 900H200Q180 840 240 780T285 690Z', '#ff8a2a')) + path('M300 690Q330 740 290 780T330 900H200Q180 840 240 780T285 690Z', lin(['#fff0a0', '#ffa030', '#e0481c']))
+    + path('M0 720Q90 730 130 800T210 900H0Z', '#16060b') + path('M600 700Q470 740 420 800T330 900H600Z', '#16060b')
+    + person(470, 792, 120, '#0a0306') + line('M498 700L520 800', '#ffce7a', 3) + dots(9, 70, 0, 250, 600, 620, .8, 3.2, '#ffd08a')
+    + finish(.5) + title([{ t: 'CINDERDEEP', w: 520, f: 'Palatino Linotype', b: 700, s: .04 }], { top: 84, c: lin(['#fff6dc', '#ffc36b']), m: shadow(4, 8, .8) })
+    + line('M150 176H258M342 176H450', '#ffce8a', 2) + poly([[300, 166], [310, 176], [300, 186], [290, 176]], '#ffce8a');
+
+art['Harbor of Salt'] = () => sky([0, '#0b6479'], [.42, '#58bdb2'], [.7, '#fbe6b4']) + circ(300, 480, 200, '#fff6da')
+    + many(7, i => rect([-60, 380, 60, 420, -40, 300, 120][i], 300 + i * 40, [240, 260, 130, 260, 190, 330, 100][i], 12, '#ffffff', 'rx="6" opacity=".45"'))
+    + at(300, 560, 1.35, line('M-62 60V-150M12 60V-200M84 60V-130', '#2b2038', 6),
+        many(3, i => { const [x, t, w] = [[-62, -140, 62], [12, -188, 76], [84, -120, 54]][i]; return many(i === 1 ? 3 : 2, j => { const y = t + j * 68, k = w * (.78 + j * .16); return path(`M${f(x - k / 2)} ${y}H${f(x + k / 2)}Q${f(x + k / 2 + 24)} ${y + 30} ${f(x + k / 2 + 5)} ${y + 60}H${f(x - k / 2 - 5)}Q${f(x - k / 2 + 17)} ${y + 30} ${f(x - k / 2)} ${y}Z`, (i + j) % 3 === 1 ? '#f26b3f' : '#fffaf0'); }); }),
+        path('M12 -200l44 10l-44 12z', '#f26b3f'), path('M-132 46L-104 98Q-96 110 -70 110H84Q122 104 152 30L112 50H-96Z', '#1e2c4c'), path('M-120 62H136L128 76H-112Z', '#f26b3f'), line('M150 32L206 -6', '#2b2038', 6))
+    + hills(3, 706, 12, '#2aa4a6', .42) + hills(6, 744, 14, '#14788a', .46) + hills(9, 790, 15, '#0d5871', .5) + hills(13, 842, 14, '#083c56', .52)
+    + (r => many(16, () => line(`M${f(r() * 560)} ${f(722 + r() * 160)}q16 -8 32 0`, '#e9fbf4', 3, 'opacity=".6"')))(rnd(4))
+    + many(5, i => line(`M${[96, 150, 468, 510, 440][i]} ${[300, 340, 280, 330, 350][i]}q10 -12 18 0q10 -12 18 0`, '#153a4e', 4))
+    + finish(.25) + title([{ t: 'Harbor of', w: 220, f: 'Sitka Display', i: 1 }, { t: 'SALT', w: 400, f: 'Sitka Banner', b: 700, s: .1 }], { top: 62, gap: 24 });
+
+art['Nine Lanterns'] = () => {
+    const l = [[300, 380, 1.5], [150, 300, 1.05], [452, 268, 1.1], [92, 470, .8], [505, 450, .9], [228, 190, .7], [380, 150, .62], [405, 545, .6], [190, 560, .55]];
+    return sky([0, '#070b24'], [.4, '#1a1b57'], [.66, '#6a3a78'], [.74, '#d1756b']) + stars(3, 130, 520)
+        + ridge(4, 600, 70, '#24194a') + ridge(7, 640, 50, '#150f35') + rect(0, 668, 600, 232, lin(['#43306b', '#15123a', '#080820']))
+        + g(blur(12) + ' opacity=".75"', l.map(([x, y, s]) => oval(x, 700 + (640 - y) * .32 * s, 11 * s + 5, 70 * s, '#ffb458')).join(''))
+        + many(13, i => rect(60 + (i * 137) % 420, 684 + i * 15, 70 + (i * 61) % 90, 2, '#0c0a2a', 'opacity=".7"'))
+        + l.map(([x, y, s]) => glow(x, y, 165 * s, '#ffa640', .85) + at(x, y, s, path('M-31 -46Q0 -58 31 -46L41 34Q0 50 -41 34Z', lin(['#fff6cf', '#ffc65a', '#ea6a2c'])), line('M-34 -20Q0 -32 34 -20M-37 6Q0 -6 37 6', '#c9561f', 2.5, 'opacity=".55"'), path('M-22 -50Q0 -62 22 -50L19 -56Q0 -66 -19 -56Z', '#5a2414'), oval(0, 37, 26, 6, '#fff3c0'))).join('')
+        + finish(.45) + title([{ t: 'NINE', w: 176, f: 'Yu Gothic UI Light', b: 300, s: .42 }, { t: 'LANTERNS', w: 440, f: 'Yu Gothic UI', s: .2 }], { foot: 846, gap: 22, c: '#fff4dd' });
+};
+
+art['Orbit Keepers'] = () => {
+    const c = id(); defs.push(`<clipPath id="${c}"><circle cx="400" cy="640" r="236"/></clipPath>`);
+    return sky('#05060f', '#130e33', '#2a1450') + stars(2, 260, 900) + fog(6, 80, 620, '#5b2a8c', .55, .004, .005)
+        + g('transform="rotate(-18 400 640)"', line('M40 640A360 92 0 0 1 760 640', '#f7c58b', 34, 'opacity=".5"'), line('M84 640A316 74 0 0 1 716 640', '#b86a5e', 12, 'opacity=".7"'))
+        + glow(400, 640, 420, '#ff8a5a', .5) + circ(400, 640, 236, lin(['#ffe2b0', '#f09a5c', '#b24a55', '#4b1f58'], .2, 0, .8, 1))
+        + g(`clip-path="url(#${c})"`, g('transform="rotate(-18 400 640)"', many(9, i => oval(400, 430 + i * 50, 300, 12 + (i * 7) % 16, ['#ffd49a', '#8c3350', '#ffb27a'][i % 3], 'opacity=".32"')), oval(330, 700, 54, 20, '#ffe6bc', 'opacity=".7"')), circ(400, 640, 237, rad([[0, '#05030f', 0], [.5, '#05030f', 0], [1, '#05030f', .9]], .3, .25, .85)))
+        + g('transform="rotate(-18 400 640)"', line('M40 640A360 92 0 0 0 760 640', '#ffd9a4', 34, 'opacity=".85"'), line('M84 640A316 74 0 0 0 716 640', '#c8776a', 12, 'opacity=".9"'))
+        + many(3, i => oval(400, 640, 420 + i * 80, 260 + i * 70, 'none', 'stroke="#9fc4ff" stroke-width="1.6" stroke-dasharray="3 9" opacity=".7" transform="rotate(-32 400 640)"'))
+        + many(3, i => at([118, 250, 500][i], [470, 338, 300][i], [1.15, .8, .95][i], glow(0, 0, 70, '#8fd0ff', .6), g(`transform="rotate(${[-30, 14, 38][i]})"`, rect(-56, -11, 40, 22, '#3d7fd6', 'stroke="#bfe0ff" stroke-width="2"'), rect(16, -11, 40, 22, '#3d7fd6', 'stroke="#bfe0ff" stroke-width="2"'), rect(-15, -17, 30, 34, '#f4f7ff', 'rx="5"'), circ(0, 0, 7, '#ff7a4a'))))
+        + finish(.4) + title([{ t: 'ORBIT', w: 420, f: 'Bahnschrift', b: 700, s: .06 }, { t: 'KEEPERS', w: 420, f: 'Bahnschrift', b: 300, s: .12 }], { x: 48, a: 'start', top: 70, gap: 20 });
+};
+
+art['The Last Ferry North'] = hero => {
+    const sea = H * (hero ? .74 : .7), x0 = hero ? 1180 : 300, k = hero ? 1 : 1.12;
+    const curtain = (s, y, h, c, o) => {
+        const r = rnd(s), a = r() * 9, b = r() * 9, p = lin([[0, c, 0], [.55, c, o * .55], [.88, c, o], [1, c, 0]]); let d = '';
+        for (let x = -20; x < W + 20; x += 7) { const u = x / (hero ? 190 : 120), t = h * (.55 + .28 * Math.sin(u * 1.7 + b) + .17 * Math.sin(u * 5.1 + a)), v = y + Math.sin(u + a) * h * .22 + Math.sin(u * 2.3 + b) * h * .08; d += rect(x, v - t, 9, t, p); }
+        return g(blur(hero ? 6 : 5), d);
+    };
+    const lights = curtain(3, sea * .74, sea * .74, '#43f0a4', .85) + curtain(8, sea * .56, sea * .56, '#38c7e8', .6) + curtain(12, sea * .84, sea * .5, '#a06bff', .5);
+    return sky([0, '#020617'], [.45, '#062036'], [.72, '#0f5a5e']) + stars(6, hero ? 420 : 170, sea * .8) + lights
+        + ridge(5, sea - (hero ? 70 : 96), hero ? 110 : 130, '#0a2a3c', .54) + ridge(11, sea - 30, 80, '#051826', .52)
+        + rect(0, sea, W, H - sea, lin(['#0f5560', '#06283a', '#020b18']))
+        + `<svg x="0" y="${f(sea)}" width="${W}" height="${f(H - sea)}" overflow="hidden"><g opacity=".4" transform="matrix(1 0 0 -.42 0 ${f(sea * .42)})">${lights}</g></svg>`
+        + g(blur(5) + ' opacity=".8"', many(9, i => rect(x0 - 118 * k + i * 27 * k, sea + 34 * k, 8, 78, lin([[0, '#ffd27a', .9], [1, '#ffd27a', 0]]))))
+        + (r => many(hero ? 90 : 46, i => { const y = sea + 8 + Math.pow(r(), 1.5) * (H - sea - 14); return rect(r() * W, y, 30 + r() * 110 * (y - sea) / 100, 1.6, i % 3 ? '#041420' : '#7fe8d0', `opacity="${i % 3 ? .55 : .35}"`); }))(rnd(14))
+        + glow(x0, sea - 6, 240 * k, '#ffbf66', .5)
+        + at(x0, sea + 24 * k, k, path('M-168 -34L-146 18H136Q160 6 182 -38Z', '#0b1622'), path('M-160 -18H172L167 -8H-156Z', '#c8452f'), rect(-128, -66, 246, 32, '#e9e2d0'), rect(-96, -94, 170, 28, '#f6f0e0'), rect(-70, -118, 70, 24, '#e9e2d0'), path('M22 -94V-140H58V-94Z', '#c8452f'), rect(22, -132, 36, 9, '#0b1622'),
+            many(10, i => rect(-116 + i * 23.5, -57, 13, 13, '#ffd884')), many(7, i => rect(-86 + i * 23, -86, 12, 12, '#ffe7a6')), many(3, i => rect(-62 + i * 20, -112, 13, 10, '#fff2c8')), line('M-110 -66V-128M-110 -126L-60 -118', '#e9e2d0', 3), circ(-110, -130, 4, '#ff6a4a'), glow(-110, -130, 26, '#ff6a4a', .9))
+        + fog(5, hero ? 270 : 520, 190, '#9fd8d0', .4, hero ? .003 : .005, .012) + finish(hero ? .2 : .45)
+        + (hero ? '' : title([{ t: 'The Last', w: 190, f: 'Georgia', i: 1 }, { t: 'FERRY', w: 450, f: 'Georgia', b: 700, s: .08 }, { t: 'NORTH', w: 450, f: 'Georgia', s: .16 }], { foot: 862, gap: 18, c: '#f3fbf4', m: shadow(3, 8, .7) }));
+};
+
+art['Folded Crown'] = () => {
+    const hole = (s, k) => { const r = rnd(s), a = r() * 7, b = r() * 7; let d = ''; for (let t = 0; t < 360; t += 5) { const q = t * Math.PI / 180, w = 1 + .07 * Math.sin(3 * q + a) + .045 * Math.sin(5 * q + b); d += `${t ? 'L' : 'M'}${f(300 + Math.cos(q) * 300 * k * w)} ${f(520 + Math.sin(q) * 372 * k * w)}`; } return d + 'Z'; };
+    const sheet = (s, k, c) => path(`M-40 -40H640V940H-40Z${hole(s, k)}`, c, `fill-rule="evenodd" ${shadow(10, 12, .42, '#1b0f2b')}`);
+    const tower = (x, y, w, h, c, r) => rect(x - w / 2, y - h, w, h, c) + many(3, i => rect(x - w / 2 + i * w * .38, y - h - 10, w * .24, 12, c)) + poly([[x - w * .66, y - h - 4], [x, y - h - w * 1.5], [x + w * .66, y - h - 4]], r) + line(`M${x} ${f(y - h - w * 1.5)}v-26`, '#fff', 3) + path(`M${x} ${f(y - h - w * 1.5 - 26)}l26 8l-26 9z`, '#ffd166') + path(`M${x - 7} ${y - h + 46}v-14a7 7 0 0 1 14 0v14z`, '#27406b');
+    return rect(0, 0, 600, 900, lin(['#8fd3e8', '#fdf0d5'])) + circ(392, 400, 50, '#ffd166') + puff(190, 380, .62) + puff(430, 480, .45)
+        + g(shadow(6, 6, .3), path('M0 660Q150 540 300 620T600 580V900H0Z', '#9ccf9b')) + g(shadow(8, 8, .35), tower(236, 660, 44, 140, '#f4efe6', '#e4572e'), tower(364, 660, 44, 120, '#f4efe6', '#e4572e'), tower(300, 670, 64, 190, '#ffffff', '#b5384d'), rect(214, 590, 172, 90, '#ece4d6'), path('M278 680v-40a22 22 0 0 1 44 0v40z', '#27406b'))
+        + g(shadow(6, 7, .35), path('M0 740Q170 630 330 690T600 660V900H0Z', '#4f9d82'))
+        + sheet(5, .62, '#2f7f86') + sheet(9, .74, '#29527a') + sheet(14, .87, '#46346e') + sheet(23, 1.01, '#8d3b72') + sheet(31, 1.17, '#e4572e')
+        + finish(.2, .28) + title([{ t: 'FOLDED', w: 330, f: 'Segoe UI Black', b: 900, s: .02 }, { t: 'CROWN', w: 330, f: 'Segoe UI Black', b: 900, s: .05 }], { top: 46, gap: 14, c: '#fff6e6', m: shadow(6, 5, .45, '#4a1020') });
+};
+
+art['Magenta Coast'] = () => {
+    const palm = (x, y, h, d) => at(x, y, h / 300, line(`M0 0Q${-26 * d} -150 ${30 * d} -296`, '#12042a', 15), many(8, i => { const q = (-168 + i * 22 + (d < 0 ? 6 : 0)) * Math.PI / 180, l = 132, ex = Math.cos(q) * l, ey = Math.sin(q) * l * .6 + 52; return path(`M${30 * d} -300Q${f(30 * d + ex * .5)} ${f(-372 + ey * .2)} ${f(30 * d + ex)} ${f(-300 + ey)}Q${f(30 * d + ex * .45)} ${f(-328 + ey * .3)} ${30 * d} -290Z`, '#12042a'); }));
+    const m = id(); defs.push(`<mask id="${m}"><rect width="600" height="900" fill="#fff"/>${many(8, i => rect(0, 420 + i * 22, 600, 3 + i * 1.7, '#000'))}</mask>`);
+    return sky([0, '#150734'], [.3, '#5a1175'], [.52, '#ff2e88'], [.62, '#ffa45c']) + stars(4, 90, 300) + glow(300, 440, 330, '#ff5aa0', .7) + g(`mask="url(#${m})"`, circ(300, 430, 168, lin(['#fff08a', '#ff8a4a', '#ff2e9a'])))
+        + ridge(6, 560, 46, '#3b0c5c') + rect(0, 582, 600, 318, lin(['#3b0c5c', '#14052e', '#0a0220']))
+        + g('stroke="#ff4fc0" stroke-width="2" opacity=".85"', many(27, i => `<path d="M${f(300 + (i - 13) * 14)} 582L${f(300 + (i - 13) * 120)} 900"/>`), many(10, i => `<path d="M0 ${f(582 + Math.pow(i / 9, 2.1) * 300)}H600"/>`)) + rect(0, 578, 600, 5, '#7ff6ff', blur(2))
+        + palm(62, 760, 470, 1) + palm(546, 780, 520, -1) + palm(120, 700, 300, -1)
+        + at(300, 806, 1.15, oval(0, 44, 128, 14, '#05010f', 'opacity=".8"'), path('M-72 -38Q-66 -62 -44 -64H44Q66 -62 72 -38L104 -22Q112 -14 110 8V32H-110V8Q-112 -14 -104 -22Z', lin(['#472070', '#1b0838'])), path('M-58 -36Q-52 -54 -40 -55H40Q52 -54 58 -36Z', '#ff86c8', 'opacity=".75"'), rect(-100, -8, 200, 12, '#ff2350', 'rx="5"'), glow(-80, -2, 70, '#ff2350', .8), glow(80, -2, 70, '#ff2350', .8), rect(-30, 10, 60, 14, '#f4e9ff', 'rx="2"'), rect(-96, 30, 34, 22, '#05010f', 'rx="6"'), rect(62, 30, 34, 22, '#05010f', 'rx="6"'))
+        + finish(.35) + title([{ t: 'MAGENTA', w: 500, f: 'Impact', i: 1, s: .03, c: lin([[0, '#ffffff'], [.48, '#8ff3ff'], [.52, '#3a1a78'], [.7, '#ff5ac8'], [1, '#ffffff']]), m: 'stroke="#fff" stroke-width="2"' }], { top: 60, m: shadow(0, 12, .9, '#ff2e9a') })
+        + g('transform="rotate(-7 400 250)"', title([{ t: 'Coast', w: 250, f: 'Segoe Script', b: 700 }], { x: 410, top: 178, m: shadow(0, 8, 1, '#ff2e9a') }));
+};
+
+art['Moss & Iron'] = () => sky([0, '#eef3c4'], [.35, '#a9c98a'], [.65, '#3f7357'], [1, '#0c231f']) + glow(160, 120, 420, '#fffbe0', .9)
+    + wood(3, 430, 20, 13, 190, 330, '#8fb583') + fog(2, 260, 300, '#e6f2c8', .7) + wood(8, 520, 20, 9, 260, 420, '#588a68') + fog(9, 380, 280, '#cfe6b8', .55)
+    + many(5, i => poly([[60 + i * 74, -20], [110 + i * 74, -20], [330 + i * 120, 900], [210 + i * 120, 900]], '#fffbe0', 'opacity=".09"'))
+    + at(300, 560, 1.12, line('M-92 -138L-128 -214M96 -138L104 -196', '#3a3026', 9), circ(-129, -218, 11, '#e2653a'), circ(104, -200, 8, '#8a7a5c'), rect(-172, -138, 344, 264, lin(['#a8946a', '#75614a', '#3a3028']), 'rx="66"'), rect(-146, -112, 292, 212, 'none', 'rx="46" stroke="#2c241d" stroke-width="4" opacity=".55"'),
+        rect(-120, -66, 240, 92, '#1b1a1a', 'rx="46"'), circ(-62, -20, 31, '#2c2f2e', 'stroke="#57503f" stroke-width="5"'), glow(62, -20, 130, '#8affe0', .9), circ(62, -20, 31, '#c8fff0', 'stroke="#2f8f80" stroke-width="5"'),
+        many(7, i => rect(-66 + i * 20, 56, 11, 30, '#241e19', 'rx="3"')), many(4, i => circ([-146, 146, -146, 146][i], [-84, -84, 84, 84][i], 6, '#2c241d')), path('M-172 10Q-140 30 -150 70T-172 110Z', '#b4622e', 'opacity=".7"'),
+        (r => many(64, i => { const x = -176 + r() * 352, e = Math.max(0, Math.abs(x) - 110) / 62, y = -140 + e * e * 60 + r() * 26; return circ(x, y, 10 + r() * 16, ['#6f9b3c', '#8fb84c', '#4d7a34', '#a8cc5c'][i % 4]); }))(rnd(5)), many(9, i => line(`M${-150 + i * 37} -120q${i % 2 ? 9 : -9} ${30 + (i * 23) % 44} ${i % 2 ? -3 : 4} ${58 + (i * 37) % 62}`, '#4d7a34', 5)))
+    + hills(5, 716, 16, '#24483a', .9) + (r => many(44, i => { const x = r() * 600, y = 700 + r() * 70, l = 34 + r() * 50, q = (r() - .5) * 60; return line(`M${f(x)} ${f(y + 30)}q${f(q * .2)} ${f(-l * .7)} ${f(q)} ${f(-l)}`, ['#3f7a4a', '#2c5c3e', '#6f9b3c'][i % 3], 6); }))(rnd(12)) + hills(9, 766, 12, '#0e2a22', .8)
+    + at(392, 372, 1, oval(0, 0, 17, 12, '#e2653a'), circ(14, -10, 9, '#e2653a'), path('M22 -11l11 4l-11 4z', '#ffd166'), path('M-12 -2l-22 -5l16 11z', '#a8402a'))
+    + finish(.35) + title([{ t: 'MOSS', w: 230, f: 'Bahnschrift', b: 700, s: .06, x: 158 }], { foot: 862, c: '#f3f3d2' }) + title([{ t: 'IRON', w: 196, f: 'Bahnschrift', b: 700, s: .06, x: 462 }], { foot: 862, c: '#f3f3d2' }) + title([{ t: '&amp;', w: 50, f: 'Georgia', i: 1, x: 318 }], { foot: 860, c: '#e2a13a' });
+
+art['Glasswater'] = () => rect(0, 0, 600, 900, lin(['#f7f4ec', '#e4efef'])) + g('style="mix-blend-mode:multiply"', circ(238, 360, 178, '#8fd6dc', 'opacity=".85"')) + g('style="mix-blend-mode:multiply"', circ(392, 430, 150, '#f59a83', 'opacity=".8"')) + g('style="mix-blend-mode:multiply"', circ(290, 560, 128, '#5a86d8', 'opacity=".75"')) + g('style="mix-blend-mode:multiply"', poly([[96, 610], [330, 250], [520, 640]], '#f7d36a', 'opacity=".55"'))
+    + many(9, i => rect(60 + i * 8, 690 + i * 17, 480 - i * 16, 3 + i * .9, ['#5a86d8', '#8fd6dc', '#f59a83'][i % 3], `opacity="${f(.75 - i * .06)}" rx="3"`)) + circ(238, 360, 178, 'none', 'stroke="#ffffff" stroke-width="5" opacity=".8"') + circ(392, 430, 150, 'none', 'stroke="#ffffff" stroke-width="4" opacity=".7"')
+    + finish(.1, .2) + title([{ t: 'glasswater', w: 440, f: 'Segoe UI Light', b: 300, s: .02 }], { top: 62, c: '#1f3a5a' });
+
+art['Copper Sky Express'] = () => {
+    const rays = many(26, i => { const a = Math.PI + i * Math.PI / 26, b = a + Math.PI / 52; return poly([[300, 600], [300 + Math.cos(a) * 1100, 600 + Math.sin(a) * 1100], [300 + Math.cos(b) * 1100, 600 + Math.sin(b) * 1100]], '#ffdf9c', 'opacity=".28"'); });
+    return sky([0, '#5c2317'], [.35, '#b4532a'], [.68, '#f3b25e']) + rays + circ(300, 600, 128, '#ffe9b4') + ridge(5, 600, 60, '#a24a28') + ridge(9, 640, 50, '#7a3220')
+        + g(blur(5), many(11, i => circ(150 - i * 22, 506 - i * 12 - (i % 3) * 10, 19 + i * 5.6, '#fff0d4', `opacity="${f(.9 - i * .06)}"`)))
+        + rect(0, 646, 600, 24, '#2a1210') + path('M0 670H600V900H548V790a50 50 0 0 0 -100 0V900H400V790a50 50 0 0 0 -100 0V900H252V790a50 50 0 0 0 -100 0V900H104V790a50 50 0 0 0 -100 0V900H0Z', lin(['#4a201a', '#1c0b0c']))
+        + at(0, 646, 1, many(3, i => rect(258 + i * 120, -74, 110, 60, ['#8d2f24', '#8d2f24', '#6c231e'][i], 'rx="5"') + rect(256 + i * 120, -80, 114, 9, '#2a1210', 'rx="3"') + many(4, j => rect(268 + i * 120 + j * 25, -58, 16, 20, '#ffdf8e', 'rx="2"')) + circ(280 + i * 120, -10, 11, '#1a0a0a') + circ(350 + i * 120, -10, 11, '#1a0a0a')),
+            path('M108 -14V-58H196V-92H250V-14Z', '#2a1210'), rect(206, -82, 32, 26, '#ffdf8e', 'rx="3"'), rect(192, -100, 64, 10, '#c9772f', 'rx="3"'), path('M134 -58V-92L126 -104H158L150 -92V-58Z', '#2a1210'), oval(174, -60, 12, 11, '#c9772f'), circ(108, -36, 22, '#2a1210'), circ(102, -36, 10, '#ffe9b4'), glow(98, -36, 70, '#fff3c8', .9), path('M78 -2L112 -24V-2Z', '#c9772f'), many(4, i => circ(132 + i * 32, -11, 14, '#1a0a0a', 'stroke="#c9772f" stroke-width="4"')), line('M128 -11H232', '#e8a24e', 5))
+        + rect(22, 22, 556, 856, 'none', 'stroke="#ffdf9c" stroke-width="4"') + rect(33, 33, 534, 834, 'none', 'stroke="#ffdf9c" stroke-width="1.5"')
+        + finish(.35) + title([{ t: 'COPPER SKY', w: 450, f: 'Bahnschrift Light', b: 300, s: .1 }, { t: 'EXPRESS', w: 450, f: 'Bahnschrift', b: 700, s: .16 }], { top: 78, gap: 22, c: '#fff0cf' });
+};
+
+art['Winter Signal'] = () => {
+    let d = ''; for (let i = 0; i < 11; i++) { const y = 300 + i * 41, w = 7 + i * 7.2, v = y + 41, u = w + 7.2; d += `M${f(372 - w)} ${y}L${f(372 + u)} ${v}M${f(372 + w)} ${y}L${f(372 - u)} ${v}M${f(372 - w)} ${y}H${f(372 + w)}`; }
+    return sky([0, '#7fb0cc'], [.4, '#c4dde6'], [.7, '#f6f5ef']) + circ(440, 250, 64, '#fffdf4', 'opacity=".9"') + ridge(4, 520, 150, '#b4cfdc') + ridge(7, 590, 100, '#8fb4c9') + fog(3, 420, 300, '#ffffff', .8)
+        + wood(6, 690, 14, 15, 70, 150, '#3b617c') + line(d, '#22384c', 3) + line('M365 300L286 752M379 300L458 752M372 300V226', '#22384c', 6) + rect(340, 372, 64, 9, '#22384c') + oval(336, 400, 12, 22, '#e8eef0', 'stroke="#22384c" stroke-width="4"') + oval(410, 438, 12, 22, '#e8eef0', 'stroke="#22384c" stroke-width="4"')
+        + glow(372, 222, 210, '#ff3b2e', .8) + circ(372, 222, 11, '#fff0ea')
+        + hills(3, 742, 18, '#e9f1f3', 1.2) + at(168, 752, 1, path('M-62 0V-46L0 -86L62 -46V0Z', '#5a3a34'), path('M-76 -40L0 -92L76 -40L66 -32L0 -76L-66 -32Z', '#ffffff'), rect(-16, -42, 32, 26, '#ffd37a'), glow(0, -30, 90, '#ffcf7a', .8), rect(28, -98, 12, 30, '#5a3a34')) + hills(11, 800, 16, '#ffffff', 1.1) + hills(17, 850, 12, '#d3e4ea', .8)
+        + many(9, i => oval(214 + i * 13 + (i % 2) * 9, 790 + i * 11, 6, 3, '#a9c6d3')) + dots(8, 130, 0, 0, 600, 900, .8, 3.8, '#fff')
+        + finish(.18) + title([{ t: 'WINTER', w: 250, f: 'Bahnschrift Condensed', b: 700, s: .03 }, { t: 'SIGNAL', w: 250, f: 'Bahnschrift Condensed', b: 700, s: .035, c: '#d9392c' }], { x: 46, a: 'start', top: 56, gap: 16, c: '#17324a' });
+};
+
+art['Tidebreaker Isle'] = () => sky([0, '#1fa3ea'], [.55, '#a6ecf2'], [.7, '#fdf6cf']) + puff(130, 340, 1) + puff(480, 380, .8) + puff(330, 290, .5)
+    + rect(0, 640, 600, 260, '#1b8fd0') + hills(2, 650, 7, '#35b6e0', .3) + oval(300, 716, 246, 44, '#f8dc94') + path('M96 700Q120 560 220 548Q250 470 330 480Q420 486 440 580Q500 610 506 704Q300 756 96 700Z', '#56bf5a') + path('M96 700Q120 560 220 548Q190 640 230 728Q150 724 96 700Z', '#3da14c') + path('M330 480Q420 486 440 580Q500 610 506 704Q440 724 380 728Q430 600 330 480Z', '#7fd66a')
+    + poly([[344, 278], [620, 196], [620, 330]], '#fff6c0', 'opacity=".55"') + at(322, 500, 1.1, path('M-34 10L-22 -170H22L34 10Z', '#ffffff'), path('M-31 -34L-27 -84H27L31 -34Z', '#f0473e'), path('M-25 -122L-22 -170H22L25 -122Z', '#f0473e'), rect(-32, -182, 64, 13, '#2b3b5c', 'rx="4"'), rect(-20, -216, 40, 36, '#ffe26a'), path('M-28 -214Q0 -252 28 -214Z', '#f0473e'), path('M-9 10v-28a9 9 0 0 1 18 0v28z', '#2b3b5c'))
+    + at(166, 640, 1, line('M0 40Q-14 -20 8 -78', '#8a5a34', 13), many(7, i => { const q = (-175 + i * 28) * Math.PI / 180; return path(`M8 -80Q${f(8 + Math.cos(q) * 34)} ${f(-112 + Math.sin(q) * 20)} ${f(8 + Math.cos(q) * 78)} ${f(-74 + Math.sin(q) * 46)}Q${f(8 + Math.cos(q) * 34)} ${f(-86 + Math.sin(q) * 20)} 8 -72Z`, i % 2 ? '#2f9a4a' : '#47b95a'); }))
+    + hills(5, 748, 13, '#19a0dc', .34) + hills(8, 782, 14, '#0f7fc4', .38) + hills(12, 826, 15, '#0a64a6', .42) + many(8, i => line(`M${30 + i * 74} ${772 + (i * 37) % 84}q18 -16 36 0q18 16 36 0`, '#e8fbff', 5, 'opacity=".8"'))
+    + finish(.12, .14) + title([{ t: 'TIDEBREAKER', w: 520, f: 'Segoe UI Black', b: 900 }, { t: 'ISLE', w: 210, f: 'Segoe UI Black', b: 900, s: .06, c: '#ffffff' }], { top: 50, gap: 18, c: '#ffd93b', m: 'stroke="#153a6e" stroke-width="15" stroke-linejoin="round" paint-order="stroke"' });
+
+// The contour lines of a made-up land, by marching squares: the path of one level.
+const land = s => { const r = rnd(s), hill = Array.from({ length: 13 }, () => [r() * 700 - 50, r() * 1000 - 50, 70 + r() * 150, .5 + r()]); return (x, y) => hill.reduce((a, [u, v, w, h]) => a + h * Math.exp(-((x - u) ** 2 + (y - v) ** 2) / (w * w)), 0) + .05 * Math.sin(x / 31) * Math.cos(y / 27); };
+function contour(field, level, step = 10) {
+    let d = ''; const mid = (a, b, p, q) => { const t = (level - a) / (b - a); return `${f(p[0] + (q[0] - p[0]) * t)} ${f(p[1] + (q[1] - p[1]) * t)}`; };
+    for (let y = 0; y < 900; y += step) for (let x = 0; x < 600; x += step) {
+        const c = [[x, y], [x + step, y], [x + step, y + step], [x, y + step]], v = c.map(p => field(...p)), cut = [];
+        for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; if (v[i] > level !== v[j] > level) cut.push(mid(v[i], v[j], c[i], c[j])); }
+        for (let i = 0; i + 1 < cut.length; i += 2) d += `M${cut[i]}L${cut[i + 1]}`;
+    }
+    return d;
+}
+art['Midnight Cartographer'] = () => {
+    const field = land(17), star = (n, a, b, c1, c2, turn = 0) => many(n, i => { const q = (i * 360 / n + turn) * Math.PI / 180, h = Math.PI / n, p = t => [Math.sin(t) * b, -Math.cos(t) * b], tip = [Math.sin(q) * a, -Math.cos(q) * a]; return poly([[0, 0], tip, p(q - h)], c1) + poly([[0, 0], tip, p(q + h)], c2); });
+    return rect(0, 0, 600, 900, rad(['#20406f', '#12264d', '#0a1530'], .5, .52, .75)) + many(15, i => line(contour(field, .16 + i * .17), '#e2b867', i % 4 ? 1.4 : 3, `opacity="${i % 4 ? .5 : .75}"`))
+        + circ(300, 520, 176, '#0c1a3a', 'opacity=".9"') + circ(300, 520, 176, 'none', 'stroke="#e9c57c" stroke-width="5"') + circ(300, 520, 160, 'none', 'stroke="#e9c57c" stroke-width="1.5"')
+        + many(72, i => g(`transform="rotate(${i * 5} 300 520)"`, rect(299, 352, 2, i % 6 ? 8 : 15, '#e9c57c'))) + at(300, 520, 1, star(4, 104, 26, '#8b6a35', '#5a4626', 45), star(4, 150, 30, '#fff0c9', '#d79a45'), circ(0, 0, 15, '#0c1a3a', 'stroke="#e9c57c" stroke-width="4"'))
+        + line('M70 800Q150 700 120 620T210 400Q260 330 380 320T520 230', '#ff6b57', 5, 'stroke-dasharray="3 15"') + g('transform="translate(520 230)"', line('M-13 -13L13 13M13 -13L-13 13', '#ff6b57', 7)) + circ(70, 800, 10, '#ff6b57')
+        + finish(.45) + title([{ t: 'Midnight', w: 400, f: 'Palatino Linotype', i: 1 }, { t: 'CARTOGRAPHER', w: 490, f: 'Palatino Linotype', b: 700, s: .06 }], { top: 64, gap: 34, c: '#fbe7bb', m: shadow(0, 10, .9, '#0a1530') });
+};
+
+art['Hollow Station'] = () => {
+    const frame = (k, c, m = '') => { const w = 300 * k, h = 450 * k, a = 110 * k; return poly([[300 - w + a, 470 - h], [300 + w - a, 470 - h], [300 + w, 470 - h + a], [300 + w, 470 + h - a], [300 + w - a, 470 + h], [300 - w + a, 470 + h], [300 - w, 470 + h - a], [300 - w, 470 - h + a]], c, m); };
+    return rect(0, 0, 600, 900, '#05080d') + many(10, i => { const k = 1.28 * Math.pow(.76, i), t = i / 9; return frame(k, `rgb(${f(12 + t * 96)} ${f(19 + t * 4)} ${f(28 + t * 4)})`) + frame(k * .95, `rgb(${f(6 + t * 60)} ${f(9 + t * 2)} ${f(14 + t * 2)})`) + frame(k * .95, 'none', `stroke="${i % 3 === 1 ? '#49e0ef' : '#ff4436'}" stroke-width="${f(5 * k + .6)}" opacity="${i % 3 === 1 ? .55 : f(.14 + t * .5)}"`); })
+        + glow(300, 470, 330, '#ff3424') + glow(300, 470, 100, '#ffd9c4') + many(9, i => line(`M${300 + (i - 4) * 16} 520L${300 + (i - 4) * 150} 900`, '#ff5a40', 1.6, 'opacity=".28"'))
+        + oval(300, 792, 120, 16, '#000', 'opacity=".7" ' + blur(6)) + at(300, 790, 1.5, path('M-34 -128Q-46 -70 -40 -44L-30 -42V0H-6V-46H6V0H30V-42L40 -44Q46 -70 34 -128Z', '#05080d'), rect(-28, -122, 56, 54, '#0b121b', 'rx="10"'), circ(0, -146, 27, '#05080d'), line('M-27 -146A27 27 0 0 1 27 -146', '#ff6a50', 3), line('M-36 -124Q-47 -72 -41 -46M36 -124Q47 -72 41 -46', '#ff6a50', 2.6), rect(-8, -112, 16, 5, '#49e0ef'))
+        + fog(7, 640, 260, '#ff6a50', .3) + finish(.55, .28) + title([{ t: 'HOLLOW', w: 470, f: 'Bahnschrift Light', b: 300, s: .34 }, { t: 'STATION', w: 470, f: 'Bahnschrift Light', b: 300, s: .28, c: '#ff5a48' }], { top: 70, gap: 24, c: '#eef6f8', m: shadow(0, 8, 1) });
+};
+
+art['Thornwood Rally'] = () => sky([0, '#261636'], [.22, '#8a2f4b'], [.42, '#f0703a'], [.56, '#ffd98c']) + circ(330, 486, 74, '#fff0c0') + glow(330, 486, 300, '#ffdf9a', .8)
+    + ridge(3, 480, 70, '#a8475a') + wood(5, 530, 10, 22, 60, 130, '#5b2746') + wood(9, 570, 8, 15, 110, 200, '#3d1a36') + rect(0, 590, 600, 310, '#2a1428')
+    + path('M318 540Q300 590 350 640T250 760Q180 820 150 900H640Q560 800 500 740T366 620Q330 570 336 540Z', lin(['#e9a06a', '#8d5a50', '#4c3340'])) + path('M328 556Q316 596 366 648T330 760Q310 820 330 900', 'none', 'stroke="#ffe9bf" stroke-width="7" stroke-dasharray="26 22" opacity=".55"')
+    + many(5, i => pine([24, 92, 556, 498, 604][i], [880, 780, 860, 730, 760][i], [520, 330, 560, 270, 400][i], '#180c1c'))
+    + fog(4, 610, 260, '#ffcf9a', .75, .008, .016) + g(blur(16), many(7, i => oval(150 + i * 50, 800 - (i % 3) * 16, 62, 30, '#ffd9a6', 'opacity=".5"')))
+    + at(318, 770, 1.35, oval(0, 46, 104, 12, '#0b0610', 'opacity=".75"'), path('M-58 -38Q-52 -70 -34 -72H34Q52 -70 58 -38L84 -22Q92 -14 90 8V32H-90V8Q-92 -14 -84 -22Z', '#f4efe4'), path('M-12 -72H12L16 32H-16Z', '#1f6fb8'), path('M-46 -38Q-42 -60 -30 -62H30Q42 -60 46 -38Z', '#23304a'), rect(-96, -78, 192, 9, '#1f6fb8', 'rx="4"'), rect(-84, -70, 8, 44, '#1f6fb8'), rect(76, -70, 8, 44, '#1f6fb8'), rect(-84, -10, 34, 15, '#ff2f2a', 'rx="5"'), rect(50, -10, 34, 15, '#ff2f2a', 'rx="5"'), glow(-68, -2, 60, '#ff4a36', .9), glow(68, -2, 60, '#ff4a36', .9), rect(-24, 8, 48, 14, '#1a1420', 'rx="3"'), rect(-82, 30, 30, 24, '#0b0610', 'rx="7"'), rect(52, 30, 30, 24, '#0b0610', 'rx="7"'))
+    + finish(.35) + g('transform="skewX(-10) translate(22 0)"', title([{ t: 'THORNWOOD', w: 490, f: 'Arial Black', b: 900 }], { top: 64, c: '#fff3d8', m: shadow(5, 4, .6, '#26102a') }), rect(330, 136, 216, 62, '#e8352e'), title([{ t: 'RALLY', w: 180, f: 'Arial Black', b: 900, s: .04 }], { x: 438, top: 151 }));
+
+art['Dune Circuit'] = () => {
+    const dune = (y, a, b, light, dark, at0) => { const d = `M-20 ${y}Q${at0 * .5} ${y - a * .2} ${at0} ${y - a}`, e = `Q${at0 + (620 - at0) * .45} ${y - a * .4} 620 ${y + b}`; return path(`${d}${e}V900H-20Z`, light) + path(`M${at0} ${y - a}${e}V900H${at0 - 120}Q${at0 + 70} ${y + 90} ${at0} ${y - a}Z`, dark); };
+    return sky([0, '#f7b267'], [.4, '#ffdca0'], [.62, '#fff1cf']) + circ(176, 430, 118, '#fffaf0') + circ(400, 350, 42, '#ff8a5a') + line('M-20 520H620', '#f9c98a', 2)
+        + dune(560, 60, 20, '#f2a65a', '#c8703f', 420) + dune(640, 110, 40, '#ef8f45', '#b0522f', 210) + dune(760, 120, -10, '#e06f33', '#8c3325', 430)
+        + g(blur(10) + ' opacity=".85"', poly([[-40, 600], [330, 704], [330, 730]], '#fff3d6')) + poly([[-40, 640], [334, 712], [334, 724]], '#5fe6ff', 'opacity=".9"')
+        + oval(400, 792, 92, 10, '#5a1d1a', 'opacity=".55"') + at(400, 716, 1.3, g('transform="rotate(9)"', path('M-62 4L-40 -14L14 -22Q60 -12 92 6Q60 14 -30 16Z', '#17324e'), path('M-40 -14L14 -22L4 -8L-36 -4Z', '#f4f1ea'), path('M-58 2L-82 -30L-60 -32L-34 -10Z', '#e8352e'), path('M8 -20Q30 -18 44 -9L14 -8Z', '#9ff1ff'), oval(-60, 8, 11, 7, '#c9fbff'), glow(-64, 8, 44, '#5fe6ff')))
+        + path('M-20 880Q200 800 620 862V900H-20Z', '#5e1f1c') + finish(.2, .24) + title([{ t: 'DUNE', w: 500, f: 'Bahnschrift', b: 700, s: .01 }, { t: 'CIRCUIT', w: 500, f: 'Bahnschrift', b: 400, s: .3 }], { top: 52, gap: 22, c: '#7a2a20' });
+};
+
+art['Cloudharbor'] = () => {
+    const house = (x, y, s, c) => at(x, y, s, rect(-20, -34, 40, 34, '#fff6e8'), path('M-27 -32L0 -60L27 -32Z', c), rect(-6, -18, 12, 18, '#6b4a6e'), rect(8, -28, 8, 8, '#ffcf6b'));
+    const isle = (x, y, s, ...on) => at(x, y, s, path('M-130 0Q-118 44 -70 66Q-50 120 -8 168Q28 110 66 72Q118 46 130 0Z', lin(['#b57a86', '#7a4d78', '#4e3568'])), path('M-70 66Q-50 120 -8 168Q4 110 -20 30Z', '#5c3d70', 'opacity=".6"'), oval(0, 0, 131, 27, '#8ccf7e'), oval(0, -4, 122, 22, '#a8e08f'), ...on);
+    return sky([0, '#5f7fdc'], [.45, '#c79be0'], [.72, '#ffc3b8'], [1, '#ffe9cf']) + glow(470, 560, 380, '#fff2d0', .9) + puff(90, 360, .8, '#fff', '#f3cfe4') + puff(520, 300, .7, '#fff', '#e9c8ec') + puff(330, 440, .55, '#fff', '#f5d2dd', .9)
+        + isle(452, 420, .62, house(-40, -6, .9, '#e8706a'), house(30, -4, 1.1, '#5a83d8')) + line('M374 424Q300 500 250 560', '#6b4a6e', 3) + line('M384 440Q320 520 268 572', '#6b4a6e', 3)
+        + isle(236, 600, 1.35, house(-72, -4, 1, '#5a83d8'), house(-22, -10, 1.35, '#e8706a'), house(66, -2, .95, '#e8a24e'), at(34, -10, 1, path('M-13 0L-8 -78H8L13 0Z', '#fffaf2'), path('M-11 -76Q0 -94 11 -76Z', '#e8706a'), g('transform="translate(0 -74) rotate(24)"', many(4, i => g(`transform="rotate(${i * 90})"`, path('M-2 0L-8 -56H10L2 0Z', '#ffffff', 'stroke="#c9a8c8" stroke-width="1.5"'))), circ(0, 0, 4, '#6b4a6e'))), many(5, i => circ([-104, -92, 92, 104, 10][i], [-12, -20, -14, -8, -4][i], [13, 11, 12, 9, 8][i], ['#5fae6a', '#79c478'][i % 2])))
+        + at(452, 196, 1, oval(0, 0, 62, 25, '#f2655c'), path('M-62 0A62 25 0 0 1 62 0Z', '#ff8f7a'), path('M-52 0L-80 -18V18Z', '#c9443f'), rect(-20, 28, 42, 13, '#6b4a6e', 'rx="5"'), line('M-16 24V30M18 24V30', '#6b4a6e', 2))
+        + puff(70, 830, 1.5, '#fff', '#ffd9d6') + puff(330, 870, 1.8, '#fff', '#ffdcd2') + puff(560, 810, 1.35, '#fff', '#ffd3d8') + puff(190, 900, 1.3, '#fff', '#ffe4d4')
+        + finish(.16, .16) + title([{ t: 'Cloudharbor', w: 500, f: 'Candara', b: 700 }], { top: 62, m: shadow(4, 8, .5, '#39306e') });
+};
+
+art["The Clockmaker's Garden"] = () => {
+    const flower = (x, y, s, c, d) => at(x, y, s, many(7, i => g(`transform="rotate(${i * 360 / 7})"`, oval(0, -22, 12, 20, i % 2 ? c : d))), circ(0, 0, 11, '#ffd56b'), circ(0, 0, 5, '#b4702a'));
+    const r = rnd(8), leaf = (x, y, q, s, c) => g(`transform="translate(${f(x)} ${f(y)}) rotate(${f(q)}) scale(${f(s)})"`, path('M0 0Q26 -36 0 -92Q-26 -36 0 0Z', c), line('M0 -4V-84', '#0e2a24', 2, 'opacity=".5"'));
+    const c = [300, 380];
+    return rect(0, 0, 600, 900, rad(['#2f6a50', '#17443a', '#0a201e'], .5, .42, .75)) + many(70, i => { const q = i * 137.5, d = 190 + (i % 7) * 34 + r() * 30; return leaf(c[0] + Math.cos(q) * d, c[1] + Math.sin(q) * d * 1.12, q * 180 / Math.PI + 60 + r() * 60, .7 + r() * .6, ['#2f7a55', '#48965f', '#1f5c48', '#6bb06d'][i % 4]); })
+        + circ(...c, 206, '#071a18', 'opacity=".55" ' + blur(12)) + circ(...c, 192, lin(['#ffe9a8', '#c98f3a', '#7a4f1d'], 0, 0, 1, 1)) + circ(...c, 170, '#fdf4dc') + circ(...c, 158, 'none', 'stroke="#c98f3a" stroke-width="2"') + circ(...c, 92, 'none', 'stroke="#c98f3a" stroke-width="1.5"')
+        + many(60, i => g(`transform="rotate(${i * 6} ${c[0]} ${c[1]})"`, rect(c[0] - 1, c[1] - 166, 2, i % 5 ? 6 : 11, '#6b4a22'))) + many(12, i => g(`transform="rotate(${i * 30} ${c[0]} ${c[1]})"`, `<text x="${c[0]}" y="${c[1] - 116}" text-anchor="middle" font-family="Palatino Linotype" font-weight="700" font-size="34" fill="#3a2a1a">${['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'][i]}</text>`))
+        + g(`transform="rotate(-58 ${c[0]} ${c[1]})"`, path(`M${c[0] - 5} ${c[1] + 18}V${c[1] - 60}Q${c[0] - 18} ${c[1] - 74} ${c[0]} ${c[1] - 100}Q${c[0] + 18} ${c[1] - 74} ${c[0] + 5} ${c[1] - 60}V${c[1] + 18}Z`, '#17332c')) + g(`transform="rotate(62 ${c[0]} ${c[1]})"`, path(`M${c[0] - 4} ${c[1] + 22}V${c[1] - 104}Q${c[0] - 12} ${c[1] - 116} ${c[0]} ${c[1] - 146}Q${c[0] + 12} ${c[1] - 116} ${c[0] + 4} ${c[1] - 104}V${c[1] + 22}Z`, '#17332c')) + circ(...c, 12, '#c98f3a') + circ(...c, 5, '#17332c')
+        + many(11, i => { const q = (i * 33 + 12) * Math.PI / 180; return flower(c[0] + Math.cos(q) * 218, c[1] + Math.sin(q) * 222, [1.25, .85, 1.05, .75][i % 4], ...[['#ff8f7a', '#f2655c'], ['#ffffff', '#f4e4f2'], ['#c6a1f0', '#a67fdc'], ['#ffd1dc', '#ffb0c4']][i % 4]); })
+        + finish(.4) + title([{ t: "The Clockmaker's", w: 430, f: 'Palatino Linotype', i: 1 }, { t: 'GARDEN', w: 430, f: 'Palatino Linotype', b: 700, s: .12 }], { foot: 846, gap: 30, c: '#fdf0c8', m: shadow(3, 8, .9, '#06140f') });
+};
+
+art['Red Basalt'] = () => {
+    const r = rnd(21), a = 46, rows = many(17, j => many(9, i => {
+        const x = i * a * 1.732 + (j % 2) * a * .866 - 40, base = 330 + j * a * .62, mid = Math.abs(x - 300) / 300, h = 60 + r() * 120 + mid * mid * 170, y = base - h, w = a * .84, v = a * .46, t = r();
+        const top = [[x, y - v], [x + w, y - v / 2], [x + w, y + v / 2], [x, y + v], [x - w, y + v / 2], [x - w, y - v / 2]], c = (p, q) => `rgb(${f(p[0] + (q[0] - p[0]) * t)} ${f(p[1] + (q[1] - p[1]) * t)} ${f(p[2] + (q[2] - p[2]) * t)})`;
+        return poly([[x - w, y + v / 2], [x, y + v], [x, y + 620], [x - w, y + 620]], c([118, 16, 26], [88, 10, 22])) + poly([[x, y + v], [x + w, y + v / 2], [x + w, y + 620], [x, y + 620]], c([62, 8, 18], [40, 5, 14])) + poly(top, c([255, 104, 74], [206, 34, 42])) + line(`M${f(x - w)} ${f(y + v / 2)}L${f(x)} ${f(y + v)}L${f(x + w)} ${f(y + v / 2)}`, '#ff9a7a', 1.6, 'opacity=".5"');
+    }));
+    return sky('#1a0509', '#4a0c14', '#c22a2a') + glow(300, 210, 420, '#ff5a3c', .8) + circ(300, 214, 88, '#ffe3cf') + rows + rect(0, 560, 600, 340, lin([[0, '#14030a', 0], [1, '#14030a', .95]])) + person(300, 478, 92, '#14030a')
+        + finish(.4) + title([{ t: 'RED', w: 470, f: 'Impact' }, { t: 'BASALT', w: 470, f: 'Impact', s: .01 }], { foot: 858, gap: 18, c: '#fff1e6', m: shadow(4, 10, .7) }).replace('data-w="470"', 'data-w="230"');
+};
+
+art['Kingdom of Kites'] = () => {
+    const kite = (x, y, s, q, a, b, d) => g(`transform="translate(${x} ${y}) rotate(${q}) scale(${s})"`, line('M0 92Q36 132 4 172T18 250', '#ffffff', 4), many(3, i => path(`M${[20, 6, 16][i]} ${[128, 176, 224][i]}l-16 -9v18zm0 0l16 -9v18z`, i % 2 ? a : b)), poly([[0, -92], [62, -14], [0, 92]], a), poly([[0, -92], [-62, -14], [0, 92]], b), poly([[-62, -14], [62, -14], [0, 92]], d, 'opacity=".5"'), line('M0 -92V92M-62 -14H62', '#ffffff', 3, 'opacity=".85"'));
+    return sky([0, '#1583dc'], [.5, '#7fd0f4'], [.78, '#e9fbef']) + puff(120, 470, .8) + puff(470, 560, 1) + puff(300, 400, .5, '#fff', '#dfe9f5', .8)
+        + g('opacity=".75"', line('M300 420Q330 620 372 748', '#ffffff', 2), line('M138 386Q180 600 214 744', '#ffffff', 2), line('M470 330Q450 560 392 748', '#ffffff', 2))
+        + kite(300, 330, 1.35, -10, '#ff5a4f', '#ffd23f', '#ff8f3f') + kite(128, 320, .85, 16, '#7a4fd8', '#ff7ab8', '#4a2fa8') + kite(478, 262, .95, 22, '#1fb58a', '#eaff7a', '#0f7f6a') + kite(540, 470, .5, -18, '#ff9a3f', '#fff0c0', '#e8602a') + kite(62, 520, .46, 8, '#2a6fe0', '#9fe4ff', '#1a4ab0')
+        + hills(4, 740, 26, '#8fd66a', 1.3) + hills(9, 784, 22, '#5fbf5a', 1.2) + at(0, 4, 1, person(214, 780, 56, '#213a5c'), person(372, 784, 62, '#213a5c'), person(400, 786, 44, '#213a5c')) + hills(15, 826, 18, '#38a04e', 1.1) + dots(6, 46, 0, 806, 600, 90, 2, 4.5, '#fff6b0')
+        + finish(.12, .14) + title([{ t: 'KINGDOM', w: 430, f: 'Segoe UI Black', b: 900, s: .01 }, { t: 'of KITES', w: 330, f: 'Segoe UI Black', b: 900 }], { top: 48, gap: 20, m: 'stroke="#0f4f9a" stroke-width="13" stroke-linejoin="round" paint-order="stroke"' });
+};
+
+art['Pocket Comet'] = () => sky('#1b0f4a', '#3d1f87', '#7a3bb0') + stars(5, 150, 900) + glow(220, 600, 420, '#ff8ad0', .55)
+    + at(486, 250, 1, circ(0, 0, 60, lin(['#8ff0d0', '#2fa8a8'])), oval(0, 4, 96, 18, 'none', 'stroke="#eafff6" stroke-width="7" transform="rotate(-18)"'), path('M-60 0A60 60 0 0 1 60 0Q0 -30 -60 0Z', '#b8ffe4', 'opacity=".55" transform="rotate(-18)"')) + at(92, 384, 1, circ(0, 0, 36, '#ffb25a'), circ(-12, -8, 9, '#e8843a'), circ(12, 10, 6, '#e8843a'), circ(10, -16, 4, '#e8843a')) + at(500, 726, 1, circ(0, 0, 74, lin(['#ff9ac0', '#d8437a'])), many(3, i => line(`M-${[58, 72, 56][i]} ${-34 + i * 34}Q0 ${-14 + i * 34} ${[58, 72, 56][i]} ${-34 + i * 34}`, '#ffd0e0', 9, 'opacity=".6"')))
+    + path('M640 300Q470 360 336 470L258 560Q200 640 250 700T400 690Q470 640 500 560Q560 430 660 360Z', lin([[0, '#ff6ab0', 0], [.45, '#ff8f7a', .75], [1, '#ffd76a', .95]], 1, 0, 0, 1)) + path('M600 350Q450 430 350 530L300 600L420 640Q470 520 600 410Z', '#fff3c0', 'opacity=".5"')
+    + at(262, 628, 1, glow(0, 0, 220, '#ffe9a0', .9), circ(0, 0, 108, lin(['#fff6c8', '#ffd24a', '#ff9f3a'])), oval(-40, -8, 13, 18, '#3a1a5a'), oval(34, -8, 13, 18, '#3a1a5a'), circ(-36, -15, 5, '#fff'), circ(38, -15, 5, '#fff'), path('M-26 24Q-3 54 20 24Q-3 34 -26 24Z', '#3a1a5a'), oval(-66, 20, 15, 9, '#ff7a7a', 'opacity=".6"'), oval(60, 20, 15, 9, '#ff7a7a', 'opacity=".6"'), oval(-42, -62, 26, 13, '#ffffff', 'opacity=".75" transform="rotate(-28 -42 -62)"'))
+    + many(6, i => at([70, 420, 330, 540, 150, 60][i], [250, 420, 830, 560, 800, 700][i], [.7, .5, .6, .5, .5, .4][i], path('M0 -30Q4 -4 30 0Q4 4 0 30Q-4 4 -30 0Q-4 -4 0 -30Z', '#fff6c8')))
+    + finish(.25) + title([{ t: 'Pocket', w: 330, f: 'Segoe UI Black', b: 900 }, { t: 'COMET', w: 430, f: 'Segoe UI Black', b: 900, s: .02, c: '#ffd84a' }], { top: 56, gap: 22, m: 'stroke="#2a1263" stroke-width="16" stroke-linejoin="round" paint-order="stroke"' });
+
+art['Vault of Echoes'] = () => {
+    const arch = (k, c, m = '') => { const w = 300 * k, top = 560 - 520 * k, y = top + w; return path(`M${f(300 - w)} 900V${f(y)}A${f(w)} ${f(w)} 0 0 1 ${f(300 + w)} ${f(y)}V900Z`, c, m); }, n = 9, mix = t => `rgb(${f(22 + t * 190)} ${f(12 + t * 96)} ${f(46 + t * 62)})`;
+    return rect(0, 0, 600, 900, '#0d0720') + many(n, i => { const k = 1.12 * Math.pow(.79, i), t = Math.pow(i / (n - 1), 1.35); return arch(k, mix(t)) + arch(k * .94, mix(Math.max(0, t - .1)), 'opacity=".85"') + arch(k, 'none', `stroke="#ffd9a0" stroke-width="${f(1 + 2.6 * k)}" opacity="${f(.12 + t * .6)}"`); })
+        + glow(300, 560, 330, '#ffcf8a', .95) + arch(.13, '#fff6dc') + poly([[262, 640], [338, 640], [620, 900], [-20, 900]], lin(['#ffdf9c', '#8c4f6a', '#1d0f36'])) + many(9, i => { const y = 648 + i * i * 3.3, w = 40 + (y - 640) * 1.08; return rect(300 - w, y, 2 * w, 3 + i * .9, '#2a1240', 'opacity=".55"'); })
+        + person(300, 706, 88, '#12081f') + path('M292 706L240 800H330Z', '#12081f', 'opacity=".35" ' + blur(3)) + dots(7, 90, 120, 120, 360, 620, .8, 3, '#ffe9c0')
+        + finish(.6) + title([{ t: 'VAULT', w: 400, f: 'Sitka Banner', b: 700, s: .16 }, { t: 'OF ECHOES', w: 400, f: 'Sitka Banner', s: .1 }], { foot: 862, gap: 20, c: '#ffeccb', m: shadow(2, 10, 1, '#0d0720') });
+};
+
+art['Deep Blue Cargo'] = () => sky([0, '#3fc0d8'], [.22, '#1379ae'], [.6, '#0a3568'], [1, '#040f26']) + many(6, i => poly([[60 + i * 90, -10], [110 + i * 92, -10], [40 + i * 130, 620], [-60 + i * 130, 620]], lin([[0, '#eaffff', .26], [1, '#eaffff', 0]])))
+    + at(440, 270, 1.1, g('opacity=".34"', path('M-190 6Q-120 -62 10 -54Q100 -46 150 -8L196 -44L200 -2L214 34L154 14Q90 44 -10 42Q-130 44 -190 6Z', '#062a52'), path('M-40 40L-66 84L-2 42Z', '#062a52')))
+    + ridge(6, 790, 90, '#072448') + poly([[206, 520], [-60, 700], [-60, 900], [60, 900]], lin([[0, '#fff6c0', .75], [1, '#fff6c0', .04]], 1, 0, 0, 1))
+    + at(330, 490, 1.2, path('M-128 0Q-126 -50 -56 -54H70Q124 -46 158 -6L176 -34V34L158 6Q124 48 70 54H-56Q-126 50 -128 0Z', lin(['#ffce4a', '#f09a2a', '#a8541c'])), path('M-30 -54L-20 -92H40L48 -54Z', '#f0a62f'), line('M14 -92V-124H36', '#8a4a1c', 7), circ(-96, 0, 25, '#0b3a66', 'stroke="#fff1c8" stroke-width="8"'), circ(-102, -7, 8, '#9fe9ff'), many(3, i => circ(-30 + i * 44, 0, 13, '#d8fbff', 'stroke="#8a4a1c" stroke-width="5"')), line('M-128 26Q0 40 140 24', '#a8541c', 4), oval(180, -22, 7, 23, '#8a4a1c'), oval(180, 22, 7, 23, '#8a4a1c'), circ(-122, 30, 10, '#fff9d8'), glow(-122, 30, 70, '#fff3b0'),
+        line('M-40 54L-52 118M52 54L64 118', '#0a1a30', 4), rect(-72, 118, 156, 72, '#e2503c', 'rx="3"'), many(9, i => rect(-64 + i * 17, 124, 6, 60, '#a83428')), rect(-72, 118, 156, 7, '#ff8a6a'))
+    + dots(4, 34, 450, 180, 130, 340, 3, 10, '#c8f6ff').replace(/opacity="/g, 'opacity="0').replace(/opacity="01/g, 'opacity="1').replace(/opacity="00/g, 'opacity="0')
+    + path('M0 900V830Q60 800 130 836T300 846T470 826T600 852V900Z', '#03091a') + many(7, i => line(`M${[26, 58, 108, 450, 500, 548, 580][i]} 860q${i % 2 ? 16 : -16} -${40 + i * 8} ${i % 2 ? -4 : 6} -${84 + (i * 31) % 70}`, '#0a2f4c', 8))
+    + finish(.4) + title([{ t: 'DEEP BLUE', w: 400, f: 'Bahnschrift Condensed', b: 700, s: .03 }, { t: 'CARGO', w: 400, f: 'Bahnschrift Condensed', b: 700, s: .12, c: '#ffce4a' }], { top: 54, gap: 18, m: shadow(3, 8, .6, '#04203c') });
+
+art['Foxglove Detective'] = () => {
+    const spike = (x, y, h, d) => line(`M${x} ${y}Q${x + 12 * d} ${y - h * .5} ${x} ${y - h}`, '#3f7a52', 8) + many(Math.floor(h / 34), i => { const t = i / (h / 34), v = y - h * .16 - i * 30, s = 1.15 - t * .75, e = i % 2 ? 1 : -1; return g(`transform="translate(${f(x + 6 * d * Math.sin(Math.PI * t) + e * 6)} ${f(v)}) rotate(${e * -52}) scale(${f(s)})"`, path('M-9 -4Q-12 26 -20 40Q0 52 20 40Q12 26 9 -4Z', lin(['#f7a1dc', '#c94fb0'])), oval(0, 41, 19, 7, '#7a1f72'), circ(-4, 39, 2, '#fff'), circ(5, 42, 2, '#fff')); });
+    return sky([0, '#1d0f38'], [.55, '#4a1f66'], [1, '#2a1240']) + circ(300, 400, 220, '#ffd24f') + circ(300, 400, 220, rad([[0, '#fff3b0', .9], [1, '#ffb52e', .2]]))
+        + g('', many(9, i => rect(-10 + i * 70, 560 - [60, 120, 30, 150, 70, 40, 140, 90, 110][i], 64, 400, '#2d1449') + many(6, j => rect(i * 70 + (j % 2) * 24, 578 - [60, 120, 30, 150, 70, 40, 140, 90, 110][i] + Math.floor(j / 2) * 34, 11, 16, '#ffcf5a', `opacity="${(i * 5 + j * 3) % 4 ? .12 : .9}"`))))
+        + path('M112 900Q116 700 190 648L258 612L342 612L410 648Q484 700 488 900Z', '#120824') + path('M300 900L246 628L300 668L354 628Z', '#2a1445') + path('M300 900L280 700L300 676L320 700Z', '#d8402f') + path('M228 440Q222 560 300 600Q378 560 372 440Z', '#1b0d33') + path('M372 440Q378 560 300 600Q348 548 346 440Z', '#ffb84a', 'opacity=".85"') + path('M258 612L228 560L300 640L372 560L342 612L354 640L300 690L246 640Z', '#120824')
+        + oval(300, 440, 156, 25, '#120824') + path('M198 438Q194 316 236 306Q300 340 364 306Q406 316 402 438Q300 462 198 438Z', '#120824') + path('M199 404Q300 432 401 404L402 438Q300 462 198 438Z', '#8d2f86') + line('M372 470H420', '#ffffff', 0)
+        + spike(66, 910, 420, 1) + spike(536, 910, 470, -1) + spike(140, 920, 260, -1) + spike(470, 920, 240, 1)
+        + finish(.4) + title([{ t: 'FOXGLOVE', w: 470, f: 'Bahnschrift Light', b: 300, s: .14, c: '#ffe08a' }, { t: 'DETECTIVE', w: 470, f: 'Bahnschrift', b: 700, s: .16 }], { top: 56, gap: 20 });
+};
+
+art['Hexgrove'] = () => {
+    const a = 74, w = a * .866, v = a * .5, tall = 34, tile = (x, y, t) => {
+        const top = { grass: '#8ecb5c', wood: '#5ba653', water: '#4bb6dc', field: '#f1c84f', rock: '#b9b2c6', town: '#a6d86a' }[t], s = { grass: '#5f9a3c', wood: '#397a3d', water: '#2a83b0', field: '#c08f2c', rock: '#857d99', town: '#6fa83f' }[t], e = t === 'water' ? 10 : 0;
+        return poly([[x - w, y + v / 2 + e], [x, y + v + e], [x, y + v + tall], [x - w, y + v / 2 + tall]], s) + poly([[x, y + v + e], [x + w, y + v / 2 + e], [x + w, y + v / 2 + tall], [x, y + v + tall]], s, 'style="filter:brightness(.8)"') + poly([[x, y - v + e], [x + w, y - v / 2 + e], [x + w, y + v / 2 + e], [x, y + v + e], [x - w, y + v / 2 + e], [x - w, y - v / 2 + e]], top, 'stroke="#fff" stroke-opacity=".35" stroke-width="2"')
+            + ({ wood: () => many(4, i => pine(x + [-30, 4, 32, -4][i], y + [2, -8, 6, 20][i], [58, 72, 56, 60][i], i % 2 ? '#2f7a45' : '#24643c')), rock: () => poly([[x - 46, y + 12], [x - 10, y - 62], [x + 10, y - 34], [x + 22, y - 48], [x + 48, y + 10], [x, y + 26]], '#8f88a6') + poly([[x - 10, y - 62], [x - 25, y - 31], [x - 10, y - 38], [x + 4, y - 30], [x + 10, y - 34]], '#ffffff') + poly([[x - 10, y - 62], [x + 10, y - 34], [x + 22, y - 48], [x + 48, y + 10], [x, y + 26]], '#5f5878', 'opacity=".45"'), water: () => line(`M${x - 26} ${y + 6}q8 -6 16 0t16 0M${x - 4} ${y + 22}q8 -6 16 0t16 0`, '#d8f6ff', 3), field: () => many(4, i => line(`M${x - 40 + i * 14} ${y + 4 + i * 7}l42 -22`, '#d89f2f', 4)), town: () => many(3, i => at(x + [-26, 6, 28][i], y + [6, -6, 16][i], [.8, 1.05, .8][i], rect(-15, -24, 30, 24, '#fff5e2'), path('M-21 -22L0 -46L21 -22Z', ['#e2603f', '#3f78c8', '#e2603f'][i]), rect(-5, -13, 10, 13, '#6b4a3a'))), grass: () => many(3, i => line(`M${x - 18 + i * 16} ${y + 4 + (i % 2) * 10}l-4 -9m4 9l3 -10`, '#5f9a3c', 3)) }[t])();
+    };
+    const map = [['', 'rock', 'wood', ''], ['rock', 'wood', 'grass', 'wood'], ['wood', 'grass', 'town', 'field'], ['water', 'water', 'grass', 'field', 'wood'], ['grass', 'town', 'water', 'grass'], ['wood', 'field', 'grass', 'water', 'water'], ['', 'wood', 'grass', '']];
+    return rect(0, 0, 600, 900, rad(['#fdf4df', '#f4dfb6', '#e6c48e'], .5, .55, .75)) + g(blur(18) + ' opacity=".35"', oval(300, 640, 270, 190, '#7a5a2a')) + map.map((row, j) => { const n = row.length, x0 = 300 - (n - 1) * w - (n === 4 ? 0 : 0); return row.map((t, i) => t ? tile(x0 + i * 2 * w, 300 + j * a * .78, t) : '').join(''); }).join('')
+        + puff(120, 300, .55, '#fff', '#f3e6cf', .95) + puff(500, 540, .5, '#fff', '#f3e6cf', .95) + finish(.18, .16) + title([{ t: 'HEXGROVE', w: 500, f: 'Bahnschrift', b: 700, s: .03 }], { top: 64, c: '#28573a' }) + line('M220 160H380', '#e2603f', 7);
+};
+
+art['The Drowned Abbey'] = () => {
+    const gothic = (x, y, w, h, c, m = '') => path(`M${x - w} ${y}V${y - h}Q${x - w} ${f(y - h - w * 1.25)} ${x} ${f(y - h - w * 2)}Q${x + w} ${f(y - h - w * 1.25)} ${x + w} ${y - h}V${y}Z`, c, m);
+    return sky([0, '#c9f5d8'], [.2, '#4fbfae'], [.55, '#125c64'], [1, '#03171c']) + many(5, i => poly([[150 + i * 70, -20], [200 + i * 70, -20], [60 + i * 150, 900], [-60 + i * 150, 900]], lin([[0, '#f4ffe8', .4], [1, '#f4ffe8', 0]])))
+        + g('opacity=".55"', many(5, i => gothic(40 + i * 130, 720, 46, 250, '#0d4a52'))) + path('M0 900V250Q70 210 96 330V900Z', '#06272d') + path('M600 900V250Q530 210 504 330V900Z', '#06272d')
+        + path('M70 900V470Q90 250 300 150Q510 250 530 470V900H440V520Q420 360 300 290Q180 360 160 520V900Z', '#072f36') + gothic(300, 780, 122, 190, '#b9f5d4', 'opacity=".22"') + glow(300, 560, 270, '#d8ffe0', .75) + many(3, i => gothic(220 + i * 80, 770, 30, i === 1 ? 230 : 170, '#e6ffe6', 'opacity=".8"')) + circ(300, 372, 46, '#e6ffe6', 'opacity=".85"') + many(8, i => g(`transform="rotate(${i * 45} 300 372)"`, rect(297, 326, 6, 46, '#072f36'))) + circ(300, 372, 14, '#072f36') + circ(300, 372, 46, 'none', 'stroke="#072f36" stroke-width="8"') + many(3, i => rect(217 + i * 80, 500, 6, 280, '#072f36') + rect(190 + i * 80, 620, 60, 6, '#072f36'))
+        + path('M0 900V790Q80 760 160 784T320 776T470 788T600 770V900Z', '#04191e') + at(392, 772, 1.1, g('transform="rotate(-24)"', oval(0, 0, 30, 10, '#020b0e'), circ(34, -6, 10, '#020b0e'), line('M-28 2L-62 10M-28 -2L-60 -8', '#020b0e', 6), rect(-14, -18, 26, 10, '#020b0e', 'rx="4"'), glow(50, -8, 80, '#fff6c0')))
+        + many(9, i => line(`M${[30, 60, 90, 130, 476, 508, 540, 566, 590][i]} 830q${i % 2 ? 22 : -22} -${46 + i * 5} ${i % 2 ? -6 : 8} -${90 + (i * 47) % 110}`, '#0c454a', 9)) + dots(11, 60, 60, 120, 480, 660, 1, 4.5, '#e9fff4')
+        + finish(.5) + title([{ t: 'THE DROWNED', w: 420, f: 'Sitka Banner', s: .1 }, { t: 'ABBEY', w: 420, f: 'Sitka Banner', b: 700, s: .14 }], { top: 48, gap: 20, c: '#f7fff2', m: shadow(2, 9, .9, '#04343a') });
+};
+
+art['Rustwater Flats'] = () => sky([0, '#3f6f7a'], [.3, '#d9b27a'], [.56, '#f7dfae']) + circ(210, 420, 104, '#fff6dd') + ridge(8, 560, 26, '#c08a5c') + rect(0, 580, 600, 320, lin(['#e7b67c', '#a8573a', '#4a1f20']))
+    + g('opacity=".3" transform="matrix(1 0 0 -.5 0 890)"', circ(210, 420, 104, '#fff6dd'))
+    + (() => { const rig = path('M330 600L372 250H392L420 600H398L386 470H366L352 600Z', '#2b1a20') + line('M346 560L412 500M356 480L402 420M364 400L396 350M406 560L350 500M398 480L360 420', '#2b1a20', 6) + path('M180 262L382 232L560 300V316L384 256L180 276Z', '#2b1a20') + line('M382 232V180L190 262M382 180L556 302', '#2b1a20', 4) + line('M214 270V400', '#2b1a20', 3) + path('M214 400q-16 4 -12 22q14 14 22 -2', 'none', 'stroke="#2b1a20" stroke-width="6"') + rect(404, 258, 44, 34, '#2b1a20') + rect(414, 266, 18, 14, '#ffdf9a') + path('M440 600L470 470H590L620 600Z', '#3a2228') + many(3, i => rect(486 + i * 34, 500, 18, 14, '#ffdf9a', `opacity="${[.9, .2, .9][i]}"`)); return rig + g('opacity=".28" transform="matrix(1 0 0 -.62 0 972)"', rig); })()
+    + many(22, i => rect((i * 97) % 560 - 20, 606 + i * 12.5, 70 + (i * 53) % 150, 2 + i * .12, i % 2 ? '#ffe9c0' : '#5a2622', `opacity="${i % 2 ? .4 : .35}"`)) + person(150, 792, 118, '#1c0e14') + path('M140 792L60 890H124L160 792Z', '#1c0e14', 'opacity=".4" ' + blur(4)) + line('M160 712L184 690', '#1c0e14', 5)
+    + finish(.4, .3) + title([{ t: 'RUSTWATER', w: 500, f: 'Impact', s: .02 }, { t: 'FLATS', w: 500, f: 'Bahnschrift Light', b: 300, s: .62 }], { top: 56, gap: 20, c: '#fff4dc', m: shadow(3, 8, .6, '#23353a') });
+
+art['Starling Court'] = () => {
+    const bird = path('M-16 -150Q20 -196 60 -168L104 -160L64 -142Q76 -96 40 -44Q10 0 -60 30L-150 70L-104 8Q-120 -40 -78 -90Q-50 -130 -16 -150Z', '#1f2f54') + path('M-74 -86Q-20 -88 20 -44Q-30 -8 -104 8Q-118 -40 -74 -86Z', '#c93a3a') + path('M-64 -62Q-24 -62 4 -36M-76 -38Q-40 -38 -14 -18M-86 -14Q-60 -14 -38 -4', 'none', 'stroke="#f6ead0" stroke-width="5" stroke-linecap="round"') + (r => many(16, () => circ(-40 + r() * 84, -140 + r() * 62, 2.6, '#e3b04b')))(rnd(3)) + circ(34, -158, 8, '#f6ead0') + circ(36, -158, 4, '#14203c') + path('M0 -196l-6 -40l20 16l14 -26l14 26l20 -16l-6 40z', '#e3b04b') + line('M-30 4l-14 34M-6 -8l-4 38', '#e3b04b', 6);
+    const half = g('transform="translate(306 388) scale(1.02)"', bird) + g('transform="translate(112 150)"', path('M0 -34Q8 -8 34 0Q8 8 0 34Q-8 8 -34 0Q-8 -8 0 -34Z', '#c93a3a')) + many(5, i => g(`transform="translate(${[120, 470, 498, 150, 440][i]} ${[300, 210, 330, 226, 130][i]})"`, circ(0, 0, [7, 9, 6, 5, 6][i], '#e3b04b')));
+    return rect(0, 0, 600, 900, '#1f2f54') + rect(22, 22, 556, 856, '#f6ead0', 'rx="30"') + rect(44, 44, 512, 812, 'none', 'rx="18" stroke="#1f2f54" stroke-width="5"') + rect(56, 56, 488, 788, 'none', 'rx="12" stroke="#c93a3a" stroke-width="2"')
+        + half + g('transform="rotate(180 300 450)"', half) + rect(44, 396, 512, 108, '#1f2f54') + line('M44 408H556M44 492H556', '#e3b04b', 2.5) + finish(.16, .22) + title([{ t: 'STARLING COURT', w: 450, f: 'Palatino Linotype', b: 700, s: .04 }], { top: 434, c: '#f6ead0' });
+};
+
+const asked = new URLSearchParams(location.search), one = asked.get('game'), from = +(asked.get('from') ?? 0);
+document.body.innerHTML = one ? draw(one, asked.has('hero'))
+    : `<div class="sheet">${Object.keys(art).slice(from, from + 14).map(name => draw(name)).join('')}</div>`;
+lay(document.body);
+</script>
