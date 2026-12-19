@@ -302,6 +302,38 @@ public sealed class SteamGridDbTests : IDisposable
     }
 
     [Fact]
+    public async Task A_game_with_no_cover_to_have_by_its_name_gets_one_by_its_new_name()
+    {
+        var doom = AddByHand("Microsoft Windows Operating System", icon: true);
+        Knows("Doom", 5247, Cover("a.png"));
+        await Pass();
+        Assert.True(Now(doom).CoverIsIcon);
+        var renamed = _library.EditManualGame(Now(doom), Now(doom).Manual!.Executable, "Doom", coverImage: null).Game!;
+
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+
+        Assert.True(renamed.CoverIsIcon);
+        Assert.Equal(FakeWeb.Art, File.ReadAllBytes(Now(doom).Cover!));
+        Assert.Equal("1|1|5247|0", Row(doom));
+    }
+
+    [Fact]
+    public async Task A_cover_found_by_a_games_old_name_stays_with_it_under_the_new_one()
+    {
+        var doom = AddByHand("Doom");
+        Knows("Doom", 5247, Cover("a.png"));
+        await Pass();
+        var cover = Now(doom).Cover;
+        var sent = _web.Sent.Count;
+
+        _library.EditManualGame(Now(doom), Now(doom).Manual!.Executable, "Doom (my copy)", cover);
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+
+        Assert.Equal(cover, Now(doom).Cover);
+        Assert.Equal(sent, _web.Sent.Count);
+    }
+
+    [Fact]
     public async Task Of_the_games_found_the_first_of_the_very_name_is_taken_or_else_the_first()
     {
         var (portal, unknown) = (AddByHand("Portal"), AddByHand("Some Game"));

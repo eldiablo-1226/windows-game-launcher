@@ -308,6 +308,60 @@ public sealed class MatchingTests : IDisposable
         Assert.Equal(0, _library.CountPending(OnlineSource.Rawg));
     }
 
+    // A name nothing is found by, corrected: "Microsoft Windows Operating System" is what some programs call themselves.
+    [Fact]
+    public async Task A_game_nothing_was_found_for_is_asked_about_again_by_its_new_name_and_not_after_another_change()
+    {
+        var doom = AddByHand("Microsoft Windows Operating System");
+        _searches["Doom"] = [new(2454, "DOOM (2016)", Ratings: 900)];
+        await Pass();
+        AssertNone(doom);
+
+        Edit(doom, name: null, arguments: "-windowed");
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+        Assert.Single(Searched());
+
+        Edit(doom, "Doom");
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+
+        Assert.Equal(["Microsoft Windows Operating System", "Doom"], Searched());
+        Assert.Equal("exact|2454", Sql($"SELECT link_rule || '|' || rawg_id FROM online WHERE game_id = {doom}"));
+        Assert.Equal(doom, Assert.Single(_dataChanged[^1]));
+    }
+
+    [Fact]
+    public async Task An_answer_about_a_games_old_name_that_comes_after_the_new_one_is_not_taken()
+    {
+        var doom = AddByHand("Doom II");
+        _searches["Doom II"] = [new(11, "Doom II", Ratings: 900)];
+        _searches["Doom"] = [new(2454, "DOOM (2016)", Ratings: 900)];
+        var held = _web.Hold("api.rawg.io", "/api/games");
+        _library.StartOnlineSources();
+        await _time.RunWithClock(held.Arrived);
+
+        Edit(doom, "Doom");
+        held.Release(FakeWeb.Rawg.Search(_web.Sent[0].Uri, new FakeWeb.Rawg.Record(11, "Doom II", Ratings: 900)));
+        await _time.RunWithClock(Until(() => _library.Online.PassesBegun == 2 && _library.Online.Pass.IsCompleted));
+
+        Assert.Equal("exact|2454", Sql($"SELECT link_rule || '|' || rawg_id FROM online WHERE game_id = {doom}"));
+    }
+
+    [Fact]
+    public async Task A_game_the_player_unlinked_is_asked_nothing_about_under_a_new_name()
+    {
+        var doom = AddByHand("Doom");
+        _searches["Doom"] = [new(2454, "DOOM (2016)", Ratings: 900)];
+        _searches["Doom 3"] = [new(3, "Doom 3", Ratings: 900)];
+        await Pass();
+        Assert.True(_library.Unlink(Now(doom)));
+
+        Edit(doom, "Doom 3");
+        await _time.RunWithClock(_library.Online.Pass, step: 250);
+
+        Assert.Equal(["Doom"], Searched());
+        Assert.Equal("unlinked", Sql($"SELECT link_rule FROM online WHERE game_id = {doom}"));
+    }
+
     // --- K6: a game a page waits for.
 
     [Fact]
@@ -347,6 +401,15 @@ public sealed class MatchingTests : IDisposable
     }
 
     // --- Helpers.
+
+    Game Now(long id) => _library.GetGames(includeNotInstalled: true).Single(game => game.Id == id);
+
+    // What the player changes on the game's page: its name, unless it is null, and its arguments.
+    void Edit(long id, string? name, string arguments = "")
+    {
+        var game = Now(id);
+        Assert.Null(_library.EditManualGame(game, game.Manual!.Executable, name ?? game.Name, coverImage: null, arguments).Failure);
+    }
 
     // A game added by hand, with no cover: its executable does not exist. Its id.
     long AddByHand(string name) =>

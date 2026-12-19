@@ -208,8 +208,8 @@ Game matching
       and Portal 2's genres and developer with no key, no link and no link command.
 - [x] 19. A game added by hand is linked to the RAWG entry whose name equals its own ignoring case, punctuation, ™/®
       and a year in brackets at the end of RAWG's name; of several, the one with most ratings; with none equal, the
-      first search result, if all the words of one of the two names are in the other. Otherwise it stays unlinked.
-      *(C15, C19)*
+      first search result, if all the words of one of the two names are in the other. Otherwise it stays unlinked,
+      until its name changes: then it is asked about again by the new one (since 2026-12-19). *(C15, C19)*
       Evidence: `MatchingTests.Of_the_games_found_with_its_name_the_one_with_most_ratings_is_linked_…`,
       `MatchingTests.With_no_game_found_with_its_name_the_first_found_is_linked_when_its_name_is_alike`,
       `MatchingTests.A_first_result_with_another_name_is_not_taken_…` and the normalisation theories. Live: gate 09.

@@ -918,7 +918,8 @@ public sealed partial class Library : IDisposable
     /// game: its time played, its flags and its sessions stay, and a session that is running goes on. A new
     /// executable is used from the next launch on, and is what makes the game a duplicate from now on. A working folder
     /// given as it is saved is not looked for again: one that has gone since does not stop the other details being
-    /// changed, and launching says it is missing.
+    /// changed, and launching says it is missing. With a new name, the online sources are asked again about a game they
+    /// had nothing on.
     /// </summary>
     /// <param name="coverImage">
     /// The picture to be the cover: the <see cref="Game.Cover"/> of <paramref name="game"/> to keep it, another picture
@@ -931,18 +932,19 @@ public sealed partial class Library : IDisposable
         Game game, string executablePath, string name, string? coverImage, string arguments = "", string? workingFolder = null)
     {
         var path = Path.GetFullPath(executablePath);
-        string executableWas;
+        string executableWas, nameWas;
         string? coverWas;
         bool wasIcon;
         lock (_gate)
         {
             using (var command = Command(
-                "SELECT executable, cover, cover_is_icon, working_folder FROM games WHERE id = $id AND source = 'Manual'",
+                "SELECT executable, cover, cover_is_icon, working_folder, name FROM games WHERE id = $id AND source = 'Manual'",
                 ("$id", game.Id)))
             using (var reader = command.ExecuteReader())
             {
                 if (!reader.Read()) throw new InvalidOperationException($"\"{game.Name}\" is not a game added by hand.");
-                (executableWas, coverWas, wasIcon) = (reader.GetString(0), reader[1] as string, reader.GetBoolean(2));
+                (executableWas, coverWas, wasIcon, nameWas) =
+                    (reader.GetString(0), reader[1] as string, reader.GetBoolean(2), reader.GetString(4));
                 if (Tidy(ref name, ref workingFolder, kept: reader[3] as string) is { } refused) return new(null, refused);
             }
             if (Scalar("SELECT 1 FROM games WHERE source = 'Manual' AND source_key = $key AND id <> $id",
@@ -960,10 +962,8 @@ public sealed partial class Library : IDisposable
             !path.Equals(executableWas, StringComparison.OrdinalIgnoreCase);
         // Outside the lock, as when adding. A new cover is a new file, never the old one written over.
         var (cover, isIcon) = changed || follows ? SaveCover(game.Id, name, path, changed ? coverImage : null) : default;
-        var written = false;
+        bool written = false, asked = false;
         string? unused = null;
-        // A new name does not link the game to RAWG again: its link stays as the pass or the player made it, and the
-        // player changes it on the game's page ("Not this game"). Nor does a link ever change the name (AC 22).
         lock (_gate)
         {
             using var transaction = _db.BeginTransaction();
@@ -977,8 +977,12 @@ public sealed partial class Library : IDisposable
                 ("$folder", (object?)workingFolder ?? DBNull.Value), ("$id", game.Id));
             if (changed || follows)
                 (written, unused) = PutCover(game.Id, cover, isIcon, fromSgdb: false, when: changed ? "TRUE" : "cover IS $seen", coverWas);
+            // Under a new name what was not found by the old one is looked for again. What was found stays, a wrong link
+            // too: the player changes it on the game's page ("Not this game"). Nor does a link ever change the name (AC 22).
+            asked = name != nameWas && AskByNewName(game.Id);
             transaction.Commit();
         }
+        if (asked) AskOnlineAgain();
         if (unused is not null) DeleteCover(unused);
         // Not the arguments: a game may be handed a password that way.
         Note($"\"{game.Name}\" edited: now \"{name}\", {path}, working folder " +
