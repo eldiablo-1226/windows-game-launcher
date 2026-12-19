@@ -34,18 +34,27 @@ static partial class CoverTint
     }
 
     /// <summary>
-    /// The colours of a button filled with a cover's colour. The text is black or white, whichever contrasts more with
-    /// the fill (WCAG); pointer-over and pressed are the fill moved 8 and 16 points of HSL lightness away from the text,
-    /// darker under white and lighter under black, so they only gain contrast. No disabled state: a disabled button
-    /// takes the system's style.
+    /// The colours of a button filled with a cover's colour, on a page given as it is at its nearest to the button: at its
+    /// lightest if it is dark, at its darkest if it is light. The fill is lighter than a dark page and darker than a light
+    /// one, as Windows' own accent is in its two themes, and stands out from it by at least 3 to 1 (WCAG): a colour that
+    /// does not is moved in HSL lightness until it does, and no further. The text is black or white, whichever contrasts
+    /// more with the fill; pointer-over and pressed are the fill moved 8 and 16 points of lightness away from the text,
+    /// darker under white and lighter under black, so they only gain contrast.
     /// </summary>
-    public static ButtonColours ForButton((byte R, byte G, byte B) fill)
+    public static ButtonColours ForButton((byte R, byte G, byte B) fill, (byte R, byte G, byte B) page)
     {
-        // Black and white contrast alike at a luminance of about 0.179, each 4.58 to 1 there: every fill reaches that.
-        var luminance = Luminance(fill);
-        var white = 1.05 / (luminance + 0.05) >= (luminance + 0.05) / 0.05;
-        var (away, text) = white ? (-1, (byte)255) : (1, (byte)0);
-        return new(fill, Lighten(fill, 0.08 * away), Lighten(fill, 0.16 * away), (text, text, text));
+        // Black and white contrast alike at a luminance of about 0.179, each 4.58 to 1 there: every colour reaches that
+        // with one of them, and a dark page is one that white does.
+        var behind = Luminance(page) + 0.05;
+        var dark = 1.05 / behind >= behind / 0.05;
+        bool StandsOut((byte, byte, byte) colour) =>
+            (Luminance(colour) + 0.05) is var front && (dark ? front / behind : behind / front) >= 3;
+        var rest = fill;
+        for (var points = 1; points <= 100 && !StandsOut(rest); points++) rest = Lighten(fill, (dark ? 0.01 : -0.01) * points);
+
+        var luminance = Luminance(rest) + 0.05;
+        var (away, text) = 1.05 / luminance >= luminance / 0.05 ? (-1, (byte)255) : (1, (byte)0);
+        return new(rest, Lighten(rest, 0.08 * away), Lighten(rest, 0.16 * away), (text, text, text));
     }
 
     /// <summary>

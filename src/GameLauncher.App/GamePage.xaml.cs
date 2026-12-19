@@ -32,6 +32,9 @@ public sealed partial class GamePage : UserControl
     static readonly AccessibilitySettings Contrast = new();
     static readonly UISettings Accents = new(); // the accent's shades, for Play when the cover gives no colour
     static readonly float UnderTextDark = Token("HeroUnderTextDark"), UnderTextLight = Token("HeroUnderTextLight");
+    // The page behind Play at its nearest to a button's colour: the window's own grey, as Mica mostly makes it, with the art
+    // at its strongest there, white in the dark theme and black in the light one.
+    static readonly (byte, byte, byte) DarkPage = Behind(40, 255, UnderTextDark), LightPage = Behind(248, 0, UnderTextLight);
     // How far past the text a hero takes to rise from its faint part to its full strength.
     const float Rise = 240;
 
@@ -441,35 +444,30 @@ public sealed partial class GamePage : UserControl
         catch (Exception e) when (Gone(e)) { }
     }
 
-    // Play in the cover's colour (CoverTint.ForButton), or in the accent's as the accent style has them: on the brushes
-    // of its dark (Default) and light theme dictionaries. With high contrast it takes the system's own, which its
-    // HighContrast dictionary leaves alone.
+    // Play in the cover's colour, or in the shade of the accent that the accent style has, made to stand out from the page
+    // (CoverTint.ForButton): on the brushes of its dark (Default) and light theme dictionaries. With high contrast it takes
+    // the system's own, which its HighContrast dictionary leaves alone.
     void ShowPlayColour(Color? colour)
     {
-        foreach (var (theme, dark) in new[] { ("Default", true), ("Light", false) })
+        foreach (var (theme, accent, page) in new[]
+            { ("Default", UIColorType.AccentLight2, DarkPage), ("Light", UIColorType.AccentDark1, LightPage) })
         {
             var brushes = (ResourceDictionary)PlayButton.Resources.ThemeDictionaries[theme];
-            var (rest, over, pressed, text, pressedText) = colour is { } fill && CoverTint.ForButton((fill.R, fill.G, fill.B)) is var shades
-                ? (Opaque(shades.Rest), Opaque(shades.PointerOver), Opaque(shades.Pressed), Opaque(shades.Foreground), Opaque(shades.Foreground))
-                : Accent(dark);
-            foreach (var (key, value) in new[]
+            var fill = colour ?? Accents.GetColorValue(accent);
+            var (rest, over, pressed, text) = CoverTint.ForButton((fill.R, fill.G, fill.B), page);
+            foreach (var (key, (r, g, b)) in new[]
             {
                 ("AccentButtonBackground", rest), ("AccentButtonBackgroundPointerOver", over), ("AccentButtonBackgroundPressed", pressed),
-                ("AccentButtonForeground", text), ("AccentButtonForegroundPointerOver", text), ("AccentButtonForegroundPressed", pressedText),
+                ("AccentButtonForeground", text), ("AccentButtonForegroundPointerOver", text), ("AccentButtonForegroundPressed", text),
             })
-                ((SolidColorBrush)brushes[key]).Color = value;
+                ((SolidColorBrush)brushes[key]).Color = Color.FromArgb(255, r, g, b);
         }
-
-        static Color Opaque((byte R, byte G, byte B) colour) => Color.FromArgb(255, colour.R, colour.G, colour.B);
     }
 
-    // The accent style's colours (AccentFillColor*Brush, TextOnAccentFillColor*): the accent's second light shade at
-    // 100, 90 and 80 % with black text in the dark theme, its first dark shade with white text in the light one.
-    static (Color, Color, Color, Color, Color) Accent(bool dark)
+    static (byte, byte, byte) Behind(int page, int art, float strength)
     {
-        var fill = Accents.GetColorValue(dark ? UIColorType.AccentLight2 : UIColorType.AccentDark1);
-        return (fill, fill with { A = 230 }, fill with { A = 204 }, dark ? Colors.Black : Colors.White,
-            dark ? Color.FromArgb(0x80, 0, 0, 0) : Color.FromArgb(0xB3, 255, 255, 255));
+        var grey = (byte)Math.Round(page + (art - page) * strength);
+        return (grey, grey, grey);
     }
 
     static Compositor Compositor => CompositionTarget.GetCompositorForCurrentThread();

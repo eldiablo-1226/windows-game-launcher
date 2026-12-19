@@ -235,8 +235,12 @@ Step 5 needs steps 1 and 2. Each numbered step is one reviewable change.
 
 **2. Colour: button colours and the fallback blur.** Files: `CoverTint.Colour.cs`, `CoverTint.cs`,
 `CoverTintTests.cs`.
-- **`ForButton((byte R, byte G, byte B) fill) → ButtonColours`.** The type is all tuples, because the test project
-  has no `Windows.UI.Color` (`CoverTint.Colour.cs:3-4`, `GameLauncher.Tests.csproj:26`).
+- **`ForButton((byte R, byte G, byte B) fill, (byte R, byte G, byte B) page) → ButtonColours`.** The type is all tuples,
+  because the test project has no `Windows.UI.Color` (`CoverTint.Colour.cs:3-4`, `GameLauncher.Tests.csproj:26`).
+  - Fill (since the critique of 2026-12-19, which measured 1.1:1 against the page): at least 3:1 against the page at
+    its nearest, which is the theme's grey under white art in the dark theme and under black art in the light one. A
+    colour that has less is moved in lightness until it has that: lighter in the dark theme, darker in the light one.
+    The accent, where a cover gives no colour, goes by the same rule.
   - Text: the one of black or white with the higher contrast against the fill. Every sRGB fill then reaches at
     least 4.58:1.
   - Pointer-over and pressed: the fill moved 8 % and 16 % lightness away from the text colour. With white text the
@@ -410,11 +414,11 @@ Header:
   it, over the art.
 
 Play:
-- Two lines: "Play" and `TimePlayedText`.
+- A play glyph and two lines: "Play" and `TimePlayedText`. The played line beside the name does not repeat the time.
 - Its fill, foreground and shade brushes live in the button's `Resources`. Only their colours change per game, from
   `ForButton`.
-- No colour, or high contrast → the accent style's colours.
-- Disabled when the game is not installed; the reason line stays.
+- No colour → the accent's, by the same rule; high contrast → the system's.
+- "Install in Steam", with one line, when the game is not installed; the played line says so and has the time played.
 
 Icon buttons:
 - Favorite, Hide and Remove become 48×48 round icon buttons.
