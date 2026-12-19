@@ -35,6 +35,13 @@ public sealed partial class GameDialog : ContentDialog
             NameBox.Focus(FocusState.Programmatic);
             NameBox.SelectAll();
         };
+        // What unfolds, and what is said under a field there, comes below the edge of a small window: scrolled to once it has
+        // its size, which is not yet when it is asked for. The size it opens with is no reason to.
+        LaunchOptions.SizeChanged += (_, e) =>
+        {
+            if (e.PreviousSize.Height > 0 && e.NewSize.Height > e.PreviousSize.Height)
+                LaunchOptions.StartBringIntoView(new() { VerticalAlignmentRatio = 1 });
+        };
         _ = ShowIcon(file.Executable);
         // Enter held down counts once, as in LinkDialog: held on Cancel, it would add the game.
         PreviewKeyDown += (_, e) => e.Handled |= e.Key == VirtualKey.Enter && e.KeyStatus.WasKeyDown;

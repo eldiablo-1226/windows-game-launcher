@@ -410,6 +410,8 @@ public sealed partial class MainWindow : Window
         _dropping = true;
         try
         {
+            // What is typed next goes to the dialog, and not to the program dragged from. Activate leaves the window behind.
+            App.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
             AddFailedBar.IsOpen = false;
             // The program dragged from waits until the files are read off the drag, and no longer: not for the dialogs.
             var reading = e.GetDeferral();
