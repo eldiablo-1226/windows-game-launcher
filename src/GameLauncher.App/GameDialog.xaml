@@ -2,73 +2,80 @@
     x:Class="GameLauncher.App.GameDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:GameLauncher.App"
     x:Uid="AddGameDialog"
     Style="{StaticResource DefaultContentDialogStyle}"
     DefaultButton="Primary"
     PrimaryButtonClick="Dialog_PrimaryButtonClick">
-    <StackPanel MinWidth="400" Spacing="12">
-        <StackPanel Spacing="4">
-            <TextBox x:Name="NameBox" x:Uid="AddGameNameBox" />
-            <TextBlock x:Name="NameError" Style="{StaticResource FieldError}" />
-        </StackPanel>
-        <!-- Read only, so that the keyboard and a screen reader reach the path too: it was chosen with the file
-             picker before the dialog opened. -->
-        <StackPanel Spacing="4">
-            <TextBox x:Name="ExecutableBox" x:Uid="GameExecutableBox" IsReadOnly="True" />
-            <TextBlock x:Name="ExecutableError" Style="{StaticResource FieldError}" />
-        </StackPanel>
-        <Grid ColumnSpacing="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <!-- What the tile will have, in its shape: the icon of the game, at its own size or smaller, until a picture is
-                 chosen; that is cropped as the tile will crop it. -->
-            <Grid Width="100" Height="150" CornerRadius="{StaticResource TileCornerRadius}"
-                  Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                <SymbolIcon x:Name="NoCoverIcon" Symbol="Pictures"
-                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                <Viewbox MaxWidth="64" MaxHeight="64" StretchDirection="DownOnly">
-                    <Image x:Name="IconPreview" x:Uid="CoverPreview" Stretch="None" />
-                </Viewbox>
-                <Image x:Name="CoverPreview" x:Uid="CoverPreview" Stretch="UniformToFill"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                       ImageOpened="CoverPreview_ImageOpened" ImageFailed="CoverPreview_ImageFailed" />
-                <Border CornerRadius="{StaticResource TileCornerRadius}" BorderThickness="1"
-                        BorderBrush="{ThemeResource TileStrokeBrush}" />
+    <!-- A dialog does not scroll by itself what a small window has no room for. The scroller reaches to the edges of
+         the dialog's padding, which is inside it instead, so that the focus rings are not cut off. -->
+    <ScrollViewer Margin="-24,0,-24,-24" Padding="24,0,24,24">
+        <!-- One width, whatever is typed or said in it: it grew with a long name or path, and the button beside the
+             working folder stayed where it had been, over the field. -->
+        <StackPanel Width="400" Spacing="12">
+            <StackPanel Spacing="4">
+                <TextBox x:Name="NameBox" x:Uid="AddGameNameBox" />
+                <TextBlock x:Name="NameError" Style="{StaticResource FieldError}" />
+            </StackPanel>
+            <!-- Read only, so that the keyboard and a screen reader reach the path too: it was chosen with the file
+                 picker before the dialog opened. -->
+            <StackPanel Spacing="4">
+                <TextBox x:Name="ExecutableBox" x:Uid="GameExecutableBox" IsReadOnly="True" />
+                <TextBlock x:Name="ExecutableError" Style="{StaticResource FieldError}" />
+            </StackPanel>
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <!-- What the tile will have, in its shape: the icon of the game, at its own size or smaller, until a picture is
+                     chosen; that is cropped as the tile will crop it. -->
+                <Grid Width="100" Height="150" CornerRadius="{StaticResource TileCornerRadius}"
+                      Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                    <SymbolIcon x:Name="NoCoverIcon" Symbol="Pictures"
+                                Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    <Viewbox MaxWidth="64" MaxHeight="64" StretchDirection="DownOnly">
+                        <Image x:Name="IconPreview" x:Uid="CoverPreview" Stretch="None" />
+                    </Viewbox>
+                    <Image x:Name="CoverPreview" x:Uid="CoverPreview" Stretch="UniformToFill"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           ImageOpened="CoverPreview_ImageOpened" ImageFailed="CoverPreview_ImageFailed" />
+                    <Border CornerRadius="{StaticResource TileCornerRadius}" BorderThickness="1"
+                            BorderBrush="{ThemeResource TileStrokeBrush}" />
+                </Grid>
+                <StackPanel Grid.Column="1" Spacing="8">
+                    <TextBlock x:Uid="AddGameCoverHeader" />
+                    <local:WrapPanel>
+                        <Button x:Name="ChooseCoverButton" x:Uid="ChooseCoverButton" Click="ChooseCover_Click" />
+                        <Button x:Name="RemoveCoverButton" x:Uid="RemoveCoverButton" Visibility="Collapsed"
+                                Click="RemoveCover_Click" />
+                    </local:WrapPanel>
+                    <TextBlock x:Name="IconHint" x:Uid="AddGameCoverHint" Visibility="Collapsed" TextWrapping="Wrap"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
             </Grid>
-            <StackPanel Grid.Column="1" Spacing="8">
-                <TextBlock x:Uid="AddGameCoverHeader" />
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button x:Name="ChooseCoverButton" x:Uid="ChooseCoverButton" Click="ChooseCover_Click" />
-                    <Button x:Name="RemoveCoverButton" x:Uid="RemoveCoverButton" Visibility="Collapsed"
-                            Click="RemoveCover_Click" />
+            <InfoBar x:Name="CoverUnreadableBar" x:Uid="CoverUnreadableBar" Severity="Warning" IsClosable="False"
+                     Visibility="{x:Bind CoverUnreadableBar.IsOpen, Mode=OneWay}" />
+            <!-- What most games start without. Open from the start where a shortcut brought some of it. -->
+            <Expander x:Name="LaunchOptions" x:Uid="AddGameLaunchOptions" HorizontalAlignment="Stretch"
+                      HorizontalContentAlignment="Stretch">
+                <StackPanel Spacing="12">
+                    <TextBox x:Name="ArgumentsBox" x:Uid="GameArgumentsBox" />
+                    <StackPanel Spacing="4">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="WorkingFolderBox" x:Uid="GameWorkingFolderBox" />
+                            <Button x:Uid="ChooseWorkingFolderButton" Grid.Column="1" VerticalAlignment="Bottom"
+                                    Click="ChooseWorkingFolder_Click" />
+                        </Grid>
+                        <TextBlock x:Name="WorkingFolderError" Style="{StaticResource FieldError}" />
+                    </StackPanel>
                 </StackPanel>
-                <TextBlock x:Name="IconHint" x:Uid="AddGameCoverHint" Visibility="Collapsed" TextWrapping="Wrap"
-                           Style="{StaticResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            </StackPanel>
-        </Grid>
-        <InfoBar x:Name="CoverUnreadableBar" x:Uid="CoverUnreadableBar" Severity="Warning" IsClosable="False"
-                 Visibility="{x:Bind CoverUnreadableBar.IsOpen, Mode=OneWay}" />
-        <!-- What most games start without. Open from the start where a shortcut brought some of it. -->
-        <Expander x:Name="LaunchOptions" x:Uid="AddGameLaunchOptions" HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Stretch">
-            <StackPanel Spacing="12">
-                <TextBox x:Name="ArgumentsBox" x:Uid="GameArgumentsBox" />
-                <StackPanel Spacing="4">
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBox x:Name="WorkingFolderBox" x:Uid="GameWorkingFolderBox" />
-                        <Button x:Uid="ChooseWorkingFolderButton" Grid.Column="1" VerticalAlignment="Bottom"
-                                Click="ChooseWorkingFolder_Click" />
-                    </Grid>
-                    <TextBlock x:Name="WorkingFolderError" Style="{StaticResource FieldError}" />
-                </StackPanel>
-            </StackPanel>
-        </Expander>
-    </StackPanel>
+            </Expander>
+        </StackPanel>
+    </ScrollViewer>
 </ContentDialog>

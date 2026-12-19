@@ -64,6 +64,7 @@ public sealed partial class GamePage : UserControl
         ViewModel = viewModel;
         InitializeComponent();
         Say(RemoveButton, RemoveIcon, ("RemoveMenuItem", "\uE74D"));
+        MainWindow.SpaceBars(Bars);
         // A refusal is read with the field it is about.
         foreach (var box in Fields)
             if (ErrorOf(box) is { } error) AutomationProperties.GetDescribedBy(box).Add(error);
@@ -74,8 +75,13 @@ public sealed partial class GamePage : UserControl
         {
             Art.Width = e.NewSize.Width;
             Shape();
+            PlaceBars();
         };
-        TextColumn.SizeChanged += (_, _) => Across();
+        TextColumn.SizeChanged += (_, _) =>
+        {
+            Across();
+            PlaceBars();
+        };
         ShowPlayColour(null);
         ActualThemeChanged += (_, _) =>
         {
@@ -171,7 +177,7 @@ public sealed partial class GamePage : UserControl
         // The cover of another game is not to be seen here, not for a frame (PutCover).
         if (Game?.Id != game.Id) CoverImage.Source = CoverPreview.Source = null;
         Game = game;
-        NameBlock.Text = NameOnCard.Text = game.Name;
+        NameBlock.Text = game.Name;
         AutomationProperties.SetName(Scroller, game.Name);
         AutomationProperties.SetName(CoverImage, game.Name);
         AutomationProperties.SetName(IconImage, game.Name);
@@ -207,7 +213,8 @@ public sealed partial class GamePage : UserControl
         _cover = (game.Cover, game.CoverIsIcon);
         PutCover(CoverImage, game.CoverIsIcon ? null : game.Cover, 300);
         Put(IconImage, LibraryViewModel.IconPicture(game.Cover, game.CoverIsIcon));
-        NameOnCard.Visibility = LibraryViewModel.NameInPlaceOfCover(game.Cover);
+        PlainCard.Visibility = LibraryViewModel.PlainShown(game.Cover, game.CoverIsIcon);
+        NoCoverSign.Visibility = LibraryViewModel.SignShown(game.Cover);
         if (game.Manual is not null) ShowCoverChoice(game);
     }
 
@@ -442,6 +449,7 @@ public sealed partial class GamePage : UserControl
             AskAgain();
             if (failure is null) return;
             DataFailedBar.Message = failure;
+            DataLogLink.Visibility = failure == Strings.GetString("GameDataFailed") ? Visibility.Visible : Visibility.Collapsed;
             DataFailedBar.IsOpen = true;
             DataFailedBar.StartBringIntoView(); // the page may be scrolled down to the command
         }
@@ -554,6 +562,15 @@ public sealed partial class GamePage : UserControl
         (_across.StartPoint, _across.EndPoint) = (new(end, 0), new(end + Rise, 0));
     }
 
+    // The bars are beside the cover, under the actions. Where the page is too narrow for a line of text there, they are
+    // under the cover, from one edge of the page to the other.
+    void PlaceBars() => Bars.Margin = ActualWidth < 640
+        ? new(-CoverCard.Width - Header.ColumnSpacing, Math.Max(8, CoverCard.Height + 4 - TextColumn.ActualHeight), 0, 0)
+        : new(0, 8, 0, 0);
+
+    // The whole of a path that its field may be too narrow for, as the field's tooltip; none for an empty one.
+    static string? Whole(string path) => path == "" ? null : path;
+
     // The hero's mask as large as the art.
     void Shape()
     {
@@ -623,13 +640,13 @@ public sealed partial class GamePage : UserControl
 
     void Field_LostFocus(object sender, RoutedEventArgs e) => Commit((TextBox)sender);
 
-    // Enter saves the field at once; Esc puts back what is saved and takes away what was said about it. A row's tag is
-    // its field.
+    // Enter saves the field at once; Esc puts back what is saved and takes away what was said about it. With nothing to put
+    // back, Esc is not the field's, and leads back to the grid (MainWindow.Page). A row's tag is its field.
     void Row_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         var box = (TextBox)((FrameworkElement)sender).Tag;
         if (e.Key == VirtualKey.Enter && ReferenceEquals(e.OriginalSource, box)) Commit(box);
-        else if (e.Key == VirtualKey.Escape) Restore(box);
+        else if (e.Key == VirtualKey.Escape && (box.Text != Saved(box) || ErrorOf(box)?.Visibility == Visibility.Visible)) Restore(box);
         else return;
         e.Handled = true;
     }
@@ -743,7 +760,7 @@ public sealed partial class GamePage : UserControl
     }
 
     // A picked file that is no picture is not saved: the preview goes back to the saved cover, and the page says so. A
-    // saved cover that cannot be shown any more leaves the preview empty, as its card shows the name.
+    // saved cover that cannot be shown any more leaves the preview empty, as it does its card.
     void CoverPreview_ImageFailed(object sender, ExceptionRoutedEventArgs e)
     {
         if (_pickedCover is null)
@@ -802,8 +819,9 @@ public sealed partial class GamePage : UserControl
         }
     }
 
-    // A cover whose file is gone, or is no picture any more, would leave the card empty: the name takes its place.
-    void Cover_ImageFailed(object sender, ExceptionRoutedEventArgs e) => NameOnCard.Visibility = Visibility.Visible;
+    // A cover whose file is gone, or is no picture any more, would leave the card empty: it is as for a game without one.
+    void Cover_ImageFailed(object sender, ExceptionRoutedEventArgs e) =>
+        PlainCard.Visibility = NoCoverSign.Visibility = Visibility.Visible;
 
     static bool Within(object source, DependencyObject ancestor)
     {

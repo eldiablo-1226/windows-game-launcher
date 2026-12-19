@@ -2,7 +2,8 @@
     x:Class="GameLauncher.App.GamePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:GameLauncher.App">
+    xmlns:local="using:GameLauncher.App"
+    Foreground="{ThemeResource TextFillColorPrimaryBrush}">
 
     <!-- The page of one game, in the content area in place of the grid. One scroller holds all of it; for a screen
          reader it is the main landmark, named by the game. The left edge and the top are the library view's, so the
@@ -36,19 +37,18 @@
                 </Grid.RowDefinitions>
 
                 <!-- The cover, as a tile has it but larger: a neutral card, and on it a cover that fills it, the icon of
-                     the game at its own size and never stretched, or the name of a game that has neither, or whose
+                     the game at its own size and never stretched, or a sign for a game that has neither, or whose
                      picture cannot be shown. The card's edge, lit from above, lies on top of them all. The cover of the
                      tile that opened the page flies into it, and it flies back into the tile (Motion). Under it, in a
                      place of its own, the far shadow of a raised tile (Motion.Raise). -->
                 <Border x:Name="CoverShadow" Width="200" Height="300" VerticalAlignment="Top" />
                 <Grid x:Name="CoverCard" x:FieldModifier="internal" Width="200" Height="300" VerticalAlignment="Top" CornerRadius="{StaticResource TileCornerRadius}"
                       Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                    <!-- Said once, by the heading: not again from the card. -->
-                    <TextBlock x:Name="NameOnCard" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center"
-                               TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                               Style="{StaticResource SubtitleTextBlockStyle}"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               AutomationProperties.AccessibilityView="Raw" />
+                    <!-- The card itself, seen where no cover fills it: solid, for its own shadow lies behind it. -->
+                    <Border x:Name="PlainCard" Background="{ThemeResource TilePlainBrush}">
+                        <FontIcon x:Name="NoCoverSign" Glyph="&#xE7FC;" FontSize="56"
+                                  Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                    </Border>
                     <Image x:Name="CoverImage" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"
                            ImageFailed="Cover_ImageFailed" />
                     <Viewbox MaxWidth="160" MaxHeight="160" StretchDirection="DownOnly">
@@ -122,8 +122,8 @@
                             </Button>
                         </local:WrapPanel>
                     </StackPanel>
-                    <!-- A closed bar keeps the space between it and the next: no more of it than in the library. -->
-                    <StackPanel Margin="0,8,0,0" Spacing="4">
+                    <!-- Where they are, and the space between them, is in the code (PlaceBars, MainWindow.SpaceBars). -->
+                    <StackPanel x:Name="Bars">
                         <!-- Why the game did not start, or was not removed; announced as it opens, the keyboard staying
                              where it is. So are the bars after them. The one plate of a bar that the art shows through is
                              the one for information, such as that the game is running already: here it is the system's
@@ -147,12 +147,21 @@
                         </InfoBar>
                         <InfoBar x:Name="RemoveFailedBar" x:FieldModifier="internal" Severity="Warning" />
                         <!-- Why a command on the game's link or data did not get all it was to. -->
-                        <InfoBar x:Name="DataFailedBar" x:FieldModifier="internal" Severity="Warning" />
+                        <InfoBar x:Name="DataFailedBar" x:FieldModifier="internal" Severity="Warning">
+                            <InfoBar.ActionButton>
+                                <HyperlinkButton x:Name="DataLogLink" x:Uid="OpenLogFolderLink" x:FieldModifier="internal" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
                         <!-- The online sources that stopped for the run, and the games that have not opened since they
                              were launched: the library's own notices, and closing either closes both. -->
                         <InfoBar x:Name="OnlineFailedBar" x:FieldModifier="internal" Severity="Warning"
                                  Message="{x:Bind ViewModel.OnlineFailures, Mode=OneWay}"
-                                 IsOpen="{x:Bind ViewModel.OnlineFailed, Mode=TwoWay}" />
+                                 IsOpen="{x:Bind ViewModel.OnlineFailed, Mode=TwoWay}">
+                            <InfoBar.ActionButton>
+                                <HyperlinkButton x:Name="OnlineLogLink" x:Uid="OpenLogFolderLink" x:FieldModifier="internal"
+                                                 Visibility="{x:Bind ViewModel.OnlineLogged, Mode=OneWay}" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
                         <InfoBar x:Name="LateGamesBar" x:FieldModifier="internal" Severity="Warning"
                                  Message="{x:Bind ViewModel.LateGames, Mode=OneWay}"
                                  IsOpen="{x:Bind ViewModel.GamesLate, Mode=TwoWay}" />
@@ -209,7 +218,7 @@
                         <Grid Style="{StaticResource Card}" Tag="{x:Bind NameBox}" KeyDown="Row_KeyDown">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="2*" MaxWidth="400" />
+                                <ColumnDefinition Width="2*" MaxWidth="560" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="NameTitle" x:Uid="GameNameTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
@@ -223,7 +232,7 @@
                         <Grid Style="{StaticResource Card}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="2*" MaxWidth="400" />
+                                <ColumnDefinition Width="2*" MaxWidth="560" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Uid="GameCoverTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <Grid Grid.Column="1" ColumnSpacing="12">
@@ -251,7 +260,7 @@
                         <Grid Style="{StaticResource Card}" Tag="{x:Bind ExecutableBox}" KeyDown="Row_KeyDown">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="2*" MaxWidth="400" />
+                                <ColumnDefinition Width="2*" MaxWidth="560" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="ExecutableTitle" x:Uid="GameExecutableTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
@@ -260,7 +269,8 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="ExecutableBox" IsReadOnly="True" AutomationProperties.LabeledBy="{x:Bind ExecutableTitle}" />
+                                    <TextBox x:Name="ExecutableBox" IsReadOnly="True" AutomationProperties.LabeledBy="{x:Bind ExecutableTitle}"
+                                             ToolTipService.ToolTip="{x:Bind local:GamePage.Whole(ExecutableBox.Text), Mode=OneWay}" />
                                     <Button x:Uid="ChooseExecutableButton" Grid.Column="1" Click="ChooseExecutable_Click" />
                                 </Grid>
                                 <TextBlock x:Name="ExecutableError" Style="{StaticResource FieldError}" />
@@ -270,7 +280,7 @@
                         <Grid Style="{StaticResource Card}" Tag="{x:Bind ArgumentsBox}" KeyDown="Row_KeyDown">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="2*" MaxWidth="400" />
+                                <ColumnDefinition Width="2*" MaxWidth="560" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="ArgumentsTitle" x:Uid="GameArgumentsTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <TextBox x:Name="ArgumentsBox" x:Uid="GameArgumentsField" Grid.Column="1" VerticalAlignment="Center"
@@ -281,7 +291,7 @@
                         <Grid Style="{StaticResource Card}" Tag="{x:Bind WorkingFolderBox}" KeyDown="Row_KeyDown">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="2*" MaxWidth="400" />
+                                <ColumnDefinition Width="2*" MaxWidth="560" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="WorkingFolderTitle" x:Uid="GameWorkingFolderTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
@@ -291,7 +301,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBox x:Name="WorkingFolderBox" x:Uid="GameWorkingFolderField"
-                                             AutomationProperties.LabeledBy="{x:Bind WorkingFolderTitle}" LostFocus="Field_LostFocus" />
+                                             AutomationProperties.LabeledBy="{x:Bind WorkingFolderTitle}" LostFocus="Field_LostFocus"
+                                             ToolTipService.ToolTip="{x:Bind local:GamePage.Whole(WorkingFolderBox.Text), Mode=OneWay}" />
                                     <Button x:Uid="ChooseWorkingFolderButton" Grid.Column="1" Click="ChooseWorkingFolder_Click" />
                                 </Grid>
                                 <TextBlock x:Name="WorkingFolderError" Style="{StaticResource FieldError}" />

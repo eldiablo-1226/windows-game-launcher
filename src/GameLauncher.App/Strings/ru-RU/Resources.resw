@@ -32,6 +32,7 @@
   <data name="ViewTitle_Manual" xml:space="preserve"><value>Добавленные вручную</value></data>
   <data name="ViewTitle_Hidden" xml:space="preserve"><value>Скрытые</value></data>
   <data name="AddGameButton.Label" xml:space="preserve"><value>Добавить игру</value></data>
+  <data name="AddGameButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Выберите программу или перетащите в окно её саму либо ярлык</value></data>
   <data name="AddGameDialog.Title" xml:space="preserve"><value>Добавить игру</value></data>
   <data name="AddGameDialog.PrimaryButtonText" xml:space="preserve"><value>Добавить</value></data>
   <data name="AddGameDialog.CloseButtonText" xml:space="preserve"><value>Отмена</value></data>
@@ -45,13 +46,13 @@
   <data name="CoverPreview.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Предпросмотр обложки</value></data>
   <data name="GameExecutableBox.Header" xml:space="preserve"><value>Исполняемый файл</value></data>
   <data name="ChooseExecutableButton.Content" xml:space="preserve"><value>Обзор</value></data>
-  <data name="ChooseExecutableButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Выбрать исполняемый файл</value></data>
+  <data name="ChooseExecutableButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Обзор: исполняемый файл</value></data>
   <data name="GameArgumentsBox.Header" xml:space="preserve"><value>Параметры запуска</value></data>
   <data name="GameArgumentsBox.PlaceholderText" xml:space="preserve"><value>Нет</value></data>
   <data name="GameWorkingFolderBox.Header" xml:space="preserve"><value>Рабочая папка</value></data>
   <data name="GameWorkingFolderBox.PlaceholderText" xml:space="preserve"><value>Папка исполняемого файла</value></data>
   <data name="ChooseWorkingFolderButton.Content" xml:space="preserve"><value>Обзор</value></data>
-  <data name="ChooseWorkingFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Выбрать рабочую папку</value></data>
+  <data name="ChooseWorkingFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Обзор: рабочая папка</value></data>
   <data name="GameFailure_NameMissing" xml:space="preserve"><value>Введите название.</value></data>
   <data name="GameFailure_WorkingFolderNotFound" xml:space="preserve"><value>Папка не найдена. Укажите полный путь к существующей папке или оставьте поле пустым — тогда будет использована папка исполняемого файла.</value></data>
   <data name="GameFailure_AlreadyInLibrary" xml:space="preserve"><value>Этот файл уже использует другая игра в библиотеке.</value></data>
@@ -192,6 +193,7 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="Refreshed_AndMore" xml:space="preserve"><value>{0} и ещё {1:N0}</value></data>
   <data name="ShowGoneLink.Content" xml:space="preserve"><value>Показать неустановленные</value></data>
   <data name="SortButton.Label" xml:space="preserve"><value>Сортировка</value></data>
+  <data name="SortButton_Chosen" xml:space="preserve"><value>Сортировка: {0}</value></data>
   <data name="SortByName.Text" xml:space="preserve"><value>По названию</value></data>
   <data name="SortByLastPlayed.Text" xml:space="preserve"><value>По последнему запуску</value></data>
   <data name="SortByTimePlayed.Text" xml:space="preserve"><value>По времени в игре</value></data>
@@ -222,13 +224,14 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="Empty_Hidden" xml:space="preserve"><value>Скрытых игр нет.</value></data>
   <data name="SettingsTitle.Text" xml:space="preserve"><value>Параметры</value></data>
   <data name="SteamFolderHeader.Text" xml:space="preserve"><value>Папка Steam</value></data>
+  <data name="TimePlayedHint.Text" xml:space="preserve"><value>Время в играх берётся из Steam один раз, когда игра впервые появляется здесь. Дальше считается только время игр, запущенных из GameLauncher.</value></data>
   <data name="SteamFolder_Detected" xml:space="preserve"><value>Найдена автоматически: {0}</value></data>
   <data name="SteamFolder_NotDetected" xml:space="preserve"><value>Steam не обнаружен. Если он установлен, выберите его папку.</value></data>
   <data name="SteamFolder_Chosen" xml:space="preserve"><value>Выбрана вами: {0}</value></data>
   <data name="ChooseSteamFolderButton.Content" xml:space="preserve"><value>Выбрать папку</value></data>
   <data name="ChooseSteamFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Выбрать папку Steam</value></data>
   <data name="ResetSteamFolderButton.Content" xml:space="preserve"><value>Сбросить</value></data>
-  <data name="ResetSteamFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Вернуться к папке Steam, найденной автоматически</value></data>
+  <data name="ResetSteamFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Сбросить на папку Steam, найденную автоматически</value></data>
   <data name="SteamFolderLacksSteamBar.Message" xml:space="preserve"><value>В выбранной папке Steam не найден, поэтому игры Steam не обновляются. Выберите папку, в которую установлен Steam: ту, где лежит steam.exe.</value></data>
   <data name="LanguageHeader.Text" xml:space="preserve"><value>Язык интерфейса</value></data>
   <data name="LanguageHint.Text" xml:space="preserve"><value>Вступит в силу после перезапуска GameLauncher.</value></data>
@@ -239,6 +242,8 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="LogsHeader.Text" xml:space="preserve"><value>Журналы</value></data>
   <data name="LogsHint.Text" xml:space="preserve"><value>Что делал GameLauncher и что пошло не так. Файлы остаются на этом компьютере.</value></data>
   <data name="OpenLogFolderButton.Content" xml:space="preserve"><value>Открыть папку журналов</value></data>
+  <data name="KeysHeader.Text" xml:space="preserve"><value>Клавиши</value></data>
+  <data name="KeysHint.Text" xml:space="preserve"><value>Enter запускает выбранную игру, пробел открывает её страницу. Набранное название сразу ищется, как и по Ctrl+F; Esc очищает поиск. Esc или Alt+Left возвращает со страницы игры.</value></data>
   <data name="OnlineSourcesHeader.Text" xml:space="preserve"><value>Онлайн-источники</value></data>
   <data name="SteamGridDbHeader.Text" xml:space="preserve"><value>SteamGridDB</value></data>
   <data name="SteamGridDbHint.Text" xml:space="preserve"><value>Обложки и фоновые изображения для игр, у которых их нет</value></data>

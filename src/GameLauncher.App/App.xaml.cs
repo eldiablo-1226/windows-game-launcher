@@ -278,5 +278,5 @@ public partial class App : Application
     static extern bool ShowWindow(nint window, int command);
 
     [DllImport("user32.dll")]
-    static extern bool SetForegroundWindow(nint window);
+    internal static extern bool SetForegroundWindow(nint window);
 }

@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Windows.System;
 using Windows.UI.ViewManagement;
 
 namespace GameLauncher.App;
@@ -56,7 +57,8 @@ static class Motion
     /// <summary>
     /// Makes a tile of the grid answer the pointer: up under the mouse or pen, down while pressed with the left
     /// button, back at rest when it leaves. Once for each tile the grid makes; the grid uses its tiles again for
-    /// other games. The keyboard has a ring round the card instead, shown while the tile has its focus.
+    /// other games. The keyboard has a ring round the card instead, and the whole name of the game, shown while the tile
+    /// has its focus.
     /// </summary>
     public static void Track(GridViewItem tile)
     {
@@ -74,8 +76,7 @@ static class Motion
         }), handledEventsToo: true);
         tile.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
             Lift(tile, Hovers(e) ? TileState.Up : TileState.Rest)), handledEventsToo: true);
-        tile.GotFocus += (_, _) => Ring(tile,
-            tile.FocusState == FocusState.Keyboard || tile.FocusState == FocusState.Programmatic && _keyed);
+        tile.GotFocus += (_, _) => Ring(tile, _keyed && tile.FocusState != FocusState.Pointer);
         tile.LostFocus += (_, _) => Ring(tile, false);
     }
 
@@ -86,23 +87,42 @@ static class Motion
     public static void Hover(GridViewItem tile, bool over) => Lift(tile, over ? TileState.Up : TileState.Rest);
 
     // Whether a key, rather than a pointer, was the last thing pressed in the window: the focus the program gives a
-    // tile after it (back from a game's page by Alt+Left, say) shows the ring, as the system's own focus ring would.
+    // tile after it (back from a game's page by Esc, say) shows the ring, as the system's own focus ring would. The first
+    // tile has the keyboard from the start, and no ring until a key is pressed: it would read as a selection.
     static bool _keyed;
 
     /// <summary>Follows what was last pressed in the window, for the tiles' focus ring. Once, with the window's
     /// content.</summary>
     public static void Watch(UIElement root)
     {
-        root.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler((_, _) => _keyed = true), handledEventsToo: true);
+        root.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler((_, e) =>
+        {
+            // Alt and the Windows key do not count: they lead out of the window, and back to a tile with a ring.
+            if (_keyed || e.Key is VirtualKey.Menu or VirtualKey.LeftWindows or VirtualKey.RightWindows) return;
+            _keyed = true;
+            if (FocusManager.GetFocusedElement(root.XamlRoot) is GridViewItem tile) Ring(tile, true);
+        }), handledEventsToo: true);
         root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => _keyed = false), handledEventsToo: true);
     }
 
-    // The keyboard's ring round a tile's card: the child of the cover before its bright edge (MainWindow.xaml).
+    // The keyboard's ring round a tile's card: the child of the cover before its bright edge (MainWindow.xaml). A name that
+    // is cut short is told whole in as many lines as it takes: the tooltip that tells it under the pointer goes at once
+    // when it opens for the keyboard and the pointer rests anywhere over the window. A tile that is up makes room for it.
     static void Ring(GridViewItem tile, bool shown)
     {
-        if (tile.ContentTemplateRoot is Panel { Children: [Panel { Children: [.., var ring, _] }, ..] })
-            ring.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        else Debug.Assert(false, "The tile's template has no ring.");
+        if (tile.ContentTemplateRoot is not Panel
+            { Children: [Panel { Children: [.., Panel { Children: [.., TextBlock name, _] }, var ring, _] }, ..] })
+        {
+            Debug.Assert(false, "The tile's template has no ring, or no name.");
+            return;
+        }
+        ring.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        var wrapping = shown ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        if (name.TextWrapping == wrapping) return;
+        name.TextWrapping = wrapping;
+        if (!Raised.TryGetValue(tile, out _)) return;
+        tile.UpdateLayout();
+        Lift(tile, TileState.Up);
     }
 
     // Whether a pointer event comes from the tile's Play, its one button.

@@ -341,9 +341,17 @@ Hover strip:
   names do not say: the time played, or the day the game was last played, as in the recent view. Under the pointer the
   row takes the place of both, and the line fades out. The shade at rest is drawn by units and not by its own height,
   so it is as dark at the name's top with the line as without it.
-- Since then, too, the tiles fill the row (`FitTiles`): as many as fit at no less than 140 wide, the cover half as high
-  again as it is wide, in whole pixels. The size in the markup, 150 by 225, is there only until the width of a row is
-  known. A name that does not fit on its tile is told whole in a tooltip, under the pointer and for the keyboard.
+- Since then, too, the tiles fill the row (`FitTiles`): as many as fit at no less than 136 wide, so three in the
+  smallest window, the cover half as high again as it is wide, in whole pixels. The size in the markup, 150 by 225, is
+  there only until the width of a row is known. A name that does not fit on its tile is told whole: in a tooltip under
+  the pointer, and for the keyboard on the tile itself, in as many lines as it takes, up to four (`Motion.Ring`). A
+  tooltip that opens for the keyboard goes again at once while the pointer rests anywhere over the window.
+- The ring shows once a key has been pressed, and goes with the next press of the mouse. The first tile has the keyboard
+  from the start, and a ring on it then read as a selection. Alt and the Windows key do not count: with Alt+Tab a player
+  who goes by the mouse leaves the window, and would come back to a ring.
+- And the card of a game without a cover is solid (`TilePlainBrush`), with a sign in its middle: its name was on it and
+  on the strip both, and on the page its shadow showed through. In the light theme the card darkens downward, into the
+  strip's shade, which read as a slab on an even light card.
 - **With animations off, `Lift` neither scales nor lifts the tile**, for Up and for Down: the guard sits in
   `Lift`'s state switch (`Motion.cs:234-239`), which yields scale 1 and lift 0. The glow and the bright edge still
   appear, at once (`Timed`, `:305`), and so does the hover strip, so the time and Play stay reachable.
@@ -670,6 +678,8 @@ judgement call.
   pixels at 150 %: its caption buttons are 69×48, the standard 46 epx × 1.5, so its 108×93 rail items are 72×62 epx.
   The 108 was those physical pixels read as epx. D4, the summary, the ADR and spec AC 3 now say 72 epx. The search's
   `MaxWidth=800` came from the same misread (the Store's box is 798 physical px, about 532 epx); it is unchanged.
+- Since the critique of 2026-12-19 the rail is 80 epx wide, and its labels have the caption's own size, 12: at 10.5 they
+  were the smallest text of the window, and at 12 "Библиотека" is 64 epx, which an item of the 72 epx rail cut short.
 - 2026-12-13, after ticket 05: the search box's `MaxWidth` is 532 epx, not 800. The 800 read the Store's 798 physical px
   as epx, as the rail's 108 was (the author asked for the Store's width).
 - 2026-12-13, the author's decision: no integrated-GPU runs. The author declined to set "Power saving" for the app, so

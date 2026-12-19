@@ -81,8 +81,8 @@ public sealed partial class LibraryViewModel : ObservableObject
     internal void LookAtLibrary() => AroundLibraryChange(ShowChanges);
 
     /// <summary>
-    /// Runs each update of the grid that the library itself asked for, the player having done nothing: the window
-    /// keeps the keyboard on the tile it was on, which the update may have made anew.
+    /// Runs an update of the grid that may make anew, or take away, the tile the keyboard is on, whether the library asked
+    /// for it or the player did with the mouse: the window keeps the keyboard on that tile, or on one in its place.
     /// </summary>
     public Action<Action> AroundLibraryChange { get; set; } = show => show();
 
@@ -265,6 +265,10 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial bool OnlineFailed { get; set; }
 
+    /// <summary>Whether <see cref="OnlineFailures"/> names one whose details are in the log.</summary>
+    [ObservableProperty]
+    public partial bool OnlineLogged { get; private set; }
+
     /// <summary>What the settings page says of the SteamGridDB key, beside its field.</summary>
     [ObservableProperty]
     public partial string SteamGridDbKeyText { get; private set; } = "";
@@ -280,6 +284,14 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string RawgKeyPlaceholder { get; private set; } = "";
+
+    // Whether each has a key saved, readable or not, that could be removed.
+
+    [ObservableProperty]
+    public partial bool SteamGridDbKeySaved { get; private set; }
+
+    [ObservableProperty]
+    public partial bool RawgKeySaved { get; private set; }
 
     /// <summary>
     /// Where Steam is, for the settings page: the folder that was detected, or that there is none, and under it
@@ -362,9 +374,9 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// </summary>
     internal static int CoverHeight { get; set; } = 225;
 
-    // What a tile shows on its card is one of three: a cover that fills it, an icon in its middle, or the name
-    // of a game that has neither. The grid asks for the pictures each time a tile comes into view, which makes
-    // one bitmap per tile on screen and none for the rest of the library.
+    // What a tile shows on its card is one of three: a cover that fills it, an icon in its middle, or a sign for a game
+    // that has neither, whose name is on the tile's strip as every other's is. The grid asks for the pictures each time a
+    // tile comes into view, which makes one bitmap per tile on screen and none for the rest of the library.
 
     /// <summary>The picture of a tile that its cover fills; null when the cover is an icon, or there is none.</summary>
     public static ImageSource? CoverPicture(string? cover, bool isIcon) =>
@@ -377,9 +389,12 @@ public sealed partial class LibraryViewModel : ObservableObject
     public static ImageSource? IconPicture(string? cover, bool isIcon) =>
         cover is not null && isIcon ? new BitmapImage(new Uri(cover)) : null;
 
-    /// <summary>Whether a tile shows the name of its game where a cover would be.</summary>
-    public static Visibility NameInPlaceOfCover(string? cover) =>
-        cover is null ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Whether a card is seen itself, with a colour of its own: no cover fills it.</summary>
+    public static Visibility PlainShown(string? cover, bool isIcon) =>
+        cover is null || isIcon ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>Whether a card has the sign that stands where a cover would be.</summary>
+    public static Visibility SignShown(string? cover) => cover is null ? Visibility.Visible : Visibility.Collapsed;
 
     // A game that is not installed is told by two things, so that neither colour nor dimness alone has to carry it:
     // its card is dimmed, and a label on it says so. A screen reader hears it with the name.
@@ -716,6 +731,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         OnlineFailures = string.Join(Environment.NewLine,
             from each in _onlineFailures
             select string.Format(Strings.GetString($"OnlineFailed_{each.Failure}"), SourceName(each.Source)));
+        OnlineLogged = _onlineFailures.Any(each => each.Failure == OnlineFailure.Error);
         OnlineFailed = _onlineFailures.Count > 0;
     }
 
@@ -772,6 +788,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         (SteamGridDbKeyText, SteamGridDbKeyPlaceholder) = Shown(keys.SteamGridDb);
         (RawgKeyText, RawgKeyPlaceholder) = Shown(keys.Rawg);
+        (SteamGridDbKeySaved, RawgKeySaved) = (keys.SteamGridDb != KeyState.Missing, keys.Rawg != KeyState.Missing);
 
         // Beside a key's field, and in it.
         static (string Text, string Placeholder) Shown(KeyState state) =>
@@ -799,7 +816,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         if (Games is null) return;
         _library.ShowNotInstalled = value;
-        ShowChanges();
+        AroundLibraryChange(ShowChanges); // the switch leaves the keyboard on its tile, which may be one that goes
     }
 
     partial void OnSortChanged(SortOrder value)

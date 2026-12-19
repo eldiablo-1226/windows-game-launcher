@@ -32,7 +32,7 @@
                         SizeChanged="TitleBar_SizeChanged">
                 <!-- As wide as the rail's items below it and over them, not the style's 40 in the window's corner. -->
                 <Button x:Name="BackButton" x:Uid="BackButton" Style="{StaticResource TitleBarBackButtonStyle}"
-                        Width="64" Margin="3,2,0,2" Visibility="Collapsed" IsEnabled="False" Click="BackButton_Click" />
+                        Width="72" Margin="3,2,0,2" Visibility="Collapsed" IsEnabled="False" Click="BackButton_Click" />
                 <Button x:Name="PaneButton" x:Uid="PaneButton" Style="{StaticResource TitleBarPaneToggleButtonStyle}"
                         Visibility="Collapsed" Click="PaneButton_Click" />
                 <Image Source="ms-appx:///Assets/GameLauncher.ico" Width="16" Height="16" Margin="14,0,0,0"
@@ -54,13 +54,15 @@
             </Button>
         </Grid>
 
-        <!-- The rail, as the Store's: always a strip 72 wide, each item an icon over its label, with no wide pane at any
+        <!-- The rail, as the Store's: always a strip 80 wide, each item an icon over its label, with no wide pane at any
              width; behind the menu button in a narrow window, where the pane it opens is as wide. An item's tag is the
              name of the view it shows, one of Core's View; its own Settings item, at the bottom, shows the settings in
              place of the library. The items have no Icon, so that the label can sit under the icon, and are named by
              hand. The first is selected from code (MainWindow): a selected item with such content, selected in markup,
-             stops the app at start. -->
-        <NavigationView x:Name="Navigation" Grid.Row="1" OpenPaneLength="72" CompactPaneLength="72"
+             stops the app at start. The colour of its text is given to the pages in it: a heading with none of its own
+             would be a pure black in the light theme, beside the softer black of all the rest. -->
+        <NavigationView x:Name="Navigation" Grid.Row="1" OpenPaneLength="80" CompactPaneLength="80"
+                        Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                         ExpandedModeThresholdWidth="100000" IsSettingsVisible="False" IsBackButtonVisible="Collapsed"
                         IsPaneToggleButtonVisible="False" ItemInvoked="Navigation_ItemInvoked"
                         DisplayModeChanged="Navigation_DisplayModeChanged" CharacterReceived="Library_CharacterReceived">
@@ -80,9 +82,8 @@
                 <Style x:Key="RailIcon" TargetType="FontIcon">
                     <Setter Property="FontSize" Value="20" />
                 </Style>
-                <!-- Smaller than a caption, as the Store's: the longest label, "Библиотека", fits in the item whole. -->
+                <!-- The longest label, "Библиотека", fits in the item whole. -->
                 <Style x:Key="RailLabel" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-                    <Setter Property="FontSize" Value="10.5" />
                     <Setter Property="HorizontalAlignment" Value="Center" />
                     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                 </Style>
@@ -168,11 +169,12 @@
                         <!-- Disabled while it looks; the keyboard stays on it all the same. -->
                         <AppBarButton x:Uid="RefreshButton" Icon="Refresh" Command="{x:Bind ViewModel.RefreshCommand}"
                                       AllowFocusWhenDisabled="True" />
-                        <!-- The items are Core's SortOrder by name. Not shown in the recent view, which has an order of
-                             its own. -->
+                        <!-- Its label says the order in force (ShowSort). The items are Core's SortOrder by name. Not
+                             shown in the recent view, which has an order of its own. -->
                         <AppBarButton x:Name="SortButton" x:Uid="SortButton" Icon="Sort">
                             <AppBarButton.Flyout>
-                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="SortMenu_Opening" Opened="Menu_Opened">
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="SortMenu_Opening" Opened="Menu_Opened"
+                                            Closed="Menu_Closed">
                                     <RadioMenuFlyoutItem x:Uid="SortByName" Tag="Name" GroupName="Sort" Click="Sort_Click" />
                                     <RadioMenuFlyoutItem x:Uid="SortByLastPlayed" Tag="LastPlayed" GroupName="Sort"
                                                          Click="Sort_Click" />
@@ -185,7 +187,8 @@
                         <AppBarButton x:Name="GenreButton" x:Uid="GenreButton" Icon="Tag"
                                       Visibility="{x:Bind ViewModel.HasGenres, Mode=OneWay}">
                             <AppBarButton.Flyout>
-                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="GenreMenu_Opening" Opened="Menu_Opened" />
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="GenreMenu_Opening" Opened="Menu_Opened"
+                                            Closed="Menu_Closed" />
                             </AppBarButton.Flyout>
                         </AppBarButton>
                         <AppBarToggleButton x:Uid="ShowNotInstalledButton" IsChecked="{x:Bind ViewModel.ShowNotInstalled, Mode=TwoWay}">
@@ -196,9 +199,9 @@
                     </CommandBar>
 
                     <!-- A bar that opens is announced by a screen reader without taking the keyboard from where it is.
-                         Closing one with its button leaves the keyboard on the grid. A closed bar keeps the space between
-                         it and the next, and what is under them comes up for it. -->
-                    <StackPanel Grid.Row="2" Margin="0,0,24,-8" Spacing="4">
+                         Closing one with its button leaves the keyboard on the grid. The space between them is in the
+                         code (SpaceBars). -->
+                    <StackPanel x:Name="Bars" Grid.Row="2" Margin="0,0,24,0">
                         <InfoBar x:Uid="CrashedBar" Severity="Warning" IsOpen="{x:Bind ViewModel.PreviousRunCrashed}"
                                  Closed="Bar_Closed">
                             <InfoBar.ActionButton>
@@ -223,7 +226,12 @@
                              opened since they were launched, one line per game. A game's page has bars bound to the same
                              state: closing either closes both. -->
                         <InfoBar Severity="Warning" Message="{x:Bind ViewModel.OnlineFailures, Mode=OneWay}"
-                                 IsOpen="{x:Bind ViewModel.OnlineFailed, Mode=TwoWay}" Closed="Bar_Closed" />
+                                 IsOpen="{x:Bind ViewModel.OnlineFailed, Mode=TwoWay}" Closed="Bar_Closed">
+                            <InfoBar.ActionButton>
+                                <HyperlinkButton x:Uid="OpenLogFolderLink" Click="OpenLogFolder_Click"
+                                                 Visibility="{x:Bind ViewModel.OnlineLogged, Mode=OneWay}" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
                         <InfoBar Severity="Warning" Message="{x:Bind ViewModel.LateGames, Mode=OneWay}"
                                  IsOpen="{x:Bind ViewModel.GamesLate, Mode=TwoWay}" Closed="Bar_Closed" />
                         <InfoBar x:Name="LaunchFailedBar" Severity="Error" Closed="Bar_Closed" />
@@ -316,7 +324,7 @@
                         <!-- Attached rather than set as the context flyout, which the framework would open by itself. -->
                         <FlyoutBase.AttachedFlyout>
                             <!-- Of each pair, the item that says what will happen to the game is shown. -->
-                            <MenuFlyout Opened="Menu_Opened" Closed="TileMenu_Closed">
+                            <MenuFlyout Opened="Menu_Opened" Closed="Menu_Closed">
                                 <MenuFlyoutItem x:Name="PlayItem" x:Uid="PlayMenuItem" Icon="Play" Click="Play_Click" />
                                 <MenuFlyoutItem x:Name="InstallItem" x:Uid="InstallMenuItem" Icon="Download" Click="Play_Click" />
                                 <MenuFlyoutSeparator />
@@ -347,7 +355,7 @@
                                       AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, TimePlayed, LastPlayed, Installed, Favorite, RunState)}">
                                     <!-- A neutral card, and on it one of three: a cover that fills it, cropped around
                                          its middle; the icon of the game at its own size, never stretched to the
-                                         card; or the name of a game that has neither, or whose picture cannot be
+                                         card; or a sign, for a game that has neither, or whose picture cannot be
                                          shown. The text of a tile comes first and its picture in a later phase, so
                                          a tile that is scrolled past quickly never decodes one; until a cover is
                                          decoded, a band of light sweeps the card (Motion.Shimmer). The card's stroke
@@ -368,16 +376,15 @@
                                     <Grid>
                                         <!-- Where Motion puts the tile's shadow, behind the card. -->
                                         <Border />
-                                        <!-- Its first child is the name that takes the cover's place (Cover_ImageFailed),
-                                             its second the shimmer's host. -->
+                                        <!-- Its first child is the card itself, seen where no cover fills it, with the sign in
+                                             a cover's place (Cover_ImageFailed); its second the shimmer's host. -->
                                         <Grid x:Name="CoverCard" CornerRadius="{StaticResource TileCornerRadius}" Opacity="{x:Bind local:LibraryViewModel.CardOpacity(Installed)}"
                                               Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                                            <TextBlock Text="{x:Bind Name}" Margin="12"
-                                                       Visibility="{x:Bind local:LibraryViewModel.NameInPlaceOfCover(Cover)}"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       TextAlignment="Center" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                                                       Style="{StaticResource SubtitleTextBlockStyle}"
-                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <Border Background="{ThemeResource TilePlainBrush}"
+                                                    Visibility="{x:Bind local:LibraryViewModel.PlainShown(Cover, CoverIsIcon)}">
+                                                <FontIcon Glyph="&#xE7FC;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                          Visibility="{x:Bind local:LibraryViewModel.SignShown(Cover)}" />
+                                            </Border>
                                             <Border />
                                             <!-- The cover ends one unit inside the card's edge, with corners of its own. Cut by the card's
                                                  corners, its half-covered pixels there were covered only by half of the shade and of the
@@ -506,6 +513,7 @@
                                     <TextBlock x:Uid="SteamFolderHeader" />
                                     <TextBlock Text="{x:Bind ViewModel.SteamFolderText, Mode=OneWay}" IsTextSelectionEnabled="True"
                                                Style="{StaticResource CardHint}" />
+                                    <TextBlock x:Uid="TimePlayedHint" Margin="0,4,0,0" Style="{StaticResource CardHint}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                     <Button x:Name="ChooseSteamFolderButton" x:Uid="ChooseSteamFolderButton" Click="ChooseSteamFolder_Click" />
@@ -547,6 +555,18 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE765;" FontSize="20" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Uid="KeysHeader" />
+                                    <TextBlock x:Uid="KeysHint" Style="{StaticResource CardHint}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid Style="{StaticResource Card}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Glyph="&#xE8A5;" FontSize="20" />
@@ -561,8 +581,8 @@
                             <!-- The online sources, each on the player's own key: what it gives and where its key is had,
                                  then its field, Save and Remove, and what is known of the saved key, said aloud as it
                                  changes. A saved key is never shown: its field is empty and says that a key is saved.
-                                 Save is there for a key that was typed, and the keyboard stays on it as it takes the
-                                 key: Remove is next to it. -->
+                                 Save is there for a key that was typed, Remove for one that is saved, and the keyboard
+                                 stays on either as it does its work. -->
                             <TextBlock x:Uid="OnlineSourcesHeader" Margin="0,20,0,4" Style="{StaticResource BodyStrongTextBlockStyle}"
                                        AutomationProperties.HeadingLevel="Level2" />
                             <Grid Style="{StaticResource Card}" RowSpacing="12">
@@ -597,7 +617,8 @@
                                         <Button x:Uid="SaveSteamGridDbKeyButton" Style="{StaticResource AccentButtonStyle}"
                                                 Click="SaveSteamGridDbKey_Click" AllowFocusWhenDisabled="True"
                                                 IsEnabled="{x:Bind local:LibraryViewModel.Typed(SteamGridDbKeyBox.Password), Mode=OneWay}" />
-                                        <Button x:Uid="RemoveSteamGridDbKeyButton" Click="RemoveSteamGridDbKey_Click" />
+                                        <Button x:Uid="RemoveSteamGridDbKeyButton" Click="RemoveSteamGridDbKey_Click"
+                                                AllowFocusWhenDisabled="True" IsEnabled="{x:Bind ViewModel.SteamGridDbKeySaved, Mode=OneWay}" />
                                     </StackPanel>
                                     <TextBlock x:Name="SteamGridDbKeyState" Grid.Row="2" Style="{StaticResource CardHint}"
                                                Text="{x:Bind ViewModel.SteamGridDbKeyText, Mode=OneWay}"
@@ -637,7 +658,8 @@
                                         <Button x:Uid="SaveRawgKeyButton" Style="{StaticResource AccentButtonStyle}"
                                                 Click="SaveRawgKey_Click" AllowFocusWhenDisabled="True"
                                                 IsEnabled="{x:Bind local:LibraryViewModel.Typed(RawgKeyBox.Password), Mode=OneWay}" />
-                                        <Button x:Uid="RemoveRawgKeyButton" Click="RemoveRawgKey_Click" />
+                                        <Button x:Uid="RemoveRawgKeyButton" Click="RemoveRawgKey_Click"
+                                                AllowFocusWhenDisabled="True" IsEnabled="{x:Bind ViewModel.RawgKeySaved, Mode=OneWay}" />
                                     </StackPanel>
                                     <TextBlock x:Name="RawgKeyState" Grid.Row="2" Style="{StaticResource CardHint}"
                                                Text="{x:Bind ViewModel.RawgKeyText, Mode=OneWay}"
