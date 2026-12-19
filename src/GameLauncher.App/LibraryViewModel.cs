@@ -39,8 +39,10 @@ public sealed partial class LibraryViewModel : ObservableObject
     public LibraryViewModel(Library library)
     {
         _library = library;
-        // The library as it was last saved is on screen at once...
-        Games = new(library.GetGames());
+        // The library as it was last saved is on screen at once, in the order and with the games it was last left with...
+        (Sort, ShowNotInstalled) = (library.Sort, library.ShowNotInstalled);
+        _order = Sort;
+        Games = new(library.GetGames(Search, Sort, ShowNotInstalled));
         CountText = Count();
         ShowEmptyState();
         ShowSteamFolder();
@@ -186,13 +188,13 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial string Search { get; set; } = "";
 
-    // ponytail: the order is not remembered between runs; the spec keeps two settings and this is neither.
+    /// <summary>The order of the games, in every view but the recent one, which has its own. Remembered between runs.</summary>
     [ObservableProperty]
     public partial SortOrder Sort { get; set; }
 
     /// <summary>
     /// The genre whose games alone the view has, by its id; null for the games of every genre. Not remembered between
-    /// runs, as the order is not.
+    /// runs, as the search is not.
     /// </summary>
     [ObservableProperty]
     public partial long? Genre { get; set; }
@@ -210,10 +212,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasGenres { get; private set; }
 
-    /// <summary>
-    /// Whether the view has the games that are not installed too. Off at every start: the spec keeps two settings
-    /// and this is neither.
-    /// </summary>
+    /// <summary>Whether the view has the games that are not installed too. Remembered between runs.</summary>
     [ObservableProperty]
     public partial bool ShowNotInstalled { get; set; }
 
@@ -307,6 +306,13 @@ public sealed partial class LibraryViewModel : ObservableObject
         set => _library.InterfaceLanguage = (InterfaceLanguage)value;
     }
 
+    /// <summary>Where the window was when it was last closed (<see cref="Library.WindowPlace"/>).</summary>
+    public WindowPlace? WindowPlace
+    {
+        get => _library.WindowPlace;
+        set => _library.WindowPlace = value;
+    }
+
     /// <summary>The version this build was given, without the commit it was built from.</summary>
     public string VersionText { get; } = string.Format(
         Strings.GetString("Version"),
@@ -327,6 +333,20 @@ public sealed partial class LibraryViewModel : ObservableObject
         : time < TimeSpan.FromHours(1) ? string.Format(Strings.GetString("TimePlayed_Minutes"), time.Minutes)
         : string.Format(Strings.GetString("TimePlayed_Hours"), (int)time.TotalHours, time.Minutes);
 
+    // What the grid is in the order of, which its tiles say under their names. Set before the grid is given its list.
+    // Static, for a tile's bindings see its game and nothing else.
+    static SortOrder _order;
+
+    /// <summary>
+    /// What a tile says under its name while it is at rest: the time played, or the day the game was last played, by
+    /// which the grid is in order.
+    /// </summary>
+    public static string OrderText(TimeSpan time, DateTimeOffset? lastPlayed) =>
+        _order == SortOrder.LastPlayed && lastPlayed is { } last ? last.LocalDateTime.ToString("d") : TimePlayedText(time, lastPlayed);
+
+    /// <summary>Whether a tile says it: the names themselves say that the grid is in the order of them.</summary>
+    public static Visibility OrderShown() => _order == SortOrder.Name ? Visibility.Collapsed : Visibility.Visible;
+
     /// <summary>What a tile's hover strip says: the time played, and when the game was last played, as its page says it.</summary>
     public static string HoverText(TimeSpan time, DateTimeOffset? lastPlayed) =>
         lastPlayed is { } last
@@ -336,13 +356,19 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>The name of a tile's Play for a screen reader: Play, and the game.</summary>
     public static string PlayName(string name) => string.Format(Strings.GetString("TilePlay"), name);
 
+    /// <summary>
+    /// How high the covers of the grid are, in the units of the layout: as high as the tiles that fill its rows
+    /// (MainWindow's FitTiles). A cover already on its tile keeps the size it was decoded at until the tile is used again.
+    /// </summary>
+    internal static int CoverHeight { get; set; } = 225;
+
     // What a tile shows on its card is one of three: a cover that fills it, an icon in its middle, or the name
     // of a game that has neither. The grid asks for the pictures each time a tile comes into view, which makes
     // one bitmap per tile on screen and none for the rest of the library.
 
     /// <summary>The picture of a tile that its cover fills; null when the cover is an icon, or there is none.</summary>
     public static ImageSource? CoverPicture(string? cover, bool isIcon) =>
-        cover is null || isIcon ? null : Picture(cover, 225);
+        cover is null || isIcon ? null : Picture(cover, CoverHeight);
 
     /// <summary>
     /// The picture of a tile whose cover is the icon of the game; null for any other tile. An icon is 256 pixels
@@ -386,6 +412,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         string name, TimeSpan time, DateTimeOffset? lastPlayed, bool installed, bool favorite, RunState state)
     {
         name = string.Format(Strings.GetString("TileName_TimePlayed"), name, TimePlayedText(time, lastPlayed));
+        if (_order == SortOrder.LastPlayed && lastPlayed is { } last)
+            name = string.Format(Strings.GetString("TileName_LastPlayed"), name, last.LocalDateTime);
         if (favorite) name = string.Format(Strings.GetString("TileName_Favorite"), name);
         if (state != RunState.NotRunning) name = string.Format(Strings.GetString($"TileName_{state}"), name);
         return installed ? name : string.Format(Strings.GetString("TileName_NotInstalled"), name);
@@ -587,9 +615,10 @@ public sealed partial class LibraryViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Looks in the background for the games that are installed now: at start, and when the player asks. New games
-    /// reach the grid through the library's change notification, and are named then, as are the ones that are gone
-    /// (<see cref="RefreshNews"/>). The command cannot run twice at once, which is what disables its button meanwhile.
+    /// Looks in the background for the games that are installed now: at start, when the player asks, and when they come
+    /// back to the window while Steam has a game of theirs to install. New games reach the grid through the library's
+    /// change notification, and are named then, as are the ones that are gone (<see cref="RefreshNews"/>). The command
+    /// cannot run twice at once, which is what disables its button meanwhile.
     /// </summary>
     [RelayCommand]
     async Task Refresh()
@@ -764,9 +793,21 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     partial void OnSearchChanged(string value) => ShowChanges();
 
-    partial void OnShowNotInstalledChanged(bool value) => ShowChanges();
+    // Both are remembered as they change. The constructor sets them to what was remembered, before there is any list.
 
-    partial void OnSortChanged(SortOrder value) => ShowAnew();
+    partial void OnShowNotInstalledChanged(bool value)
+    {
+        if (Games is null) return;
+        _library.ShowNotInstalled = value;
+        ShowChanges();
+    }
+
+    partial void OnSortChanged(SortOrder value)
+    {
+        if (Games is null) return;
+        _library.Sort = value;
+        ShowAnew();
+    }
 
     partial void OnGenreChanged(long? value) => ShowAnew();
 
@@ -777,6 +818,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     void ShowAnew()
     {
         var selected = Selected?.Id;
+        _order = View == View.Recent ? SortOrder.LastPlayed : Sort;
         Games = new(_library.GetGames(Search, Sort, ShowNotInstalled, View, Genre));
         Selected = Games.FirstOrDefault(game => game.Id == selected);
         CountText = Count();

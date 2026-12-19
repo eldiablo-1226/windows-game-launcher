@@ -167,12 +167,39 @@ public partial class App : Application
     {
         var viewModel = new LibraryViewModel(_library);
         _window = new MainWindow(viewModel);
-        _window.Closed += (_, _) => viewModel.CloseLibrary();
+        var handle = WinRT.Interop.WindowNative.GetWindowHandle(_window);
+        _window.Closed += (_, _) =>
+        {
+            if (Benchmark.Kind is null) viewModel.WindowPlace = PlaceOf(handle);
+            viewModel.CloseLibrary();
+        };
         // How a second start tells this window from that of a launcher with another data folder.
-        SetPropW(WinRT.Interop.WindowNative.GetWindowHandle(_window), InstanceName, 1);
+        SetPropW(handle, InstanceName, 1);
         if (Benchmark.Kind is not null) Benchmark.Measure((MainWindow)_window, viewModel);
+        else if (viewModel.WindowPlace is { } place) PutBack(handle, place);
         _window.Activate();
         CrashIfAsked();
+    }
+
+    // The window opens where it was last closed. One whose screen is gone is brought back into sight by Windows itself.
+    static void PutBack(nint window, WindowPlace place)
+    {
+        var at = new Placement
+        {
+            Length = Marshal.SizeOf<Placement>(),
+            Show = place.Maximized ? 3 /* SW_SHOWMAXIMIZED */ : 0 /* SW_HIDE: it is shown once it is activated */,
+            Left = place.Left, Top = place.Top, Right = place.Right, Bottom = place.Bottom,
+        };
+        SetWindowPlacement(window, at);
+    }
+
+    // Where the window is as it closes. Minimized, as a launch leaves it, it is where it was before that.
+    static WindowPlace PlaceOf(nint window)
+    {
+        var at = new Placement { Length = Marshal.SizeOf<Placement>() };
+        GetWindowPlacement(window, ref at);
+        return new(at.Left, at.Top, at.Right, at.Bottom, Maximized: at.Show == 3 /* SW_SHOWMAXIMIZED */
+            || at.Show == 2 /* SW_SHOWMINIMIZED */ && (at.Flags & 2 /* WPF_RESTORETOMAXIMIZED */) != 0);
     }
 
     // Ends the process: what follows a call is there for the compiler, which does not know that.
@@ -225,6 +252,18 @@ public partial class App : Application
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int MessageBoxW(nint owner, string text, string caption, uint type);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Placement
+    {
+        public int Length, Flags, Show, MinimizedX, MinimizedY, MaximizedX, MaximizedY, Left, Top, Right, Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    static extern bool GetWindowPlacement(nint window, ref Placement placement);
+
+    [DllImport("user32.dll")]
+    static extern bool SetWindowPlacement(nint window, in Placement placement);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern bool SetPropW(nint window, string name, nint value);

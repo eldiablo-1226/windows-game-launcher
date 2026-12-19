@@ -50,7 +50,7 @@ custom theme; the cover's colour is a glow inside the header, never the window's
 ### Acting on the game
 
 14. As a player, I want a Play button on the page, so that I can start the game from where I am reading about it.
-15. As a player, I want Play disabled with the reason beside it when the game is not installed, so that I know why I cannot start it.
+15. As a player, I want Play disabled with the reason beside it when the game is not installed, so that I know why I cannot start it. (Superseded on 2026-12-19, see `.scratch/launcher-v1/spec.md`, "Superseded by the critique of the interface": the button then reads "Install in Steam" and hands the game to Steam; the reason stays beside it.)
 16. As a player, I want a launch failure shown on the page, with the reason, so that a failed start is never silent.
 17. As a player, I want to mark the game as a favorite or remove the mark on the page, so that organizing does not need the context menu.
 18. As a player, I want to hide or unhide the game on the page; hiding takes me back to the grid, so that a hidden game leaves my sight at once.

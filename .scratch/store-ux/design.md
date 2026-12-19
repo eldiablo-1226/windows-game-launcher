@@ -337,6 +337,13 @@ Hover strip:
   are laid out as at rest; the row is put in its place by a `RenderTransform`, which a click on Play goes by. Before, a
   second strip with a copy of the name came up by `Translation` inside its clip and drew that copy across the name
   strip's on the way; the author chose this out of five ways shown to them.
+- Since the critique of 2026-12-19 a line stands under the name at rest while the grid is in the order of something the
+  names do not say: the time played, or the day the game was last played, as in the recent view. Under the pointer the
+  row takes the place of both, and the line fades out. The shade at rest is drawn by units and not by its own height,
+  so it is as dark at the name's top with the line as without it.
+- Since then, too, the tiles fill the row (`FitTiles`): as many as fit at no less than 140 wide, the cover half as high
+  again as it is wide, in whole pixels. The size in the markup, 150 by 225, is there only until the width of a row is
+  known. A name that does not fit on its tile is told whole in a tooltip, under the pointer and for the keyboard.
 - **With animations off, `Lift` neither scales nor lifts the tile**, for Up and for Down: the guard sits in
   `Lift`'s state switch (`Motion.cs:234-239`), which yields scale 1 and lift 0. The glow and the bright edge still
   appear, at once (`Timed`, `:305`), and so does the hover strip, so the time and Play stay reachable.

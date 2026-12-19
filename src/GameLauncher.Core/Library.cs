@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 
@@ -52,6 +53,12 @@ public enum RunState
 /// <param name="Arguments">Handed to the game exactly as the player typed them; empty for none.</param>
 /// <param name="WorkingFolder">The folder the game starts in; null for the folder of its executable.</param>
 public sealed record ManualDetails(string Executable, string Arguments, string? WorkingFolder);
+
+/// <summary>
+/// Where a window is on the screens, in the numbers Windows gives and takes (GetWindowPlacement): for one that fills its
+/// screen, where it is once it no longer does.
+/// </summary>
+public readonly record struct WindowPlace(int Left, int Top, int Right, int Bottom, bool Maximized);
 
 /// <summary>The order a query returns games in. Games that tie come in the order of their names.</summary>
 public enum SortOrder
@@ -644,6 +651,45 @@ public sealed partial class Library : IDisposable
             lock (_gate) Set("language", value == InterfaceLanguage.System ? null : value.ToString());
             Note($"Setting: the interface language is {value}.");
         }
+    }
+
+    // How the player last had the library shown, for the interface to read when it starts. None of it is in the log.
+
+    /// <summary>The order the player last chose; by name until they choose one.</summary>
+    public SortOrder Sort
+    {
+        get
+        {
+            lock (_gate)
+                return Enum.TryParse<SortOrder>(Setting("sort"), out var sort) && Enum.IsDefined(sort) ? sort : SortOrder.Name;
+        }
+        set { lock (_gate) Set("sort", value == SortOrder.Name ? null : value.ToString()); }
+    }
+
+    /// <summary>Whether the games that are not installed were shown, too.</summary>
+    public bool ShowNotInstalled
+    {
+        get { lock (_gate) return Setting("show_not_installed") is not null; }
+        set { lock (_gate) Set("show_not_installed", value ? "yes" : null); }
+    }
+
+    /// <summary>Where the window was when it was last closed; null before that.</summary>
+    public WindowPlace? WindowPlace
+    {
+        get
+        {
+            try
+            {
+                lock (_gate)
+                    return JsonSerializer.Deserialize<WindowPlace?>(Setting("window") ?? "null") is { } place
+                        && place.Right > place.Left && place.Bottom > place.Top ? place : null;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+        set { lock (_gate) Set("window", value is null ? null : JsonSerializer.Serialize(value)); }
     }
 
     /// <summary>

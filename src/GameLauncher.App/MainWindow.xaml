@@ -63,7 +63,7 @@
         <NavigationView x:Name="Navigation" Grid.Row="1" OpenPaneLength="72" CompactPaneLength="72"
                         ExpandedModeThresholdWidth="100000" IsSettingsVisible="False" IsBackButtonVisible="Collapsed"
                         IsPaneToggleButtonVisible="False" ItemInvoked="Navigation_ItemInvoked"
-                        DisplayModeChanged="Navigation_DisplayModeChanged">
+                        DisplayModeChanged="Navigation_DisplayModeChanged" CharacterReceived="Library_CharacterReceived">
             <NavigationView.Resources>
                 <!-- The pane open in a narrow window gives an item's content less room than the rail does: a margin of
                      4 and 8, and 14 kept on the right for a chevron these items never have. Taken back, so that the
@@ -172,9 +172,8 @@
                              its own. -->
                         <AppBarButton x:Name="SortButton" x:Uid="SortButton" Icon="Sort">
                             <AppBarButton.Flyout>
-                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opened="Menu_Opened">
-                                    <RadioMenuFlyoutItem x:Uid="SortByName" Tag="Name" GroupName="Sort" IsChecked="True"
-                                                         Click="Sort_Click" />
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="SortMenu_Opening" Opened="Menu_Opened">
+                                    <RadioMenuFlyoutItem x:Uid="SortByName" Tag="Name" GroupName="Sort" Click="Sort_Click" />
                                     <RadioMenuFlyoutItem x:Uid="SortByLastPlayed" Tag="LastPlayed" GroupName="Sort"
                                                          Click="Sort_Click" />
                                     <RadioMenuFlyoutItem x:Uid="SortByTimePlayed" Tag="TimePlayed" GroupName="Sort"
@@ -268,7 +267,8 @@
                               Visibility="{x:Bind local:LibraryViewModel.Shown(ViewModel.Empty), Mode=OneWay}"
                               AutomationProperties.LabeledBy="{x:Bind ViewTitle}"
                               IsItemClickEnabled="True" ItemClick="Games_ItemClick" PreviewKeyDown="Games_PreviewKeyDown"
-                              ContextRequested="Games_ContextRequested" ContainerContentChanging="Games_ContainerContentChanging">
+                              ContextRequested="Games_ContextRequested" ContainerContentChanging="Games_ContainerContentChanging"
+                              SizeChanged="Games_SizeChanged">
                         <!-- A tile has no box behind it, hovered, pressed or selected: the card itself rises, sinks and
                              lights its top edge (Motion), and the keyboard has the focus rectangle. The selection only
                              remembers where the keyboard comes back to from a game's page. The tile's frame is square:
@@ -297,6 +297,13 @@
                                 <Setter Property="VerticalContentAlignment" Value="Stretch" />
                             </Style>
                         </GridView.ItemContainerStyle>
+                        <!-- The size of a tile with its margins, before the width of a row is known: FitTiles then
+                             gives the tiles the size that fills it. -->
+                        <GridView.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <ItemsWrapGrid Orientation="Horizontal" ItemWidth="162" ItemHeight="237" />
+                            </ItemsPanelTemplate>
+                        </GridView.ItemsPanel>
                         <!-- The system's transitions of a grid but its entrance: the tiles of a list that has just
                              loaded rise into place one after another, by Motion. -->
                         <GridView.ItemContainerTransitions>
@@ -335,9 +342,9 @@
                         <GridView.ItemTemplate>
                             <DataTemplate x:DataType="core:Game">
                                 <!-- Nothing under the cover: its name is on it. A screen reader hears the time played
-                                     with the name all the same. -->
-                                <StackPanel Width="150" Margin="4"
-                                            AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, TimePlayed, LastPlayed, Installed, Favorite, RunState)}">
+                                     with the name all the same. The tile is as large as the grid makes it (FitTiles). -->
+                                <Grid Margin="4"
+                                      AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, TimePlayed, LastPlayed, Installed, Favorite, RunState)}">
                                     <!-- A neutral card, and on it one of three: a cover that fills it, cropped around
                                          its middle; the icon of the game at its own size, never stretched to the
                                          card; or the name of a game that has neither, or whose picture cannot be
@@ -358,7 +365,7 @@
                                          child before it, which Motion shows. The card is what flies into a game's page
                                          and back (CoverCard). Motion knows these children by their places: their order
                                          is its contract. -->
-                                    <Grid Width="150" Height="225" CenterPoint="75,112.5,0">
+                                    <Grid>
                                         <!-- Where Motion puts the tile's shadow, behind the card. -->
                                         <Border />
                                         <!-- Its first child is the name that takes the cover's place (Cover_ImageFailed),
@@ -402,23 +409,25 @@
                                             <FontIcon Glyph="&#xE735;" FontSize="14"
                                                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                                         </Border>
-                                        <!-- The strips, on the cover's bottom and clipped by its corners. At rest the name alone, in
-                                             the lower row, over a shade that keeps it legible on any picture. Under the
-                                             pointer the name goes up to where the upper row is, and that row shows below
-                                             it, where the name was, over a shade of the whole height: the time played,
-                                             when the game was last played, and Play for a game that can be started. The
-                                             rows are laid out as they are at rest, and Motion.Lift moves them: there is
-                                             one name, so no text ever lies on another. Play is no tab stop: Enter on the
-                                             tile starts the game. Children in the order Lift takes them in. -->
+                                        <!-- The strips, on the cover's bottom and clipped by its corners. At rest the name, over a
+                                             shade that keeps it legible on any picture, and under it what the grid is in
+                                             the order of, if not of the names. Under the pointer the name goes up to
+                                             where the upper row is, and that row shows below it, where the name was, over
+                                             a shade of the whole height: the time played, when the game was last played,
+                                             and Play for a game that can be started. The rows are laid out as they are at
+                                             rest, and Motion.Lift moves them: there is one name, so no text ever lies on
+                                             another. Play is no tab stop: Enter on the tile starts the game. Children in
+                                             the order Lift takes them in. -->
                                         <Grid VerticalAlignment="Bottom" CornerRadius="0,0,8,8">
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="Auto" />
                                                 <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
                                             </Grid.RowDefinitions>
-                                            <!-- The shade at rest: the name's row and 18 above it. -->
-                                            <Border Grid.Row="1" Margin="0,-18,0,0" IsHitTestVisible="False"
+                                            <!-- The shade at rest: the name's row, the one under it and 18 above them. -->
+                                            <Border Grid.Row="1" Grid.RowSpan="2" Margin="0,-18,0,0" IsHitTestVisible="False"
                                                     Background="{ThemeResource TileStripBrush}" />
-                                            <Border Grid.RowSpan="2" Opacity="0" IsHitTestVisible="False"
+                                            <Border Grid.RowSpan="3" Opacity="0" IsHitTestVisible="False"
                                                     Background="{ThemeResource TileHoverStripBrush}" />
                                             <!-- Moved by a RenderTransform, which a click on Play goes by. -->
                                             <Grid Margin="10,20,10,0" ColumnSpacing="8" Opacity="0" IsHitTestVisible="False">
@@ -443,8 +452,13 @@
                                                     <FontIcon Glyph="&#xE768;" FontSize="14" />
                                                 </Button>
                                             </Grid>
-                                            <TextBlock Grid.Row="1" Margin="10,6,10,9" Text="{x:Bind Name}"
+                                            <TextBlock x:Name="NameOnTile" Grid.Row="1" Margin="10,6,10,9" Text="{x:Bind Name}"
                                                        Style="{StaticResource TileStripName}" />
+                                            <!-- One below the name, whose margin it takes the place of. -->
+                                            <TextBlock Grid.Row="2" Margin="10,-8,10,9" TextWrapping="NoWrap"
+                                                       Text="{x:Bind local:LibraryViewModel.OrderText(TimePlayed, LastPlayed)}"
+                                                       Visibility="{x:Bind local:LibraryViewModel.OrderShown()}"
+                                                       Style="{StaticResource TileStripDetail}" />
                                         </Grid>
                                         <!-- Drawn as the system draws its focus ring, a step outside the card's corners
                                              (TileCornerRadius 8). -->
@@ -456,7 +470,7 @@
                                         <Border CornerRadius="{StaticResource TileCornerRadius}" BorderThickness="1" Opacity="0"
                                                 BorderBrush="{ThemeResource TileHighlightBrush}" />
                                     </Grid>
-                                </StackPanel>
+                                </Grid>
                             </DataTemplate>
                         </GridView.ItemTemplate>
                     </GridView>

@@ -397,14 +397,14 @@ static class Motion
     // The cover of a tile is the first child of its template: a panel of the shadow's place, the card, its labels,
     // the strips (Children[^3]), the ring and the bright edge, in that order (see the item template in
     // MainWindow.xaml). The strips are the shade at rest, the shade under the pointer, the row with the time played
-    // and Play, and the name.
+    // and Play, the name, and what the grid is in the order of, which is there at rest alone.
     static void Lift(GridViewItem tile, TileState state, TimeSpan? time = null)
     {
         if (tile.ContentTemplateRoot is not Panel
             {
                 Children: [Panel
                 {
-                    Children: [var place, .., Panel { Children: [_, var shade, FrameworkElement row, FrameworkElement name] }, _, var edge],
+                    Children: [var place, .., Panel { Children: [_, var shade, FrameworkElement row, FrameworkElement name, FrameworkElement order] }, _, var edge],
                 } cover, ..],
             })
         {
@@ -424,17 +424,22 @@ static class Motion
             _ => (1f, 0f, 0f, HoverTime),
         };
         duration = time ?? duration;
+        cover.CenterPoint = new(cover.ActualSize / 2, 0); // it grows and sinks by its middle, whatever its size
         Start(cover, To(new Vector3(scale, scale, 1)), "Scale", duration);
         Start(cover, To(new Vector3(0, lift, 0)), "Translation", duration);
         Start(edge, To(rest ? 0 : 1), "Opacity", duration);
         // The name goes up by the row's height and the room between them, and the row shows where the name was, below
         // it: the two change places, and there is one name, so no text lies on another on the way. The row does not
         // move as it shows; it is put there by a transform a click on Play goes by, set anew only for a tile whose
-        // name or row has another height than the last time. At rest the row is not there for the pointer either.
+        // name or row has another height than the last time. At rest the row is not there for the pointer either. Where
+        // there is a line under the name, the row takes the place of both, and the name has that much less to go up.
         var between = (float)name.Margin.Top;
-        if (!rest && row.RenderTransform is TranslateTransform put && put.Y != name.ActualSize.Y + between)
-            put.Y = name.ActualSize.Y + between;
-        Start(name, To(rest ? Vector3.Zero : new Vector3(0, -(row.ActualSize.Y + between), 0)), "Translation", duration);
+        var under = order.Visibility == Visibility.Visible
+            ? order.ActualSize.Y + (float)(order.Margin.Top + order.Margin.Bottom) : 0;
+        var down = name.ActualSize.Y + between + under;
+        if (!rest && row.RenderTransform is TranslateTransform put && put.Y != down) put.Y = down;
+        Start(name, To(rest ? Vector3.Zero : new Vector3(0, -(row.ActualSize.Y + between - under), 0)), "Translation", duration);
+        Start(order, To(rest ? 1 : 0), "Opacity", duration);
         Start(shade, To(rest ? 0 : 1), "Opacity", duration);
         Start(row, To(rest ? 0 : 1), "Opacity", duration);
         row.IsHitTestVisible = !rest;
