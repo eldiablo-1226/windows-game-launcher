@@ -136,8 +136,11 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial string CountText { get; private set; }
 
-    /// <summary>Whether a search or a genre leaves out games of the view: the line next to its title offers to clear both.</summary>
-    public bool Narrowed => Search.Trim() != "" || Genre is not null;
+    /// <summary>
+    /// Whether a search or a genre leaves out games of the view: the line next to its title offers to clear both. Not while
+    /// several games are being chosen: beside how many are, "Clear" would be taken to mean them.
+    /// </summary>
+    public bool Narrowed => !Choosing && (Search.Trim() != "" || Genre is not null);
 
     /// <summary>Set while the view has no game to show: the grid gives its place to what is said about it.</summary>
     [ObservableProperty]
@@ -176,6 +179,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// selected one is the grid's alone.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Narrowed))]
     public partial bool Choosing { get; set; }
 
     /// <summary>How many games are chosen, those that a search has left out of the view since among them.</summary>

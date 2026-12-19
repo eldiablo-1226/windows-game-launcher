@@ -85,6 +85,14 @@ public sealed class ResourceTests
         }
     }
 
+    // "2 h 14 min" goes to the next line whole: its spaces are ones that no line ends at.
+    [Theory]
+    [InlineData("TimePlayed_Minutes")]
+    [InlineData("TimePlayed_WholeHours")]
+    [InlineData("TimePlayed_Hours")]
+    public void A_time_played_is_never_broken_between_two_lines(string text) =>
+        Assert.All([English[text], Russian[text]], time => Assert.DoesNotContain(' ', time));
+
     // One that did not have the names in it would say that something changed, and not what.
     [Fact]
     public void What_a_refresh_changed_is_said_with_its_games_in_both_languages()

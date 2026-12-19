@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.ApplicationModel.Resources;
@@ -660,7 +661,7 @@ public sealed partial class MainWindow : Window
     void ClearFilter_Click(object sender, RoutedEventArgs e)
     {
         (ViewModel.Search, ViewModel.Genre) = ("", null);
-        if (!ViewModel.Choosing) ViewModel.Selected = ViewModel.Games.FirstOrDefault();
+        ViewModel.Selected = ViewModel.Games.FirstOrDefault();
         FocusSelected();
     }
 
@@ -751,11 +752,13 @@ public sealed partial class MainWindow : Window
 
     // The button says which genre the grid is filtered by, and has the accent's colour while there is one. A genre can go
     // by itself: while the menu is open, whose check mark then moves to the item for all of them, or while another page is
-    // shown, and nothing is said of a grid that is not there.
+    // shown, and nothing is said of a grid that is not there. A style of null would not be the look it had at first: it
+    // turns Windows 11's own style off as well, and an older one, with an arrow after the label, is left.
     void ShowGenre()
     {
         var chosen = ViewModel.ChosenGenre;
-        FilterButton.Style = chosen is null ? null : (Style)Commands.Resources["InForceButtonStyle"];
+        FilterButton.Style = (Style)(chosen is null ? Application.Current.Resources["DefaultAppBarButtonStyle"]
+            : Commands.Resources["InForceButtonStyle"]);
         Relabel(FilterButton, chosen is null ? _strings.GetString("FilterButton/Label")
             : string.Format(_strings.GetString("FilterButton_Chosen"), chosen));
         if (chosen is null && ((MenuFlyout)FilterButton.Flyout).Items.OfType<RadioMenuFlyoutItem>().FirstOrDefault() is { } all)
@@ -989,11 +992,12 @@ public sealed partial class MainWindow : Window
         if (ViewModel.RefreshCommand.CanExecute(null)) ViewModel.RefreshCommand.Execute(null);
     }
 
-    // Several games at once. Every tile has a box then, which a click, a tap or Space checks, and a click with Shift held
+    // Several games at once. Every tile has a box then, which a click, a tap or Space checks, and a press with Shift held
     // all those up to it; the commands are the ones for the games chosen. A search, or a change of the library, leaves the
     // choice as it is, with the games it has left out of the view; another view, a game's page or Escape ends it, as does
     // a command carried out.
     readonly Dictionary<long, Game> _chosen = [];
+    long? _from; // the game whose box was the last one to change by itself: a range begins at it
 
     void Choose_Click(object sender, RoutedEventArgs e) => StartChoosing();
 
@@ -1025,6 +1029,7 @@ public sealed partial class MainWindow : Window
         _chosen.Clear();
         (ViewModel.Choosing, Motion.Still) = (on, on);
         GamesGrid.SelectedItem = null; // the tile that the keyboard comes back to is no choice of the player's
+        _from = null;
         GamesGrid.SelectionMode = on ? ListViewSelectionMode.Multiple : ListViewSelectionMode.Single;
         GamesGrid.IsItemClickEnabled = !on;
         Commands.Visibility = LibraryViewModel.Shown(on);
@@ -1038,7 +1043,24 @@ public sealed partial class MainWindow : Window
         if (!ViewModel.Choosing || ViewModel.Relisting) return;
         foreach (Game game in e.RemovedItems) _chosen.Remove(game.Id);
         foreach (Game game in e.AddedItems) _chosen[game.Id] = game;
+        if (e.AddedItems.Concat(e.RemovedItems).ToList() is [Game only]) _from = only.Id;
         ShowChosen();
+    }
+
+    // With Shift held, the boxes from the last one changed to this one become as that one is. The grid would do the same,
+    // but its first range begins where the choosing before this one ended.
+    void Tile_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (!ViewModel.Choosing || !e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift)
+            || TileAt(e.OriginalSource)?.Content is not Game game) return;
+        e.Handled = true;
+        var ids = ViewModel.Games.Select(shown => shown.Id).ToList();
+        var to = ids.IndexOf(game.Id);
+        var from = _from is { } id && ids.IndexOf(id) is >= 0 and var at ? at : to;
+        var range = new ItemIndexRange(Math.Min(from, to), (uint)Math.Abs(to - from) + 1);
+        if (_from is { } last && !_chosen.ContainsKey(last)) GamesGrid.DeselectRange(range);
+        else GamesGrid.SelectRange(range);
+        FocusGame(game);
     }
 
     // The tiles that have come back, or have been made anew, are chosen as their games are.
@@ -1157,7 +1179,7 @@ public sealed partial class MainWindow : Window
     // In a field Ctrl+Z is the field's.
     void Undo_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
     {
-        if (FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox) return;
+        if (FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox or PasswordBox) return;
         e.Handled = true;
         TakeBack();
     }

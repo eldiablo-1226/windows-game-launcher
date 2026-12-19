@@ -256,9 +256,15 @@ public sealed partial class GamePage : UserControl
         }
         WeeksSince.Text = string.Format(LibraryViewModel.Language, Strings.GetString("GameWeeksSince"), history.Since);
         ThisWeek.Text = string.Format(Strings.GetString("GameThisWeek"), Played(history.Weeks[^1]));
-        ToolTipService.SetToolTip(Weeks, string.Join("\n", all));
+        AllWeeks.Content = string.Join("\n", all);
         AutomationProperties.SetName(Weeks, $"{WeeksHeader.Text}. {string.Join("; ", all)}");
     }
+
+    // WinUI opens a tooltip for the pointer, but none for the Tab key.
+    void Weeks_FocusChanged(object sender, RoutedEventArgs e) => AllWeeks.IsOpen = Weeks.FocusState == FocusState.Keyboard;
+
+    void WeeksSince_IsTextTrimmedChanged(TextBlock sender, IsTextTrimmedChangedEventArgs e) =>
+        sender.Opacity = sender.IsTextTrimmed ? 0 : 1;
 
     // A time inside a sentence.
     static string Played(TimeSpan time) => time == TimeSpan.Zero

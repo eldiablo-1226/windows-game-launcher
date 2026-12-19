@@ -141,9 +141,9 @@
   <data name="RemoveFailed_Running" xml:space="preserve"><value>Не удалось удалить «{0}»: игра запущена. Закройте игру и удалите её снова.</value></data>
   <data name="TimePlayed_Never" xml:space="preserve"><value>Ещё не запускалась</value></data>
   <data name="TimePlayed_UnderAMinute" xml:space="preserve"><value>Меньше минуты</value></data>
-  <data name="TimePlayed_Minutes" xml:space="preserve"><value>{0} мин</value></data>
-  <data name="TimePlayed_WholeHours" xml:space="preserve"><value>{0:N0} ч</value></data>
-  <data name="TimePlayed_Hours" xml:space="preserve"><value>{0:N0} ч {1} мин</value></data>
+  <data name="TimePlayed_Minutes" xml:space="preserve"><value>{0}&#160;мин</value></data>
+  <data name="TimePlayed_WholeHours" xml:space="preserve"><value>{0:N0}&#160;ч</value></data>
+  <data name="TimePlayed_Hours" xml:space="preserve"><value>{0:N0}&#160;ч&#160;{1}&#160;мин</value></data>
   <data name="LaunchFailed_ExecutableMissing" xml:space="preserve"><value>Исполняемый файл игры «{0}» не найден. Возможно, его переместили или удалили.</value></data>
   <data name="LaunchFailed_WorkingFolderMissing" xml:space="preserve"><value>Не удалось запустить «{0}»: рабочая папка не найдена.</value></data>
   <data name="LaunchFailed_CouldNotStart" xml:space="preserve"><value>Не удалось запустить «{0}»: Windows не смогла выполнить исполняемый файл.</value></data>

@@ -148,8 +148,13 @@
                         <!-- The hours played from here in the latest twelve weeks, there once there are any: a bar for each
                              week, beside the longest as high as its hours are many. A week tells its own in its tooltip,
                              anywhere over its column; the keyboard and a screen reader have all of them at once, in the
-                             tooltip and the name of the whole (code: ShowWeeks). -->
-                        <StackPanel x:Name="Weeks" Margin="0,20,0,0" IsTabStop="True" UseSystemFocusVisuals="True" Visibility="Collapsed">
+                             tooltip and the name of the whole (code: ShowWeeks). The day they begin with, cut short, says
+                             nothing: with no room for the whole of it, it is not shown. -->
+                        <StackPanel x:Name="Weeks" Margin="0,20,0,0" IsTabStop="True" UseSystemFocusVisuals="True" FocusVisualMargin="-8,-4"
+                                    GotFocus="Weeks_FocusChanged" LostFocus="Weeks_FocusChanged" Visibility="Collapsed">
+                            <ToolTipService.ToolTip>
+                                <ToolTip x:Name="AllWeeks" Placement="Right" />
+                            </ToolTipService.ToolTip>
                             <TextBlock x:Name="WeeksHeader" x:Uid="GameWeeksHeader" Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <Grid x:Name="WeekBars" Height="57" Margin="0,6,0,4" BorderThickness="0,0,0,1"
@@ -160,7 +165,8 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock x:Name="WeeksSince" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap"
-                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           IsTextTrimmedChanged="WeeksSince_IsTextTrimmedChanged" />
                                 <TextBlock x:Name="ThisWeek" Style="{StaticResource FoldedLine}" />
                             </Grid>
                         </StackPanel>

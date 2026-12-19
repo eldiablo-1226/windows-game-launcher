@@ -426,7 +426,7 @@
                             <DataTemplate x:DataType="core:Game">
                                 <!-- Nothing under the cover: its name is on it. A screen reader hears the time played
                                      with the name all the same. The tile is as large as the grid makes it (FitTiles). -->
-                                <Grid Margin="4"
+                                <Grid Margin="4" PointerPressed="Tile_PointerPressed"
                                       AutomationProperties.Name="{x:Bind local:LibraryViewModel.TileName(Name, TimePlayed, LastPlayed, Installed, Favorite, RunState, FileMissing)}">
                                     <!-- A neutral card, and on it one of three: a cover that fills it, cropped around
                                          its middle; the icon of the game at its own size, never stretched to the

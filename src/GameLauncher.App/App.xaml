@@ -6,6 +6,23 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <!-- What the launcher has in place of the system's own. It is here, merged after the system's, for of the
+                     theme dictionaries at the end of this file a resource is taken only when no merged one has it.
+                     The one plate of a bar that what lies under it shows through is the one for information: it is the
+                     system's solid one here, for such a bar lies over the tiles. With high contrast it is solid already. -->
+                <ResourceDictionary>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Default">
+                            <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush"
+                                             Color="{ThemeResource SystemFillColorSolidAttentionBackground}" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="Light">
+                            <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush"
+                                             Color="{ThemeResource SystemFillColorSolidAttentionBackground}" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="HighContrast" />
+                    </ResourceDictionary.ThemeDictionaries>
+                </ResourceDictionary>
             </ResourceDictionary.MergedDictionaries>
 
             <!-- The launcher's own tokens, in one place. Everything else is Windows' own: the Mica backdrop, the
@@ -128,13 +145,9 @@
                  contrast they are the window's own colours, solid.
                  The plain brush is the card of a game without a cover, solid, so that nothing behind it shows through. In
                  the light theme it darkens downward, into the shade under the name: on an even light card that shade
-                 would read as a slab.
-                 The one plate of a bar that what lies under it shows through is the one for information: it is the
-                 system's solid one here, for such a bar lies on a game's art, and over the tiles. -->
+                 would read as a slab. -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Default">
-                    <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush"
-                                     Color="{ThemeResource SystemFillColorSolidAttentionBackground}" />
                     <SolidColorBrush x:Key="TilePlainBrush" Color="#333333" />
                     <LinearGradientBrush x:Key="TileStrokeBrush" StartPoint="0,0" EndPoint="0,1">
                         <GradientStop Offset="0" Color="#26FFFFFF" />
@@ -158,8 +171,6 @@
                     <SolidColorBrush x:Key="TileStripTextBrush" Color="#FFFFFFFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush"
-                                     Color="{ThemeResource SystemFillColorSolidAttentionBackground}" />
                     <LinearGradientBrush x:Key="TilePlainBrush" StartPoint="0,0" EndPoint="0,1">
                         <GradientStop Offset="0" Color="#DADADA" />
                         <GradientStop Offset="1" Color="#9A9A9A" />
