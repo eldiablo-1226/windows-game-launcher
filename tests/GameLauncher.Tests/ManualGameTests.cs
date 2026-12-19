@@ -315,6 +315,56 @@ public sealed class ManualGameTests : IDisposable
     }
 
     [Fact]
+    public async Task A_game_whose_executable_is_gone_says_so_from_the_next_refresh_or_launch_until_it_has_one_again()
+    {
+        var hollow = _library.AddManualGame(Write(@"Hollow\hollow.exe"), "Hollow").Game!;
+        var ember = _library.AddManualGame(Write(@"Ember\ember.exe"), "Ember").Game!;
+        var changes = 0;
+        _library.Changed += () => changes++;
+        await _library.Refresh();
+        Assert.Equal((false, false, 0), (Now(hollow).FileMissing, Now(ember).FileMissing, changes));
+
+        // Its folder was moved to another drive: the refresh sees that, and says it once.
+        File.Delete(hollow.Manual!.Executable);
+        await _library.Refresh();
+        await _library.Refresh();
+        Assert.Equal((true, false, 1), (Now(hollow).FileMissing, Now(ember).FileMissing, changes));
+        Assert.True(Now(hollow).Installed); // shown among the others, to be put right
+
+        // Another file is chosen for it.
+        hollow = _library.EditManualGame(hollow, Write(@"Moved\hollow.exe"), "Hollow", null, "", null).Game!;
+        Assert.False(hollow.FileMissing);
+
+        // Gone between two refreshes: the launch finds that out, and the next one that it is back.
+        File.Delete(hollow.Manual!.Executable);
+        Assert.Equal(LaunchFailure.ExecutableMissing, _library.Launch(hollow));
+        Assert.True(Now(hollow).FileMissing);
+        Write(@"Moved\hollow.exe");
+        Assert.Null(_library.Launch(hollow));
+        Assert.False(Now(hollow).FileMissing);
+
+        // And a refresh finds that as well.
+        File.Delete(ember.Manual!.Executable);
+        await _library.Refresh();
+        Assert.True(Now(ember).FileMissing);
+        Write(@"Ember\ember.exe");
+        await _library.Refresh();
+        Assert.False(Now(ember).FileMissing);
+
+        // So does the player who puts it back and chooses it again, for the game or for one added anew.
+        File.Delete(ember.Manual!.Executable);
+        await _library.Refresh();
+        Game Chosen() => _library.EditManualGame(ember, ember.Manual!.Executable, "Ember", null, "", null).Game!;
+        Assert.True(Chosen().FileMissing);
+        Write(@"Ember\ember.exe");
+        Assert.False(Chosen().FileMissing);
+        File.Delete(ember.Manual!.Executable);
+        await _library.Refresh();
+        _library.RemoveManualGame(ember);
+        Assert.False(_library.AddManualGame(Write(@"Ember\ember.exe"), "Ember").Game!.FileMissing);
+    }
+
+    [Fact]
     public void A_working_folder_gone_since_it_was_saved_does_not_stop_the_other_details_being_changed()
     {
         var saves = Folder("Saves");

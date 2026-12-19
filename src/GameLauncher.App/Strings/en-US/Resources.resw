@@ -128,7 +128,7 @@
   <data name="TimePlayed_UnderAMinute" xml:space="preserve"><value>Less than a minute</value></data>
   <data name="TimePlayed_Minutes" xml:space="preserve"><value>{0} min</value></data>
   <data name="TimePlayed_Hours" xml:space="preserve"><value>{0:N0} h {1} min</value></data>
-  <data name="LaunchFailed_ExecutableMissing" xml:space="preserve"><value>Could not start {0}: its executable file was not found.</value></data>
+  <data name="LaunchFailed_ExecutableMissing" xml:space="preserve"><value>The executable file of {0} was not found. It may have been moved or deleted.</value></data>
   <data name="LaunchFailed_WorkingFolderMissing" xml:space="preserve"><value>Could not start {0}: its working folder was not found.</value></data>
   <data name="LaunchFailed_CouldNotStart" xml:space="preserve"><value>Could not start {0}: Windows could not run its executable file.</value></data>
   <data name="LaunchFailed_AlreadyRunning" xml:space="preserve"><value>{0} is already running.</value></data>
@@ -138,10 +138,16 @@
   <data name="InstallAsked" xml:space="preserve"><value>Continue in Steam to install {0}. Once it is installed, you can play it from here.</value></data>
   <data name="InstallFailed" xml:space="preserve"><value>Could not install {0}: Windows could not open Steam.</value></data>
   <data name="LaunchLate" xml:space="preserve"><value>{0} has not opened yet, and no time is being counted. Check Steam: it may be updating the game or waiting for an answer.</value></data>
+  <data name="ChooseFile" xml:space="preserve"><value>Choose the file</value></data>
+  <data name="ChooseFolder" xml:space="preserve"><value>Choose the folder</value></data>
+  <data name="OpenSteamButton.Content" xml:space="preserve"><value>Open Steam</value></data>
+  <data name="OpenSteamFailed" xml:space="preserve"><value>Windows could not open Steam.</value></data>
   <data name="NotInstalled" xml:space="preserve"><value>Not installed</value></data>
+  <data name="FileMissing" xml:space="preserve"><value>File missing</value></data>
   <data name="TileName_NotInstalled" xml:space="preserve"><value>{0}, not installed</value></data>
   <data name="TileName_Starting" xml:space="preserve"><value>{0}, starting</value></data>
   <data name="TileName_Running" xml:space="preserve"><value>{0}, running</value></data>
+  <data name="TileName_FileMissing" xml:space="preserve"><value>{0}, file missing</value></data>
   <data name="TileName_TimePlayed" xml:space="preserve"><value>{0}, {1}</value></data>
   <data name="TileName_LastPlayed" xml:space="preserve"><value>{0}, last played {1:d}</value></data>
   <data name="TileName_Favorite" xml:space="preserve"><value>{0}, favorite</value></data>

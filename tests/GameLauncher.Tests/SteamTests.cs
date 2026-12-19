@@ -1072,6 +1072,18 @@ public sealed class SteamTests : IDisposable
         Assert.Contains("Could not open Steam to install \"Lantern Tides\".", LogOf(library));
     }
 
+    [Fact]
+    public async Task Steam_is_brought_up_for_the_player_to_see_what_keeps_a_game_from_opening()
+    {
+        var (library, _) = await OpenWithPlayedLanternTides();
+
+        Assert.True(library.OpenSteam());
+        Assert.Equal("steam://open/main", _processes.Opened.Last());
+
+        _processes.RefuseToStart = true; // Steam is gone
+        Assert.False(library.OpenSteam());
+    }
+
     // The main risk of keeping uninstalled games: taking the whole library for uninstalled when Steam's answer
     // was no answer. Here every game really is gone, and still none is marked.
     [Theory]

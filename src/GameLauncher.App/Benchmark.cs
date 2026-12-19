@@ -69,8 +69,9 @@ static class Benchmark
             if (Directory.Exists(dataFolder) && !File.Exists(Path.Combine(dataFolder, Marker)))
                 throw new IOException($"\"{dataFolder}\" was not made by the benchmark, so it is left as it is.");
             var steam = Path.Combine(dataFolder, "steam");
-            // One made before its Steam said anything of its games is made again.
-            if (!File.Exists(Path.Combine(dataFolder, "ready")) || (Kind == "benchmark-steam" && !File.Exists(AppCache(steam))))
+            // One made before its Steam said anything of its games is made again, and one made before its games had files.
+            if (!File.Exists(Path.Combine(dataFolder, "ready"))
+                || (Kind == "benchmark-steam" ? !File.Exists(AppCache(steam)) : !Directory.Exists(Games(dataFolder))))
             {
                 // Waited for here, and done on other threads: the encoder of the covers must not need this one.
                 var watch = Stopwatch.StartNew();
@@ -110,6 +111,8 @@ static class Benchmark
     // The one picture the made-up SteamGridDB has, of every game.
     static string OnlineCover(string dataFolder) => Path.Combine(dataFolder, "cover.jpg");
 
+    static string Games(string dataFolder) => Path.Combine(dataFolder, "games");
+
     static string AppCache(string steam) => Path.Combine(steam, "appcache", "appinfo.vdf");
 
     static async Task Prepare(string dataFolder, string steam)
@@ -135,14 +138,17 @@ static class Benchmark
 
         if (Kind == "benchmark")
         {
-            // Through the library, as the player adds a game with a picture. The executables do not exist.
+            // Through the library, as the player adds a game with a picture. The executables are empty files: a game without
+            // one would be marked.
+            Directory.CreateDirectory(Games(dataFolder));
             using var library = OpenLibrary(dataFolder, steam);
             var pictures = Directory.CreateDirectory(Path.Combine(dataFolder, "pictures")).FullName;
             await Parallel.ForEachAsync(Enumerable.Range(0, GameCount), async (i, _) =>
             {
-                var picture = Path.Combine(pictures, $"{i}.jpg");
+                var (picture, executable) = (Path.Combine(pictures, $"{i}.jpg"), Path.Combine(Games(dataFolder), $"{i}.exe"));
                 await WritePicture(picture, new Random(i));
-                if (library.AddManualGame(Path.Combine(dataFolder, "games", $"{i}.exe"), Name(i), picture).Game?.Cover is null)
+                File.WriteAllBytes(executable, []);
+                if (library.AddManualGame(executable, Name(i), picture).Game?.Cover is null)
                     throw new InvalidOperationException($"Game {i} got no cover.");
                 File.Delete(picture);
             });
