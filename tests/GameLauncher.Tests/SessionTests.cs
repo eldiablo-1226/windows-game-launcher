@@ -65,6 +65,57 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
+    public void The_time_played_is_told_by_week_where_the_player_is_and_a_session_over_the_end_of_a_week_counts_in_both()
+    {
+        // In Tashkent it is the 6th of December 2026, a Sunday, an hour before midnight.
+        _time.SetLocalTimeZone(TimeZoneInfo.CreateCustomTimeZone("ahead", TimeSpan.FromHours(5), null, null));
+        _time.SetUtcNow(new(2026, 12, 6, 18, 0, 0, TimeSpan.Zero));
+        var library = Open();
+        var game = Add(library, "Hollow");
+        Assert.Equal(Enumerable.Repeat(TimeSpan.Zero, 12), library.GetHistory(game, DayOfWeek.Monday).Weeks);
+
+        library.Launch(game);
+        Pass(TimeSpan.FromHours(3));
+        _processes.End(ExecutableOf("Hollow"));
+        _time.Advance(TimeSpan.FromDays(10)); // Thursday the 17th
+
+        var weeks = library.GetHistory(game, DayOfWeek.Monday);
+        Assert.Equal(new DateOnly(2026, 9, 28), weeks.Since);
+        Assert.Equal(12, weeks.Weeks.Count);
+        Assert.Equal([TimeSpan.Zero, TimeSpan.FromHours(1), TimeSpan.FromHours(2), TimeSpan.Zero], weeks.Weeks.TakeLast(4));
+
+        // Where a week begins on Sunday.
+        weeks = library.GetHistory(game, DayOfWeek.Sunday);
+        Assert.Equal(new DateOnly(2026, 9, 27), weeks.Since);
+        Assert.Equal([TimeSpan.Zero, TimeSpan.FromHours(3), TimeSpan.Zero], weeks.Weeks.TakeLast(3));
+    }
+
+    [Fact]
+    public void How_long_the_last_session_was_is_told_once_it_is_over()
+    {
+        var library = Open();
+        Add(library, "Hollow");
+        Assert.Null(LastSession()); // never played
+
+        Play(TimeSpan.FromMinutes(90));
+        Play(TimeSpan.FromMinutes(20));
+        Assert.Equal(TimeSpan.FromMinutes(20), LastSession());
+
+        library.Launch(library.GetGames().Single());
+        Pass(TimeSpan.FromMinutes(5));
+        Assert.Null(LastSession());
+
+        void Play(TimeSpan time)
+        {
+            library.Launch(library.GetGames().Single());
+            Pass(time);
+            _processes.End(ExecutableOf("Hollow"));
+        }
+
+        TimeSpan? LastSession() => library.GetHistory(library.GetGames().Single(), DayOfWeek.Monday).LastSession;
+    }
+
+    [Fact]
     public void A_session_cut_short_by_a_crash_is_closed_at_its_last_recorded_minute_on_the_next_open()
     {
         var crashed = Open();

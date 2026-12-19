@@ -24,9 +24,11 @@ public sealed partial class LibraryViewModel : ObservableObject
     // The language the Steam store is asked for its descriptions in: the one the interface is shown in, as the strings of
     // each language say.
     static readonly StoreLanguage StoreLanguage = Enum.Parse<StoreLanguage>(Strings.GetString("StoreLanguage"), ignoreCase: true);
-    // The order of the genres' names, by the rules of the language they are in: Windows may write its dates and numbers by
-    // those of another, and in Uzbek, for one, "Shooter" comes after "Strategy".
-    static readonly StringComparer ByGenreName = StringComparer.Create(new CultureInfo(Strings.GetString("Root/Language")), false);
+    /// <summary>The language the interface is shown in, which Windows may not write its dates and numbers by.</summary>
+    internal static readonly CultureInfo Language = new(Strings.GetString("Root/Language"));
+    // The order of the genres' names, by the rules of the language they are in: in Uzbek, for one, "Shooter" comes after
+    // "Strategy".
+    static readonly StringComparer ByGenreName = StringComparer.Create(Language, false);
 
     readonly Library _library;
     readonly SynchronizationContext _interfaceThread = SynchronizationContext.Current!;
@@ -603,6 +605,13 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// </summary>
     public Task<(GameInfo Known, bool RawgKey, bool SteamGridDbKey)> InfoOf(Game game) => Task.Run(() =>
         (_library.GetInfo(game), _library.HasKey(OnlineKey.Rawg), _library.HasKey(OnlineKey.SteamGridDb)));
+
+    /// <summary>
+    /// When a game was played from here, for its page (Library.GetHistory). Asked at once, not as the rest is: the line
+    /// under the game's name is whole from the first frame, and the look is as short as the grid's own.
+    /// </summary>
+    public PlayHistory HistoryOf(Game game) =>
+        _library.GetHistory(game, CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek);
 
     /// <summary>
     /// The Steam store's description of a Steam game in the language of the interface, for its page; empty when the store

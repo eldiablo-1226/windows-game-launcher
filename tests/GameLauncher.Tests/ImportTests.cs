@@ -311,6 +311,8 @@ public sealed class ImportTests : IDisposable
         await Refresh();
 
         Assert.Equal(playedInSteam, The(Lantern).LastPlayed);
+        // How long it was played there, nobody knows here.
+        Assert.Null(_library.GetHistory(The(Lantern), DayOfWeek.Monday).LastSession);
     }
 
     // --- What Steam has, or has not, recorded.

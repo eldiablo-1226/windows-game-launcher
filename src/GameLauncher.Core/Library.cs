@@ -58,6 +58,15 @@ public enum RunState
 /// <param name="WorkingFolder">The folder the game starts in; null for the folder of its executable.</param>
 public sealed record ManualDetails(string Executable, string Arguments, string? WorkingFolder);
 
+/// <summary>When a game was played from here, for its page.</summary>
+/// <param name="Since">The day the first of the weeks began.</param>
+/// <param name="Weeks">The time played in each of the latest twelve weeks, the one that today is in last.</param>
+/// <param name="LastSession">
+/// How long the game ran when it was last played; null while it still runs, for one last played elsewhere, which nobody
+/// timed, and for one never played.
+/// </param>
+public sealed record PlayHistory(DateOnly Since, IReadOnlyList<TimeSpan> Weeks, TimeSpan? LastSession);
+
 /// <summary>
 /// Where a window is on the screens, in the numbers Windows gives and takes (GetWindowPlacement): for one that fills its
 /// screen, where it is once it no longer does.
@@ -866,6 +875,36 @@ public sealed partial class Library : IDisposable
         row.GetBoolean(9) ? new(row.GetString(10), row[11] as string ?? "", row[12] as string) : null,
         _runs.GetValueOrDefault(row.GetInt64(0))?.State ?? RunState.NotRunning,
         _missing.Count > 0 && row[10] is string executable && _missing.Contains(executable));
+
+    /// <summary>When <paramref name="game"/> was played from here, by the calendar of where the player is.</summary>
+    /// <param name="weekStarts">The day a week begins on there.</param>
+    public PlayHistory GetHistory(Game game, DayOfWeek weekStarts)
+    {
+        var today = DateOnly.FromDateTime(_time.GetLocalNow().DateTime);
+        var since = today.AddDays(-((today.DayOfWeek - weekStarts + 7) % 7) - 7 * 11);
+        // Where each week begins, and the last one ends, as sessions have their times.
+        long[] edges = [.. Enumerable.Range(0, 13).Select(week =>
+        {
+            var midnight = since.AddDays(7 * week).ToDateTime(TimeOnly.MinValue);
+            return new DateTimeOffset(midnight, _time.LocalTimeZone.GetUtcOffset(midnight)).ToUnixTimeMilliseconds();
+        })];
+        var weeks = new long[12];
+        TimeSpan? last = null;
+        lock (_gate)
+        {
+            using var command = Command("SELECT started, last_seen, closed FROM sessions WHERE game_id = $id", ("$id", game.Id));
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var (started, seen) = (reader.GetInt64(0), reader.GetInt64(1));
+                for (var week = 0; week < weeks.Length; week++)
+                    weeks[week] += Math.Max(0, Math.Min(seen, edges[week + 1]) - Math.Max(started, edges[week]));
+                if (reader.GetBoolean(2) && started == game.LastPlayed?.ToUnixTimeMilliseconds())
+                    last = TimeSpan.FromMilliseconds(seen - started);
+            }
+        }
+        return new(since, [.. weeks.Select(time => TimeSpan.FromMilliseconds(time))], last);
+    }
 
     // Callers hold _gate.
     Game Find(long id)

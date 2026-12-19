@@ -107,6 +107,12 @@
                 <Setter Property="MinHeight" Value="68" />
                 <Setter Property="ColumnSpacing" Value="16" />
             </Style>
+            <!-- Such a row inside an expander, which is the card there: a line parts it from what is above it. -->
+            <Style x:Key="ExpanderRow" TargetType="Grid" BasedOn="{StaticResource Card}">
+                <Setter Property="Background" Value="{x:Null}" />
+                <Setter Property="BorderThickness" Value="0,1,0,0" />
+                <Setter Property="CornerRadius" Value="0" />
+            </Style>
             <!-- What is wrong with the field above it, said when the library refuses it. A screen reader hears it as it
                  appears. -->
             <Style x:Key="FieldError" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
