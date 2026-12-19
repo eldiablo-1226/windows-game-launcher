@@ -661,7 +661,7 @@ public sealed partial class MainWindow : Window
     void ClearFilter_Click(object sender, RoutedEventArgs e)
     {
         (ViewModel.Search, ViewModel.Genre) = ("", null);
-        if (!ViewModel.Choosing) ViewModel.Selected = ViewModel.Games.FirstOrDefault();
+        ViewModel.Selected = ViewModel.Games.FirstOrDefault();
         FocusSelected();
     }
 
@@ -752,11 +752,13 @@ public sealed partial class MainWindow : Window
 
     // The button says which genre the grid is filtered by, and has the accent's colour while there is one. A genre can go
     // by itself: while the menu is open, whose check mark then moves to the item for all of them, or while another page is
-    // shown, and nothing is said of a grid that is not there.
+    // shown, and nothing is said of a grid that is not there. A style of null would not be the look it had at first: it
+    // turns Windows 11's own style off as well, and an older one, with an arrow after the label, is left.
     void ShowGenre()
     {
         var chosen = ViewModel.ChosenGenre;
-        FilterButton.Style = chosen is null ? null : (Style)Commands.Resources["InForceButtonStyle"];
+        FilterButton.Style = (Style)(chosen is null ? Application.Current.Resources["DefaultAppBarButtonStyle"]
+            : Commands.Resources["InForceButtonStyle"]);
         Relabel(FilterButton, chosen is null ? _strings.GetString("FilterButton/Label")
             : string.Format(_strings.GetString("FilterButton_Chosen"), chosen));
         if (chosen is null && ((MenuFlyout)FilterButton.Flyout).Items.OfType<RadioMenuFlyoutItem>().FirstOrDefault() is { } all)
