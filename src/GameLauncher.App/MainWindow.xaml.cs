@@ -71,6 +71,8 @@ public sealed partial class MainWindow : Window
         {
             if (e.PropertyName == nameof(ViewModel.Games)) Motion.ListLoaded();
             if (e.PropertyName == nameof(ViewModel.ShowNotInstalled)) AnnounceView();
+            // What a refresh makes of the count, if only that it has not changed.
+            if (e.PropertyName == nameof(ViewModel.CountText) && ViewModel.RefreshCommand.IsRunning) AnnounceView();
             if (e.PropertyName == nameof(ViewModel.Genre)) ShowGenre();
             if (e.PropertyName == nameof(ViewModel.Opened)) ShowGame(ViewModel.Opened);
             if (e.PropertyName != nameof(ViewModel.Search)) return;
@@ -419,20 +421,31 @@ public sealed partial class MainWindow : Window
 
     async Task AddGame(GameFile file)
     {
-        // An added game is selected, and the keyboard goes to its tile: the empty library's own button is gone. The
-        // tile is brought into view first, the least way: one far down the grid has not been made yet.
+        // An added game is selected, and the keyboard goes to its tile: the empty library's own button is gone.
         if (await Ask(new GameDialog(AppWindow.Id, file, dialog =>
                 ViewModel.AddGame(dialog.Executable, dialog.GameName, dialog.CoverImage, dialog.Arguments, dialog.WorkingFolder))
-            { XamlRoot = Content.XamlRoot }) == ContentDialogResult.Primary)
+            { XamlRoot = Content.XamlRoot }) == ContentDialogResult.Primary) ShowSelected();
+    }
+
+    // The tile of the selected game, with the keyboard on it. It is brought into view first, the least way: one far down
+    // the grid has not been made yet.
+    void ShowSelected()
+    {
+        if (ViewModel.Selected is { } game)
         {
-            if (ViewModel.Selected is { } game)
-            {
-                GamesGrid.UpdateLayout();
-                GamesGrid.ScrollIntoView(game);
-                GamesGrid.UpdateLayout();
-            }
-            FocusSelected();
+            GamesGrid.UpdateLayout();
+            GamesGrid.ScrollIntoView(game);
+            GamesGrid.UpdateLayout();
         }
+        FocusSelected();
+    }
+
+    // The games that a refresh found gone, among all the games there are.
+    void ShowGone_Click(object sender, RoutedEventArgs e)
+    {
+        Navigation.SelectedItem = LibraryItem;
+        ViewModel.ShowGone();
+        ShowSelected();
     }
 
     // A detail changed on a game's page goes to the library with the game's other details as they are saved; the page

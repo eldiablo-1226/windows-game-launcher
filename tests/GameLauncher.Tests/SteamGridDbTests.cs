@@ -726,7 +726,7 @@ public sealed class SteamGridDbTests : IDisposable
         _steamsCovers = _ => steams.Task; // on its way
         await Pass();
         Find();
-        Assert.Equal([new RefreshResult("Steam", null)], await _library.Refresh());
+        Assert.Null(Assert.Single(await _library.Refresh()).Failure);
         await Pass();
         await Pass();
         Assert.Empty(_web.Sent);

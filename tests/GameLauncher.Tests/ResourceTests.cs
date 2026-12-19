@@ -60,6 +60,20 @@ public sealed class ResourceTests
         }
     }
 
+    // One that did not have the names in it would say that something changed, and not what.
+    [Fact]
+    public void What_a_refresh_changed_is_said_with_its_games_in_both_languages()
+    {
+        foreach (var texts in new[] { English, Russian })
+        {
+            Assert.Contains("{0}", texts.GetValueOrDefault("Refreshed_Came") ?? "");
+            Assert.Contains("{0}", texts.GetValueOrDefault("Refreshed_Gone") ?? "");
+            Assert.Contains("{0}", texts.GetValueOrDefault("Refreshed_AndMore") ?? "");
+            Assert.Contains("{1", texts.GetValueOrDefault("Refreshed_AndMore") ?? "");
+            Assert.Contains("{0}", texts.GetValueOrDefault("Refreshed_NoChanges") ?? "");
+        }
+    }
+
     [Fact]
     public void The_Steam_store_is_asked_in_the_language_of_the_texts()
     {

@@ -165,7 +165,9 @@
                     <CommandBar x:Name="Commands" Grid.Row="1" HorizontalAlignment="Left" Margin="-4,0,24,0"
                                 DefaultLabelPosition="Right">
                         <AppBarButton x:Uid="AddGameButton" Icon="Add" Click="AddGame_Click" />
-                        <AppBarButton x:Uid="RefreshButton" Icon="Refresh" Command="{x:Bind ViewModel.RefreshCommand}" />
+                        <!-- Disabled while it looks; the keyboard stays on it all the same. -->
+                        <AppBarButton x:Uid="RefreshButton" Icon="Refresh" Command="{x:Bind ViewModel.RefreshCommand}"
+                                      AllowFocusWhenDisabled="True" />
                         <!-- The items are Core's SortOrder by name. Not shown in the recent view, which has an order of
                              its own. -->
                         <AppBarButton x:Name="SortButton" x:Uid="SortButton" Icon="Sort">
@@ -204,7 +206,19 @@
                             </InfoBar.ActionButton>
                         </InfoBar>
                         <InfoBar Severity="Warning" Message="{x:Bind ViewModel.RefreshFailures, Mode=OneWay}"
-                                 IsOpen="{x:Bind ViewModel.RefreshFailed, Mode=TwoWay}" Closed="Bar_Closed" />
+                                 IsOpen="{x:Bind ViewModel.RefreshFailed, Mode=TwoWay}" Closed="Bar_Closed">
+                            <InfoBar.ActionButton>
+                                <HyperlinkButton x:Uid="OpenLogFolderLink" Click="OpenLogFolder_Click" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
+                        <!-- What a refresh changed. The games that are gone are out of the grid, and the link leads to them. -->
+                        <InfoBar Message="{x:Bind ViewModel.RefreshNews, Mode=OneWay}"
+                                 IsOpen="{x:Bind ViewModel.HasRefreshNews, Mode=TwoWay}" Closed="Bar_Closed">
+                            <InfoBar.ActionButton>
+                                <HyperlinkButton x:Uid="ShowGoneLink" Click="ShowGone_Click"
+                                                 Visibility="{x:Bind ViewModel.SomeGone, Mode=OneWay}" />
+                            </InfoBar.ActionButton>
+                        </InfoBar>
                         <!-- An online source that stopped for the run, one line per source. A game's page has a bar
                              bound to the same state: closing either closes both. -->
                         <InfoBar Severity="Warning" Message="{x:Bind ViewModel.OnlineFailures, Mode=OneWay}"

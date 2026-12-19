@@ -176,6 +176,11 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="SearchBox.PlaceholderText" xml:space="preserve"><value>Поиск</value></data>
   <data name="SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Поиск игр</value></data>
   <data name="GameCount" xml:space="preserve"><value>Игр: {0:N0}</value></data>
+  <data name="Refreshed_NoChanges" xml:space="preserve"><value>{0} · без изменений</value></data>
+  <data name="Refreshed_Came" xml:space="preserve"><value>Теперь установлено: {0}</value></data>
+  <data name="Refreshed_Gone" xml:space="preserve"><value>Больше не установлено: {0}</value></data>
+  <data name="Refreshed_AndMore" xml:space="preserve"><value>{0} и ещё {1:N0}</value></data>
+  <data name="ShowGoneLink.Content" xml:space="preserve"><value>Показать неустановленные</value></data>
   <data name="SortButton.Label" xml:space="preserve"><value>Сортировка</value></data>
   <data name="SortByName.Text" xml:space="preserve"><value>По названию</value></data>
   <data name="SortByLastPlayed.Text" xml:space="preserve"><value>По последнему запуску</value></data>

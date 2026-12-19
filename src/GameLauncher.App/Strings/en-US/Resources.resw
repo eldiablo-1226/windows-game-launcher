@@ -176,6 +176,11 @@ Logs: {1}</value></data>
   <data name="SearchBox.PlaceholderText" xml:space="preserve"><value>Search</value></data>
   <data name="SearchBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search games</value></data>
   <data name="GameCount" xml:space="preserve"><value>Games: {0:N0}</value></data>
+  <data name="Refreshed_NoChanges" xml:space="preserve"><value>{0} · no changes</value></data>
+  <data name="Refreshed_Came" xml:space="preserve"><value>Now installed: {0}</value></data>
+  <data name="Refreshed_Gone" xml:space="preserve"><value>No longer installed: {0}</value></data>
+  <data name="Refreshed_AndMore" xml:space="preserve"><value>{0} and {1:N0} more</value></data>
+  <data name="ShowGoneLink.Content" xml:space="preserve"><value>Show not installed</value></data>
   <data name="SortButton.Label" xml:space="preserve"><value>Sort</value></data>
   <data name="SortByName.Text" xml:space="preserve"><value>By name</value></data>
   <data name="SortByLastPlayed.Text" xml:space="preserve"><value>By last played</value></data>

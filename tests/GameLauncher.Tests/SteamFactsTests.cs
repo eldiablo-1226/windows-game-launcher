@@ -539,7 +539,7 @@ public sealed class SteamFactsTests : IDisposable
 
     static Pair At(string key, string moment) => (key, (int)DateTimeOffset.Parse(moment).ToUnixTimeSeconds());
 
-    async Task Refresh() => Assert.Equal([new RefreshResult("Steam", null)], await _library.Refresh());
+    async Task Refresh() => Assert.Null(Assert.Single(await _library.Refresh()).Failure);
 
     // A game of the library, installed or not.
     Game The(string name) => _library.GetGames(includeNotInstalled: true).Single(game => game.Name == name);

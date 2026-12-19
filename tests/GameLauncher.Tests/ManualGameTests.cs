@@ -168,7 +168,7 @@ public sealed class ManualGameTests : IDisposable
     {
         SteamTests.WriteLibraryFoldersOf(Steam, Steam);
         SteamTests.WriteManifest(Steam, 990000010, "Made-up Steam Game");
-        Assert.Equal([new RefreshResult("Steam", null)], await _library.Refresh());
+        Assert.Null(Assert.Single(await _library.Refresh()).Failure);
         var steam = All().Single();
         Assert.Null(steam.Manual);
 

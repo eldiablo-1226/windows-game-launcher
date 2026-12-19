@@ -42,7 +42,8 @@ public sealed class SteamTests : IDisposable
         return library;
     }
 
-    static readonly RefreshResult[] SteamRefreshed = [new("Steam", null)];
+    static void AssertRefreshed(IReadOnlyList<RefreshResult> results) =>
+        Assert.Equal([("Steam", null)], results.Select(result => (result.Source, result.Failure)));
 
     static IEnumerable<string> Names(Library library) => library.GetGames().Select(game => game.Name);
 
@@ -60,7 +61,7 @@ public sealed class SteamTests : IDisposable
 
         var results = await library.Refresh();
 
-        Assert.Equal(SteamRefreshed, results);
+        AssertRefreshed(results);
         Assert.Equal(["Lantern Tides", "Сад \"Полдень\": Remastered"], Names(library));
 
         // They are part of the library from then on: there when it is opened again, before any refresh.
@@ -140,7 +141,7 @@ public sealed class SteamTests : IDisposable
             (990000090, "Tool")); // known to Steam, not installed
         var library = Open();
 
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
 
         Assert.Equal(["Lantern Tides", "Pixel Easel"], Names(library).Order());
     }
@@ -156,7 +157,7 @@ public sealed class SteamTests : IDisposable
         File.WriteAllText(Path.Combine(Steam, "appcache", "appinfo.vdf"), "A layout no launcher has seen yet.");
         var library = Open();
 
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
 
         // What nothing says is a tool is listed rather than lost; the log says why.
         Assert.Equal(["Lantern Tides", "Tin Runtime 3.0"], Names(library).Order());
@@ -178,7 +179,7 @@ public sealed class SteamTests : IDisposable
         File.WriteAllText(Path.Combine(Steam, "steamapps", "appmanifest_990000020.acf"), corrupt);
         var library = Open();
 
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
 
         Assert.Equal(["Lantern Tides", "Quiet Meridian"], Names(library).Order());
         Assert.Contains("appmanifest_990000020.acf", File.ReadAllText(Assert.Single(Directory.GetFiles(library.LogFolder))));
@@ -217,7 +218,7 @@ public sealed class SteamTests : IDisposable
         _time.Advance(Library.IntegrationTimeout);
         var results = await refresh;
 
-        Assert.Equal([new("Steam", null), new("Stuck", RefreshFailure.TimedOut)], results);
+        Assert.Equal([("Steam", null), ("Stuck", RefreshFailure.TimedOut)], results.Select(result => (result.Source, result.Failure)));
         Assert.Equal(["Lantern Tides"], Names(library));
     }
 
@@ -226,7 +227,7 @@ public sealed class SteamTests : IDisposable
     {
         var library = Open(); // nothing was written: the Steam folder does not exist
 
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
 
         Assert.Empty(library.GetGames());
         AssertManualGamesWork(library);
@@ -257,7 +258,7 @@ public sealed class SteamTests : IDisposable
 
         library.SteamFolderOverride = Unusual;
 
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
         Assert.Equal(["Paper Comet"], Names(library));
         // Detection goes on finding what it finds; it is just not asked.
         Assert.Equal(Unusual, library.SteamFolderOverride);
@@ -277,7 +278,7 @@ public sealed class SteamTests : IDisposable
         library.SteamFolderOverride = null;
 
         Assert.Null(library.SteamFolderOverride);
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
         // The game of the folder that is no longer asked stays in the library: a refresh removes nothing. The Steam
         // asked now does not have it, so it is not installed as far as the launcher can tell.
         Assert.Equal(["Lantern Tides"], Names(library));
@@ -339,13 +340,13 @@ public sealed class SteamTests : IDisposable
         library.SteamFolderOverride = Directory.CreateDirectory(Path.Combine(_root, "SteamLibrary", "steamapps")).Parent!.FullName;
 
         Assert.False(library.SteamFound);
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
         Assert.Empty(library.GetGames());
 
         // And one that is not there at all.
         library.SteamFolderOverride = Path.Combine(_root, "Drive that is not connected", "Steam");
         Assert.False(library.SteamFound);
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
 
         library.SteamFolderOverride = null;
         Assert.True(library.SteamFound);
@@ -368,7 +369,7 @@ public sealed class SteamTests : IDisposable
         WriteLibraryFolders(Steam); // Steam, with no game installed
         var library = Open();
 
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
 
         Assert.True(library.SteamFound);
         Assert.Equal(Steam, library.SteamFolder);
@@ -381,7 +382,7 @@ public sealed class SteamTests : IDisposable
     {
         var library = Open(); // detection names a folder that has no Steam in it
 
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
 
         Assert.False(library.SteamFound);
         Assert.Equal(Steam, library.SteamFolder);
@@ -398,7 +399,7 @@ public sealed class SteamTests : IDisposable
 
         library.SteamFolderOverride = chosen;
 
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
         Assert.False(library.SteamFound);
         Assert.Equal(chosen, library.SteamFolder);
         Assert.Equal(chosen, library.SteamFolderOverride);
@@ -433,7 +434,7 @@ public sealed class SteamTests : IDisposable
         var changes = 0;
         library.Changed += () => Interlocked.Increment(ref changes);
 
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
         var games = await WithCovers(library);
 
         Assert.All(games, game =>
@@ -476,7 +477,7 @@ public sealed class SteamTests : IDisposable
         var library = Open();
 
         // Finding the games does not wait for their covers.
-        Assert.Equal(SteamRefreshed, await library.Refresh().WaitAsync(TimeSpan.FromSeconds(15)));
+        AssertRefreshed(await library.Refresh().WaitAsync(TimeSpan.FromSeconds(15)));
         Assert.Equal(["Lantern Tides", "Paper Comet"], Names(library));
         Assert.All(library.GetGames(), game => Assert.Null(game.Cover));
 
@@ -507,7 +508,7 @@ public sealed class SteamTests : IDisposable
         var changes = 0;
         library.Changed += () => Interlocked.Increment(ref changes);
 
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
         await Eventually(() => LogOf(library).Contains("\"Lantern Tides\" has no cover")); // tried, and given up
 
         var game = Assert.Single(library.GetGames());
@@ -519,7 +520,7 @@ public sealed class SteamTests : IDisposable
         // The next refresh tries again, and this time the network has it.
         var picture = CoverTests.Png(30, 45);
         _network = _ => Task.FromResult(picture);
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
 
         Assert.Equal(picture, File.ReadAllBytes((await WithCovers(library)).Single().Cover!));
         Assert.Equal(2, Asked().Count);
@@ -839,7 +840,7 @@ public sealed class SteamTests : IDisposable
         library.Changed += () => Interlocked.Increment(ref changes);
 
         Uninstall(Steam, 990000010);
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
 
         // The same game, with its time, its last session and its cover: only no longer installed.
         var kept = library.GetGames(includeNotInstalled: true).Single();
@@ -850,6 +851,59 @@ public sealed class SteamTests : IDisposable
 
         library.Dispose();
         Assert.Equal(kept, Open().GetGames(includeNotInstalled: true).Single());
+    }
+
+    // A game that is gone leaves the default view, and the player is told which: nothing else would say so.
+    [Fact]
+    public async Task A_refresh_names_the_games_that_came_and_the_ones_that_are_no_longer_installed()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Paper Comet 10");
+        WriteManifest(Steam, 990000020, "Lantern Tides");
+        WriteManifest(Steam, 990000030, "Paper Comet 2");
+        var library = Open();
+        await Refreshed(came: ["Lantern Tides", "Paper Comet 2", "Paper Comet 10"], gone: []); // in the library's order
+
+        // The same games, one of them by another name.
+        WriteManifest(Steam, 990000020, "Lantern Tides: Remastered");
+        await Refreshed(came: [], gone: []);
+
+        foreach (var id in new[] { 990000010, 990000020, 990000030 }) Uninstall(Steam, id);
+        await Refreshed(came: [], gone: ["Lantern Tides: Remastered", "Paper Comet 2", "Paper Comet 10"]);
+
+        // One is installed again; the others were gone already, and are not named a second time.
+        WriteManifest(Steam, 990000010, "Paper Comet 10");
+        await Refreshed(came: ["Paper Comet 10"], gone: []);
+
+        async Task Refreshed(string[] came, string[] gone)
+        {
+            var result = Assert.Single(await library.Refresh());
+            Assert.Null(result.Failure);
+            Assert.Equal(came, result.Came);
+            Assert.Equal(gone, result.Gone);
+        }
+    }
+
+    // A bar over the library is no place for the name of a game the player put out of sight.
+    [Fact]
+    public async Task A_refresh_does_not_name_a_hidden_game()
+    {
+        WriteLibraryFolders(Steam);
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, 990000020, "Paper Comet");
+        var library = Open();
+        await library.Refresh();
+        library.SetHidden(library.GetGames().Single(game => game.Name == "Lantern Tides"), true);
+
+        Uninstall(Steam, 990000010);
+        Uninstall(Steam, 990000020);
+        Assert.Equal(["Paper Comet"], Assert.Single(await library.Refresh()).Gone);
+        Assert.False(library.GetGames(includeNotInstalled: true, view: View.Hidden).Single().Installed);
+
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        WriteManifest(Steam, 990000020, "Paper Comet");
+        Assert.Equal(["Paper Comet"], Assert.Single(await library.Refresh()).Came);
+        Assert.True(library.GetGames(view: View.Hidden).Single().Installed);
     }
 
     [Fact]
@@ -887,7 +941,7 @@ public sealed class SteamTests : IDisposable
         await library.Refresh();
 
         WriteManifest(Steam, 990000010, "Lantern Tides");
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
 
         Assert.Equal(played, library.GetGames().Single()); // the same id, time, last session and cover
         Assert.Equal(cover, File.ReadAllBytes(played.Cover!));
@@ -980,7 +1034,7 @@ public sealed class SteamTests : IDisposable
         if (how == "Steam's folder is gone") Directory.Delete(Steam, recursive: true);
         else library.SteamFolderOverride = Directory.CreateDirectory(Path.Combine(_root, "Not Steam")).FullName;
 
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
         Assert.False(library.SteamFound);
         Assert.Equal(["Lantern Tides"], Names(library));
         Assert.Equal(["Lantern Tides", "Paper Comet"], AllNames(library));
@@ -1005,7 +1059,7 @@ public sealed class SteamTests : IDisposable
         Directory.Move(OtherDrive, unplugged);
         Uninstall(Steam, 990000020); // meanwhile, on the drive that is there
 
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
         Assert.Equal(["Lantern Tides", "Quiet Meridian"], Names(library));
         Assert.Equal(["Lantern Tides", "Paper Comet", "Quiet Meridian", "Salt Atlas"], AllNames(library));
         Assert.Contains("its games keep their state", LogOf(library));
@@ -1035,7 +1089,7 @@ public sealed class SteamTests : IDisposable
         {
             WriteManifest(Steam, 990000010, "Lantern Tides", stateFlags: state);
             WriteManifest(Steam, 990000020, "Paper Comet", stateFlags: state);
-            Assert.Equal(SteamRefreshed, await library.Refresh());
+            AssertRefreshed(await library.Refresh());
 
             Assert.Equal(["Lantern Tides"], Names(library)); // played yesterday, and still on the grid
             Assert.Equal(["Lantern Tides", "Paper Comet"], AllNames(library));
@@ -1070,7 +1124,7 @@ public sealed class SteamTests : IDisposable
         File.WriteAllText(Path.Combine(Steam, "steamapps", "appmanifest_990000020.acf"),
             "\"AppState\"\n{\n\t\"appid\"\t\t\"990000020\"\n\t\"name\"\t\t\"Paper Co");
         Uninstall(OtherDrive, 990000030); // the other folder was read in full
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
 
         Assert.Equal(["Lantern Tides", "Paper Comet"], Names(library));
     }
@@ -1090,7 +1144,7 @@ public sealed class SteamTests : IDisposable
         var tool = library.GetGames().Single(game => game.Name == "Tin Runtime 3.0");
 
         WriteAppCache((990000010, "Game"), (990000030, "Tool"));
-        Assert.Equal(SteamRefreshed, await library.Refresh());
+        AssertRefreshed(await library.Refresh());
 
         Assert.Equal(["Lantern Tides"], Names(library));
         Assert.Equal(tool with { Installed = false }, library.GetGames(includeNotInstalled: true).Single(game => game.Id == tool.Id));

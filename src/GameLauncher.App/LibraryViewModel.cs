@@ -226,6 +226,21 @@ public sealed partial class LibraryViewModel : ObservableObject
     public partial bool RefreshFailed { get; set; }
 
     /// <summary>
+    /// What the last refresh changed, a line for the games that are installed now and one for those that are no longer;
+    /// empty when it changed neither.
+    /// </summary>
+    [ObservableProperty]
+    public partial string RefreshNews { get; private set; } = "";
+
+    /// <summary>Whether <see cref="RefreshNews"/> is on screen. The player can close it.</summary>
+    [ObservableProperty]
+    public partial bool HasRefreshNews { get; set; }
+
+    /// <summary>Whether <see cref="RefreshNews"/> has games that are no longer installed, to be shown on request.</summary>
+    [ObservableProperty]
+    public partial bool SomeGone { get; private set; }
+
+    /// <summary>
     /// Which online sources stopped for this run, and why, one line per source: the ones that stopped since the
     /// player last closed the notice, or saved or removed the key of theirs.
     /// </summary>
@@ -512,12 +527,13 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     /// <summary>
     /// Looks in the background for the games that are installed now: at start, and when the player asks. New games
-    /// reach the grid through the library's change notification. The command cannot run twice at once, which is
-    /// what disables its button meanwhile.
+    /// reach the grid through the library's change notification, and are named then, as are the ones that are gone
+    /// (<see cref="RefreshNews"/>). The command cannot run twice at once, which is what disables its button meanwhile.
     /// </summary>
     [RelayCommand]
     async Task Refresh()
     {
+        (CountText, HasRefreshNews) = (Count(), false); // what is there was said of the refresh before
         var results = await _library.Refresh();
         if (_closed) return;
         RefreshFailures = string.Join(Environment.NewLine,
@@ -525,8 +541,38 @@ public sealed partial class LibraryViewModel : ObservableObject
             where result.Failure is not null
             select string.Format(Strings.GetString($"RefreshFailed_{result.Failure}"), result.Source));
         RefreshFailed = RefreshFailures != "";
+        // The first one, at start, is not asked for by the player: that it finds the whole library, or what was installed
+        // since the last run, is no news, and that it finds nothing goes without saying.
+        IReadOnlyList<string> came = _looked ? [.. results.SelectMany(result => result.Came)] : [];
+        _gone = [.. results.SelectMany(result => result.Gone)];
+        SomeGone = _gone.Count > 0;
+        RefreshNews = string.Join(Environment.NewLine,
+            new[] { News("Refreshed_Came", came), News("Refreshed_Gone", _gone) }.Where(line => line is not null));
+        HasRefreshNews = RefreshNews != "";
+        if (_looked && !RefreshFailed && !HasRefreshNews) CountText = string.Format(Strings.GetString("Refreshed_NoChanges"), Count());
         _looked = true;
         ShowEmptyState(); // what was found reached the grid through Changed; what was not is said now
+
+        // The games by their names, the first five of them. No line for no games.
+        static string? News(string line, IReadOnlyList<string> games)
+        {
+            if (games.Count == 0) return null;
+            var names = string.Join(", ", games.Take(5));
+            if (games.Count > 5) names = string.Format(Strings.GetString("Refreshed_AndMore"), names, games.Count - 5);
+            return string.Format(Strings.GetString(line), names);
+        }
+    }
+
+    IReadOnlyList<string> _gone = []; // the names of the games RefreshNews says are no longer installed
+
+    /// <summary>
+    /// Shows the games that <see cref="RefreshNews"/> says are gone, among all the others of the view: the first of them is
+    /// selected, and the news has been read.
+    /// </summary>
+    public void ShowGone()
+    {
+        (Search, Genre, ShowNotInstalled, HasRefreshNews) = ("", null, true, false);
+        Selected = Games.FirstOrDefault(game => !game.Installed && _gone.Contains(game.Name));
     }
 
     /// <summary>
