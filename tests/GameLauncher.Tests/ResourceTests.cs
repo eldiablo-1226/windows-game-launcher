@@ -99,6 +99,25 @@ public sealed class ResourceTests
         }
     }
 
+    // Whoever speaks to the computer says the word on the button. An item of the rail shows it on a label of its own.
+    [Fact]
+    public void What_a_control_is_called_has_the_words_it_shows()
+    {
+        const string name = ".[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name";
+        foreach (var texts in new[] { English, Russian })
+        {
+            Assert.All(texts.Where(text => text.Key.EndsWith(name)), text =>
+            {
+                var control = text.Key[..^name.Length].Replace("NavItem", "NavLabel");
+                foreach (var shown in new[] { ".Content", ".Label", ".Text", ".Header" })
+                {
+                    if (texts.GetValueOrDefault(control + shown) is { } words)
+                        Assert.Contains(words, text.Value, StringComparison.OrdinalIgnoreCase);
+                }
+            });
+        }
+    }
+
     [Fact]
     public void The_Steam_store_is_asked_in_the_language_of_the_texts()
     {

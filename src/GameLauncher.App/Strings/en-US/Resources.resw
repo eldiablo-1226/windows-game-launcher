@@ -20,7 +20,7 @@
   <data name="SteamNavItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Steam</value></data>
   <data name="SteamNavLabel.Text" xml:space="preserve"><value>Steam</value></data>
   <data name="ManualNavItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Added manually</value></data>
-  <data name="ManualNavLabel.Text" xml:space="preserve"><value>Manual</value></data>
+  <data name="ManualNavLabel.Text" xml:space="preserve"><value>Added</value></data>
   <data name="HiddenNavItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Hidden</value></data>
   <data name="HiddenNavLabel.Text" xml:space="preserve"><value>Hidden</value></data>
   <data name="SettingsNavItem.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Settings</value></data>
@@ -32,6 +32,7 @@
   <data name="ViewTitle_Manual" xml:space="preserve"><value>Added manually</value></data>
   <data name="ViewTitle_Hidden" xml:space="preserve"><value>Hidden</value></data>
   <data name="AddGameButton.Label" xml:space="preserve"><value>Add game</value></data>
+  <data name="AddGameButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Choose a program, or drag it or a shortcut to it into the window</value></data>
   <data name="AddGameDialog.Title" xml:space="preserve"><value>Add game</value></data>
   <data name="AddGameDialog.PrimaryButtonText" xml:space="preserve"><value>Add</value></data>
   <data name="AddGameDialog.CloseButtonText" xml:space="preserve"><value>Cancel</value></data>
@@ -45,13 +46,13 @@
   <data name="CoverPreview.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Cover preview</value></data>
   <data name="GameExecutableBox.Header" xml:space="preserve"><value>Executable file</value></data>
   <data name="ChooseExecutableButton.Content" xml:space="preserve"><value>Browse</value></data>
-  <data name="ChooseExecutableButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Choose the executable file</value></data>
+  <data name="ChooseExecutableButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Browse for the executable file</value></data>
   <data name="GameArgumentsBox.Header" xml:space="preserve"><value>Launch arguments</value></data>
   <data name="GameArgumentsBox.PlaceholderText" xml:space="preserve"><value>None</value></data>
   <data name="GameWorkingFolderBox.Header" xml:space="preserve"><value>Working folder</value></data>
   <data name="GameWorkingFolderBox.PlaceholderText" xml:space="preserve"><value>The folder of the executable file</value></data>
   <data name="ChooseWorkingFolderButton.Content" xml:space="preserve"><value>Browse</value></data>
-  <data name="ChooseWorkingFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Choose the working folder</value></data>
+  <data name="ChooseWorkingFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Browse for the working folder</value></data>
   <data name="GameFailure_NameMissing" xml:space="preserve"><value>Enter a name.</value></data>
   <data name="GameFailure_WorkingFolderNotFound" xml:space="preserve"><value>This folder was not found. Enter the full path of a folder that exists, or leave the field empty to use the folder of the executable file.</value></data>
   <data name="GameFailure_AlreadyInLibrary" xml:space="preserve"><value>Another game in the library already uses this file.</value></data>
@@ -228,9 +229,9 @@ Logs: {1}</value></data>
   <data name="SteamFolder_NotDetected" xml:space="preserve"><value>Steam was not detected. If it is installed, choose its folder.</value></data>
   <data name="SteamFolder_Chosen" xml:space="preserve"><value>Chosen by you: {0}</value></data>
   <data name="ChooseSteamFolderButton.Content" xml:space="preserve"><value>Choose folder</value></data>
-  <data name="ChooseSteamFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Choose the Steam folder</value></data>
+  <data name="ChooseSteamFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Choose folder where Steam is installed</value></data>
   <data name="ResetSteamFolderButton.Content" xml:space="preserve"><value>Reset</value></data>
-  <data name="ResetSteamFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Go back to the detected Steam folder</value></data>
+  <data name="ResetSteamFolderButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Reset to the detected Steam folder</value></data>
   <data name="SteamFolderLacksSteamBar.Message" xml:space="preserve"><value>Steam was not found in the chosen folder, so Steam games are not refreshed. Choose the folder Steam is installed in: the one that contains steam.exe.</value></data>
   <data name="LanguageHeader.Text" xml:space="preserve"><value>Interface language</value></data>
   <data name="LanguageHint.Text" xml:space="preserve"><value>Takes effect after GameLauncher is restarted.</value></data>
@@ -247,7 +248,7 @@ Logs: {1}</value></data>
   <data name="SteamGridDbHeader.Text" xml:space="preserve"><value>SteamGridDB</value></data>
   <data name="SteamGridDbHint.Text" xml:space="preserve"><value>Covers and background art for games that have none</value></data>
   <data name="SteamGridDbKeyLink.Content" xml:space="preserve"><value>Get a key</value></data>
-  <data name="SteamGridDbKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Get a SteamGridDB API key</value></data>
+  <data name="SteamGridDbKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Get a key for SteamGridDB</value></data>
   <data name="SteamGridDbKeyBox.Header" xml:space="preserve"><value>SteamGridDB API key</value></data>
   <data name="SaveSteamGridDbKeyButton.Content" xml:space="preserve"><value>Save</value></data>
   <data name="SaveSteamGridDbKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Save the SteamGridDB key</value></data>
@@ -256,7 +257,7 @@ Logs: {1}</value></data>
   <data name="RawgHeader.Text" xml:space="preserve"><value>RAWG</value></data>
   <data name="RawgHint.Text" xml:space="preserve"><value>Descriptions, genres, developers and release dates of games that are not from Steam</value></data>
   <data name="RawgKeyLink.Content" xml:space="preserve"><value>Get a key</value></data>
-  <data name="RawgKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Get a RAWG API key</value></data>
+  <data name="RawgKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Get a key for RAWG</value></data>
   <data name="RawgKeyBox.Header" xml:space="preserve"><value>RAWG API key</value></data>
   <data name="SaveRawgKeyButton.Content" xml:space="preserve"><value>Save</value></data>
   <data name="SaveRawgKeyButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Save the RAWG key</value></data>
