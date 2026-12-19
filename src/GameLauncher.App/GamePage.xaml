@@ -217,7 +217,7 @@
                         <Grid Style="{StaticResource Card}" Tag="{x:Bind NameBox}" KeyDown="Row_KeyDown">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="2*" MaxWidth="400" />
+                                <ColumnDefinition Width="2*" MaxWidth="560" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="NameTitle" x:Uid="GameNameTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
@@ -231,7 +231,7 @@
                         <Grid Style="{StaticResource Card}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="2*" MaxWidth="400" />
+                                <ColumnDefinition Width="2*" MaxWidth="560" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Uid="GameCoverTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <Grid Grid.Column="1" ColumnSpacing="12">
@@ -259,7 +259,7 @@
                         <Grid Style="{StaticResource Card}" Tag="{x:Bind ExecutableBox}" KeyDown="Row_KeyDown">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="2*" MaxWidth="400" />
+                                <ColumnDefinition Width="2*" MaxWidth="560" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="ExecutableTitle" x:Uid="GameExecutableTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
@@ -268,7 +268,8 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="ExecutableBox" IsReadOnly="True" AutomationProperties.LabeledBy="{x:Bind ExecutableTitle}" />
+                                    <TextBox x:Name="ExecutableBox" IsReadOnly="True" AutomationProperties.LabeledBy="{x:Bind ExecutableTitle}"
+                                             ToolTipService.ToolTip="{x:Bind local:GamePage.Whole(ExecutableBox.Text), Mode=OneWay}" />
                                     <Button x:Uid="ChooseExecutableButton" Grid.Column="1" Click="ChooseExecutable_Click" />
                                 </Grid>
                                 <TextBlock x:Name="ExecutableError" Style="{StaticResource FieldError}" />
@@ -278,7 +279,7 @@
                         <Grid Style="{StaticResource Card}" Tag="{x:Bind ArgumentsBox}" KeyDown="Row_KeyDown">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="2*" MaxWidth="400" />
+                                <ColumnDefinition Width="2*" MaxWidth="560" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="ArgumentsTitle" x:Uid="GameArgumentsTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <TextBox x:Name="ArgumentsBox" x:Uid="GameArgumentsField" Grid.Column="1" VerticalAlignment="Center"
@@ -289,7 +290,7 @@
                         <Grid Style="{StaticResource Card}" Tag="{x:Bind WorkingFolderBox}" KeyDown="Row_KeyDown">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="2*" MaxWidth="400" />
+                                <ColumnDefinition Width="2*" MaxWidth="560" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="WorkingFolderTitle" x:Uid="GameWorkingFolderTitle" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
@@ -299,7 +300,8 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBox x:Name="WorkingFolderBox" x:Uid="GameWorkingFolderField"
-                                             AutomationProperties.LabeledBy="{x:Bind WorkingFolderTitle}" LostFocus="Field_LostFocus" />
+                                             AutomationProperties.LabeledBy="{x:Bind WorkingFolderTitle}" LostFocus="Field_LostFocus"
+                                             ToolTipService.ToolTip="{x:Bind local:GamePage.Whole(WorkingFolderBox.Text), Mode=OneWay}" />
                                     <Button x:Uid="ChooseWorkingFolderButton" Grid.Column="1" Click="ChooseWorkingFolder_Click" />
                                 </Grid>
                                 <TextBlock x:Name="WorkingFolderError" Style="{StaticResource FieldError}" />

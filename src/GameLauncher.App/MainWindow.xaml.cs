@@ -310,6 +310,13 @@ public sealed partial class MainWindow : Window
             e.Handled = true;
             GoBack();
         };
+        // Esc leads back as well, unless a field of the page has something to put back with it (GamePage's Row_KeyDown).
+        page.KeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Escape) return;
+            e.Handled = true;
+            GoBack();
+        };
         page.FavoriteButton.Click += PageFavorite_Click;
         page.HideButton.Click += PageHide_Click;
         page.RemoveButton.Click += PageRemove_Click;

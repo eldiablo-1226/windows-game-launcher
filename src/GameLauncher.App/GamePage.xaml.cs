@@ -640,13 +640,13 @@ public sealed partial class GamePage : UserControl
 
     void Field_LostFocus(object sender, RoutedEventArgs e) => Commit((TextBox)sender);
 
-    // Enter saves the field at once; Esc puts back what is saved and takes away what was said about it. A row's tag is
-    // its field.
+    // Enter saves the field at once; Esc puts back what is saved and takes away what was said about it. With nothing to put
+    // back, Esc is not the field's, and leads back to the grid (MainWindow.Page). A row's tag is its field.
     void Row_KeyDown(object sender, KeyRoutedEventArgs e)
     {
         var box = (TextBox)((FrameworkElement)sender).Tag;
         if (e.Key == VirtualKey.Enter && ReferenceEquals(e.OriginalSource, box)) Commit(box);
-        else if (e.Key == VirtualKey.Escape) Restore(box);
+        else if (e.Key == VirtualKey.Escape && (box.Text != Saved(box) || ErrorOf(box)?.Visibility == Visibility.Visible)) Restore(box);
         else return;
         e.Handled = true;
     }
