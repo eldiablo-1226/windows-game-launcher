@@ -129,26 +129,8 @@
                     <!-- Where they are, and the space between them, is in the code (PlaceBars, MainWindow.SpaceBars). -->
                     <StackPanel x:Name="Bars">
                         <!-- Why the game did not start, or was not removed; announced as it opens, the keyboard staying
-                             where it is. So are the bars after them. The one plate of a bar that the art shows through is
-                             the one for information, such as that the game is running already: here it is the system's
-                             solid one. -->
-                        <InfoBar x:Name="LaunchFailedBar" x:FieldModifier="internal" Severity="Error">
-                            <InfoBar.Resources>
-                                <ResourceDictionary>
-                                    <ResourceDictionary.ThemeDictionaries>
-                                        <ResourceDictionary x:Key="Default">
-                                            <StaticResource x:Key="InfoBarInformationalSeverityBackgroundBrush"
-                                                            ResourceKey="SystemFillColorSolidAttentionBackgroundBrush" />
-                                        </ResourceDictionary>
-                                        <ResourceDictionary x:Key="Light">
-                                            <StaticResource x:Key="InfoBarInformationalSeverityBackgroundBrush"
-                                                            ResourceKey="SystemFillColorSolidAttentionBackgroundBrush" />
-                                        </ResourceDictionary>
-                                        <ResourceDictionary x:Key="HighContrast" />
-                                    </ResourceDictionary.ThemeDictionaries>
-                                </ResourceDictionary>
-                            </InfoBar.Resources>
-                        </InfoBar>
+                             where it is. So are the bars after them. -->
+                        <InfoBar x:Name="LaunchFailedBar" x:FieldModifier="internal" Severity="Error" />
                         <InfoBar x:Name="RemoveFailedBar" x:FieldModifier="internal" Severity="Warning" />
                         <!-- Why a command on the game's link or data did not get all it was to. -->
                         <InfoBar x:Name="DataFailedBar" x:FieldModifier="internal" Severity="Warning">

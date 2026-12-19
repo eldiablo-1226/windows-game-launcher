@@ -122,9 +122,13 @@
                  contrast they are the window's own colours, solid.
                  The plain brush is the card of a game without a cover, solid, so that nothing behind it shows through. In
                  the light theme it darkens downward, into the shade under the name: on an even light card that shade
-                 would read as a slab. -->
+                 would read as a slab.
+                 The one plate of a bar that what lies under it shows through is the one for information: it is the
+                 system's solid one here, for such a bar lies on a game's art, and over the tiles. -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush"
+                                     Color="{ThemeResource SystemFillColorSolidAttentionBackground}" />
                     <SolidColorBrush x:Key="TilePlainBrush" Color="#333333" />
                     <LinearGradientBrush x:Key="TileStrokeBrush" StartPoint="0,0" EndPoint="0,1">
                         <GradientStop Offset="0" Color="#26FFFFFF" />
@@ -148,6 +152,8 @@
                     <SolidColorBrush x:Key="TileStripTextBrush" Color="#FFFFFFFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush"
+                                     Color="{ThemeResource SystemFillColorSolidAttentionBackground}" />
                     <LinearGradientBrush x:Key="TilePlainBrush" StartPoint="0,0" EndPoint="0,1">
                         <GradientStop Offset="0" Color="#DADADA" />
                         <GradientStop Offset="1" Color="#9A9A9A" />

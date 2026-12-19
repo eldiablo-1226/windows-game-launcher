@@ -105,6 +105,25 @@ public sealed class ViewTests : IDisposable
     }
 
     [Fact]
+    public void Several_games_are_hidden_or_made_favorites_at_once_and_the_others_are_left_as_they_are()
+    {
+        AddManual("Alpha", "Bravo", "Charlie", "Delta");
+
+        _library.SetHidden([The("Alpha"), The("Charlie")], true);
+        _library.SetFavorite([The("Bravo"), The("Charlie")], true);
+
+        Assert.Equal(["Bravo", "Delta"], Names(View.All));
+        Assert.Equal(["Alpha", "Charlie"], Names(View.Hidden));
+        Assert.Equal(["Bravo"], Names(View.Favorites));
+
+        // Taken back, as one change is.
+        Reopen();
+        _library.SetHidden([The("Alpha"), The("Charlie")], false);
+        Assert.Equal(["Alpha", "Bravo", "Charlie", "Delta"], Names(View.All));
+        Assert.Equal(["Bravo", "Charlie"], Names(View.Favorites));
+    }
+
+    [Fact]
     public async Task A_hidden_game_disappears_from_every_view_except_hidden_and_returns_when_unhidden()
     {
         AddManual("Hollow", "Ember");

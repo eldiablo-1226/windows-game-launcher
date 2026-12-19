@@ -1056,18 +1056,30 @@ public sealed partial class Library : IDisposable
     /// Makes the game a favorite, or no longer one. The flag stays through every refresh, while the game is not
     /// installed, and when it is installed again.
     /// </summary>
-    public void SetFavorite(Game game, bool favorite) => SetFlag(game, "favorite", favorite);
+    public void SetFavorite(Game game, bool favorite) => SetFavorite([game], favorite);
+
+    /// <summary>Does for several games at once what <see cref="SetFavorite(Game, bool)"/> does for one.</summary>
+    public void SetFavorite(IReadOnlyCollection<Game> games, bool favorite) => SetFlag(games, "favorite", favorite);
 
     /// <summary>
     /// Hides the game, which then shows in the hidden view only, or brings it back to the others. Kept as
-    /// <see cref="SetFavorite"/> keeps its flag.
+    /// <see cref="SetFavorite(Game, bool)"/> keeps its flag.
     /// </summary>
-    public void SetHidden(Game game, bool hidden) => SetFlag(game, "hidden", hidden);
+    public void SetHidden(Game game, bool hidden) => SetHidden([game], hidden);
 
-    void SetFlag(Game game, string flag, bool on)
+    /// <summary>Does for several games at once what <see cref="SetHidden(Game, bool)"/> does for one.</summary>
+    public void SetHidden(IReadOnlyCollection<Game> games, bool hidden) => SetFlag(games, "hidden", hidden);
+
+    // All of them in one transaction: a thousand are written about as fast as one.
+    void SetFlag(IReadOnlyCollection<Game> games, string flag, bool on)
     {
-        lock (_gate) Execute($"UPDATE games SET {flag} = $on WHERE id = $id", ("$on", on), ("$id", game.Id));
-        Note($"\"{game.Name}\": {flag} {(on ? "set" : "cleared")}.");
+        lock (_gate)
+        {
+            using var transaction = _db.BeginTransaction();
+            foreach (var game in games) Execute($"UPDATE games SET {flag} = $on WHERE id = $id", ("$on", on), ("$id", game.Id));
+            transaction.Commit();
+        }
+        Note($"{string.Join(", ", games.Select(game => $"\"{game.Name}\""))}: {flag} {(on ? "set" : "cleared")}.");
     }
 
     // Makes the cover file of a game added by hand and returns its name; null when the game is left without a

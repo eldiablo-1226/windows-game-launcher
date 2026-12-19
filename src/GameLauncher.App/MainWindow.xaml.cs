@@ -41,6 +41,7 @@ public sealed partial class MainWindow : Window
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall; // the window's buttons as high as the bar
         SetTitleBar(TitleBarArea);
         SpaceBars(Bars);
+        UndoBar.Translation = new(0, 0, 32); // as high over the tiles as its shadow says
         ShowSort();
         // The settings take the place of the library while their item in the rail is the selected one. Any other
         // item is a view of the library. The one that takes the other's place rises into it. A game's page gives way
@@ -48,6 +49,7 @@ public sealed partial class MainWindow : Window
         Navigation.SelectionChanged += (_, e) =>
         {
             var settings = ReferenceEquals(e.SelectedItemContainer, SettingsNavItem);
+            EndChoosing();
             ViewModel.Close();
             if (settings != (SettingsView.Visibility == Visibility.Visible))
                 Motion.Enter(settings ? SettingsView : LibraryView);
@@ -108,10 +110,10 @@ public sealed partial class MainWindow : Window
         };
         ViewModel.AroundLibraryChange = show =>
         {
-            // A refresh may report before the window is shown, when there is no focus to keep.
-            var onTile = Content.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is GridViewItem;
+            var tile = FocusedTile();
+            var at = tile?.Content as Game;
             show();
-            if (onTile) FocusSelected();
+            if (tile is not null) FocusGame(ViewModel.Choosing ? at : ViewModel.Selected);
             // What is so of a game for now is said for as long as it is.
             if (_answered is var (bar, id, holds)
                 && !ViewModel.Games.Append(ViewModel.Opened).Any(game => game?.Id == id && holds(game)))
@@ -119,6 +121,15 @@ public sealed partial class MainWindow : Window
                 bar.IsOpen = false;
                 _answered = null;
             }
+        };
+        ViewModel.Relisted += Rechoose;
+        // Escape ends the choosing of several games, from the tiles and from their commands.
+        LibraryView.KeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Escape || !ViewModel.Choosing) return;
+            e.Handled = true;
+            EndChoosing();
+            FocusSelected();
         };
         // A field still being typed in when the window closes is saved, as Back saves it: before the library closes,
         // whose handler the application adds after this one.
@@ -292,6 +303,13 @@ public sealed partial class MainWindow : Window
         var back = new KeyboardAccelerator { Modifiers = VirtualKeyModifiers.Menu, Key = VirtualKey.Left };
         back.Invoked += Back_Invoked;
         page.KeyboardAccelerators.Add(back);
+        var rename = new KeyboardAccelerator { Key = VirtualKey.F2 };
+        rename.Invoked += (_, e) =>
+        {
+            e.Handled = true;
+            if (ViewModel.Opened is { Manual: not null }) page.Rename();
+        };
+        page.KeyboardAccelerators.Add(rename);
         Views.Children.Add(page);
         page.Play += Launch;
         page.SaveDetails = SaveDetails;
@@ -480,6 +498,7 @@ public sealed partial class MainWindow : Window
     // just added, and of one that did not start. It has Play and whatever there still is to put right.
     void ShowPage(Game game)
     {
+        EndChoosing();
         _gridOffset = ScrollerOf(GamesGrid)?.VerticalOffset ?? 0;
         Page().Open(game, press: null);
         ViewModel.Open(game);
@@ -502,6 +521,7 @@ public sealed partial class MainWindow : Window
     // The games that a refresh found gone, among all the games there are.
     void ShowGone_Click(object sender, RoutedEventArgs e)
     {
+        EndChoosing();
         Navigation.SelectedItem = LibraryItem;
         ViewModel.ShowGone();
         ShowSelected();
@@ -640,14 +660,14 @@ public sealed partial class MainWindow : Window
     void ClearFilter_Click(object sender, RoutedEventArgs e)
     {
         (ViewModel.Search, ViewModel.Genre) = ("", null);
-        ViewModel.Selected = ViewModel.Games.FirstOrDefault();
+        if (!ViewModel.Choosing) ViewModel.Selected = ViewModel.Games.FirstOrDefault();
         FocusSelected();
     }
 
     // The keyboard goes to the games found: to the selected one if it is among them, or else to the first.
     void FocusFound()
     {
-        ViewModel.Selected ??= ViewModel.Games.FirstOrDefault();
+        if (!ViewModel.Choosing) ViewModel.Selected ??= ViewModel.Games.FirstOrDefault();
         FocusSelected();
     }
 
@@ -780,6 +800,7 @@ public sealed partial class MainWindow : Window
         }
         Motion.Track(tile);
         Motion.Present(tile, (Game)args.Item);
+        Mark(tile, (Game)args.Item);
         Motion.Arrive(tile);
         if (ToolTipService.GetToolTip(tile) is not null) return;
         // Heard before the tooltip hears them: it looks whether it has anything to say.
@@ -828,10 +849,15 @@ public sealed partial class MainWindow : Window
 
     // A click, a tap, or Space on a tile opens its game's page, the keyboard on Play; the tile's cover, put at rest,
     // flies into the page. The press that did it may be the first of a double-click, whose second the page hears: it
-    // starts the game.
+    // starts the game. With Ctrl or Shift held it begins the choosing of several games, once the grid is done with it.
     void Games_ItemClick(object sender, ItemClickEventArgs e)
     {
         var game = (Game)e.ClickedItem;
+        if (Held(VirtualKey.Control) || Held(VirtualKey.Shift))
+        {
+            DispatcherQueue.TryEnqueue(() => StartChoosing(game));
+            return;
+        }
         _gridOffset = ScrollerOf(GamesGrid)?.VerticalOffset ?? 0;
         if (GamesGrid.ContainerFromItem(game) is GridViewItem tile) Motion.Settle(tile);
         Motion.CoverFrom(GamesGrid, game);
@@ -890,16 +916,17 @@ public sealed partial class MainWindow : Window
     // sight; unhiding, in the view of hidden games, keeps the page. The keyboard stays on the button.
     void PageFavorite_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.Opened is { } game) ViewModel.SetFavorite(game, !game.Favorite);
+        if (ViewModel.Opened is { } game) SetFavorite([game], !game.Favorite);
     }
 
     void PageHide_Click(object sender, RoutedEventArgs e)
     {
         if (ViewModel.Opened is not { } game) return;
-        ViewModel.SetHidden(game, !game.Hidden);
+        var gone = SetHidden([game], !game.Hidden);
         if (game.Hidden) return; // unhidden
         GoBack();
         AnnounceIfEmpty();
+        Tell(gone);
     }
 
     void PageRemove_Click(object sender, RoutedEventArgs e)
@@ -921,23 +948,237 @@ public sealed partial class MainWindow : Window
     }
 
     // Enter launches the tile the keyboard is on, which becomes the selection: at start the first tile has the focus
-    // and nothing is selected yet. The preview event, so that the grid sees the key whatever the focused tile does
-    // with it; a key held down launches once.
+    // and nothing is selected yet. Delete and F2 are for a game added by hand, as in its menu. The preview event, so that
+    // the grid sees the key whatever the focused tile does with it; a key held down acts once. While several games are
+    // being chosen the keys are the grid's own: Space checks a tile's box, Ctrl+A every one.
     void Games_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key != VirtualKey.Enter || e.KeyStatus.WasKeyDown
+        if (ViewModel.Choosing || e.KeyStatus.WasKeyDown
             || (TileAt(e.OriginalSource)?.Content ?? ViewModel.Selected) is not Game game) return;
+        Action? act = e.Key switch
+        {
+            VirtualKey.Enter => () => Launch(game),
+            VirtualKey.Delete when game.Manual is not null => () => Remove(game),
+            VirtualKey.F2 when game.Manual is not null => () => Rename(game),
+            VirtualKey.A when Held(VirtualKey.Control) => () =>
+            {
+                StartChoosing();
+                GamesGrid.SelectAll();
+            },
+            _ => null,
+        };
+        if (act is null) return;
         e.Handled = true;
         ViewModel.Selected = game;
-        Launch(game);
+        act();
     }
 
-    // The menu opens only over a tile and selects it first, as Explorer does: its commands act on the selection.
+    static bool Held(VirtualKey key) =>
+        InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    // Its page, with the keyboard in its name.
+    void Rename(Game game)
+    {
+        ShowPage(game);
+        GameView.Rename();
+    }
+
+    void Refresh_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
+    {
+        e.Handled = true;
+        if (ViewModel.RefreshCommand.CanExecute(null)) ViewModel.RefreshCommand.Execute(null);
+    }
+
+    // Several games at once. Every tile has a box then, which a click, a tap or Space checks, and a click with Shift held
+    // all those up to it; the commands are the ones for the games chosen. A search, or a change of the library, leaves the
+    // choice as it is, with the games it has left out of the view; another view, a game's page or Escape ends it, as does
+    // a command carried out.
+    readonly Dictionary<long, Game> _chosen = [];
+
+    void Choose_Click(object sender, RoutedEventArgs e) => StartChoosing();
+
+    void StartChoosing(Game? first = null)
+    {
+        var at = first ?? FocusedTile()?.Content as Game ?? ViewModel.Selected;
+        if (!ViewModel.Choosing) ShowChoosing(true);
+        if (first is not null) GamesGrid.SelectedItems.Add(first);
+        FocusGame(at);
+    }
+
+    void StopChoosing_Click(object sender, RoutedEventArgs e)
+    {
+        EndChoosing();
+        FocusSelected();
+    }
+
+    // The selected tile is the one the keyboard was on, or the first of those chosen.
+    void EndChoosing()
+    {
+        if (!ViewModel.Choosing) return;
+        var at = FocusedTile()?.Content as Game ?? _chosen.Values.FirstOrDefault();
+        ShowChoosing(false);
+        ViewModel.Selected = ViewModel.Games.FirstOrDefault(game => game.Id == at?.Id);
+    }
+
+    void ShowChoosing(bool on)
+    {
+        _chosen.Clear();
+        (ViewModel.Choosing, Motion.Still) = (on, on);
+        GamesGrid.SelectedItem = null; // the tile that the keyboard comes back to is no choice of the player's
+        GamesGrid.SelectionMode = on ? ListViewSelectionMode.Multiple : ListViewSelectionMode.Single;
+        GamesGrid.IsItemClickEnabled = !on;
+        Commands.Visibility = LibraryViewModel.Shown(on);
+        ChosenCommands.Visibility = LibraryViewModel.Shown(!on);
+        if (on) foreach (var tile in Tiles) Motion.Settle(tile);
+        ShowChosen();
+    }
+
+    void Games_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!ViewModel.Choosing || ViewModel.Relisting) return;
+        foreach (Game game in e.RemovedItems) _chosen.Remove(game.Id);
+        foreach (Game game in e.AddedItems) _chosen[game.Id] = game;
+        ShowChosen();
+    }
+
+    // The tiles that have come back, or have been made anew, are chosen as their games are.
+    void Rechoose()
+    {
+        if (!ViewModel.Choosing) return;
+        var still = GamesGrid.SelectedItems.Cast<Game>().ToHashSet();
+        foreach (var game in ViewModel.Games)
+        {
+            if (!_chosen.ContainsKey(game.Id)) continue;
+            _chosen[game.Id] = game; // as it is now
+            if (!still.Contains(game)) GamesGrid.SelectedItems.Add(game);
+        }
+        ShowChosen();
+    }
+
+    // The count, the words of the commands and the boxes, as the choice is now.
+    void ShowChosen()
+    {
+        ViewModel.Chosen = _chosen.Count;
+        foreach (var tile in Tiles) Mark(tile, tile.Content as Game);
+        var (favorites, hidden) = (AllFavorites, ViewModel.View == View.Hidden);
+        ChosenFavoriteButton.Label = _strings.GetString(favorites ? "RemoveFavoriteMenuItem/Text" : "AddFavoriteMenuItem/Text");
+        ChosenFavoriteIcon.Glyph = favorites ? "\uE8D9" : "\uE734";
+        ChosenHideButton.Label = _strings.GetString(hidden ? "UnhideMenuItem/Text" : "HideMenuItem/Text");
+        ChosenHideIcon.Glyph = hidden ? "\uE7B3" : "\uED1A";
+        ChosenFavoriteButton.IsEnabled = ChosenHideButton.IsEnabled = _chosen.Count > 0;
+    }
+
+    bool AllFavorites => _chosen.Count > 0 && _chosen.Values.All(game => game.Favorite);
+
+    IEnumerable<GridViewItem> Tiles => GamesGrid.ItemsPanelRoot?.Children.OfType<GridViewItem>() ?? [];
+
+    // A tile's box, and the frame of one that is chosen, made the first time the tile needs them; its star goes below.
+    void Mark(GridViewItem tile, Game? game)
+    {
+        if (tile.ContentTemplateRoot is not Panel root) return;
+        if (root.Children.Count == 1)
+        {
+            if (!ViewModel.Choosing) return;
+            root.Children.Add((UIElement)((DataTemplate)GamesGrid.Resources["ChoiceMark"]).LoadContent());
+        }
+        var mark = (Panel)root.Children[1];
+        var chosen = game is not null && _chosen.ContainsKey(game.Id);
+        mark.Visibility = LibraryViewModel.Shown(!ViewModel.Choosing);
+        mark.Children[0].Visibility = LibraryViewModel.Shown(chosen);
+        mark.Children[1].Visibility = LibraryViewModel.Shown(!chosen);
+        if (root.FindName("StarOnTile") is FrameworkElement star) star.Margin = new(6, ViewModel.Choosing ? 34 : 6, 6, 6);
+    }
+
+    void ChooseAll_Click(object sender, RoutedEventArgs e) => GamesGrid.SelectAll();
+
+    void ChosenFavorite_Click(object sender, RoutedEventArgs e)
+    {
+        var (games, favorite) = (_chosen.Values.ToList(), !AllFavorites);
+        EndChoosing();
+        Organize(() => SetFavorite(games, favorite));
+    }
+
+    void ChosenHide_Click(object sender, RoutedEventArgs e)
+    {
+        var games = _chosen.Values.ToList();
+        EndChoosing();
+        Organize(() => SetHidden(games, ViewModel.View != View.Hidden));
+    }
+
+    // What the player makes of games, favorites or not, hidden or not, can be taken back: the last of it, by Ctrl+Z at any
+    // time, and by a button where the games have left the view.
+    Action? _undo;
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? _undoTime;
+
+    string? SetFavorite(IReadOnlyList<Game> games, bool on) =>
+        Change([.. games.Where(game => game.Favorite != on)], on, ViewModel.SetFavorite, "Unfavorite");
+
+    string? SetHidden(IReadOnlyList<Game> games, bool on) => Change(games, on, ViewModel.SetHidden, on ? "Hide" : "Unhide");
+
+    // Returns what there is to tell (Tell): nothing while every game is still there to be seen.
+    string? Change(IReadOnlyList<Game> games, bool on, Action<IReadOnlyList<Game>, bool> set, string name)
+    {
+        if (games.Count == 0) return null;
+        set(games, on);
+        _undo = () =>
+        {
+            set(games, !on);
+            ViewModel.Selected = ViewModel.Games.FirstOrDefault(game => game.Id == games[0].Id) ?? ViewModel.Selected;
+        };
+        UndoBar.IsOpen = false; // it told of the change before
+        _undoTime?.Stop();
+        var shown = ViewModel.Games.Select(game => game.Id).ToHashSet();
+        return games.All(game => shown.Contains(game.Id)) ? null
+            : games.Count == 1 ? string.Format(_strings.GetString($"{name}Done"), games[0].Name)
+            : string.Format(_strings.GetString($"{name}Done_Several"), games.Count);
+    }
+
+    // Ten seconds, and as long again once the pointer or the keyboard has left it.
+    void Tell(string? gone)
+    {
+        if (gone is null) return;
+        if (_undoTime is null)
+        {
+            _undoTime = DispatcherQueue.CreateTimer();
+            (_undoTime.Interval, _undoTime.IsRepeating) = (TimeSpan.FromSeconds(10), false);
+            _undoTime.Tick += (_, _) => UndoBar.IsOpen = false;
+        }
+        UndoBar.Message = gone;
+        UndoBar.IsOpen = true;
+        _undoTime.Start();
+    }
+
+    void UndoBar_Held(object sender, RoutedEventArgs e) => _undoTime?.Stop();
+
+    void UndoBar_LetGo(object sender, RoutedEventArgs e) => _undoTime?.Start();
+
+    void Undo_Click(object sender, RoutedEventArgs e) => TakeBack();
+
+    // In a field Ctrl+Z is the field's.
+    void Undo_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
+    {
+        if (FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox) return;
+        e.Handled = true;
+        TakeBack();
+    }
+
+    void TakeBack()
+    {
+        if (_undo is not { } undo) return;
+        _undo = null;
+        UndoBar.IsOpen = false;
+        EndChoosing();
+        undo();
+        if (ViewModel.Opened is null && LibraryView.Visibility == Visibility.Visible) ShowSelected();
+    }
+
+    // The menu opens only over a tile and selects it first, as Explorer does: its commands act on that game.
     // The keyboard opens it too (the menu key, Shift+F10), over the focused tile.
     void Games_ContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
         if (TileAt(e.OriginalSource) is not { } tile) return;
         e.Handled = true;
+        if (ViewModel.Choosing) return; // the commands for the games chosen are over the grid
         var game = (Game)tile.Content;
         ViewModel.Selected = game;
         PlayItem.IsEnabled = game.RunState == RunState.NotRunning;
@@ -947,7 +1188,7 @@ public sealed partial class MainWindow : Window
         RemoveFavoriteItem.Visibility = game.Favorite ? Visibility.Visible : Visibility.Collapsed;
         HideItem.Visibility = game.Hidden ? Visibility.Collapsed : Visibility.Visible;
         UnhideItem.Visibility = game.Hidden ? Visibility.Visible : Visibility.Collapsed;
-        ManualSeparator.Visibility = RemoveItem.Visibility =
+        ManualSeparator.Visibility = RenameItem.Visibility = RemoveItem.Visibility =
             game.Manual is null ? Visibility.Collapsed : Visibility.Visible;
         var options = new FlyoutShowOptions();
         if (e.TryGetPosition(tile, out var point)) options.Position = point;
@@ -966,13 +1207,15 @@ public sealed partial class MainWindow : Window
 
     void Play_Click(object sender, RoutedEventArgs e) => AfterMenu(Launch);
 
-    void AddFavorite_Click(object sender, RoutedEventArgs e) => AfterMenu(game => Organize(() => ViewModel.SetFavorite(game, true)));
+    void AddFavorite_Click(object sender, RoutedEventArgs e) => AfterMenu(game => Organize(() => SetFavorite([game], true)));
 
-    void RemoveFavorite_Click(object sender, RoutedEventArgs e) => AfterMenu(game => Organize(() => ViewModel.SetFavorite(game, false)));
+    void RemoveFavorite_Click(object sender, RoutedEventArgs e) => AfterMenu(game => Organize(() => SetFavorite([game], false)));
 
-    void Hide_Click(object sender, RoutedEventArgs e) => AfterMenu(game => Organize(() => ViewModel.SetHidden(game, true)));
+    void Hide_Click(object sender, RoutedEventArgs e) => AfterMenu(game => Organize(() => SetHidden([game], true)));
 
-    void Unhide_Click(object sender, RoutedEventArgs e) => AfterMenu(game => Organize(() => ViewModel.SetHidden(game, false)));
+    void Unhide_Click(object sender, RoutedEventArgs e) => AfterMenu(game => Organize(() => SetHidden([game], false)));
+
+    void Rename_Click(object sender, RoutedEventArgs e) => AfterMenu(Rename);
 
     void Remove_Click(object sender, RoutedEventArgs e) => AfterMenu(Remove);
 
@@ -992,24 +1235,28 @@ public sealed partial class MainWindow : Window
         if (action is not null) DispatcherQueue.TryEnqueue(() => action());
     }
 
-    // After a change from a tile's menu the keyboard goes on from the selected tile: the game's own, made anew
-    // because its record changed, or the neighbour that took its place when it left the view.
-    void Organize(Action change)
+    // After a change from a tile's menu, or to the games chosen, the keyboard goes on from the selected tile: the game's own,
+    // made anew because its record changed, or the neighbour that took its place when it left the view.
+    void Organize(Func<string?> change)
     {
-        change();
+        var gone = change();
         FocusSelected();
         AnnounceIfEmpty();
+        Tell(gone);
     }
 
     // The keyboard goes on from the selected tile. A view left with no game selected hands it to the grid; one left
     // with no game at all to the empty library's button, or else to the view's own item in the pane, or else to the
     // commands: never to whatever the framework would pick.
     // On a game's page, the keyboard goes on from Play.
-    void FocusSelected()
+    void FocusSelected() => FocusGame(ViewModel.Selected);
+
+    void FocusGame(Game? game)
     {
         if (ViewModel.Opened is not null && GameView.FocusPlay()) return;
         GamesGrid.UpdateLayout();
-        var tile = ViewModel.Selected is { } game ? GamesGrid.ContainerFromItem(game) as GridViewItem : null;
+        var now = ViewModel.Games.FirstOrDefault(shown => shown.Id == game?.Id);
+        var tile = now is null ? null : GamesGrid.ContainerFromItem(now) as GridViewItem;
         _ = tile?.Focus(FocusState.Programmatic) == true
             || ViewModel.Games.Count > 0 && GamesGrid.Focus(FocusState.Programmatic)
             || ViewModel.LibraryEmpty && EmptyAddGameButton.Focus(FocusState.Programmatic)
@@ -1135,6 +1382,9 @@ public sealed partial class MainWindow : Window
         }
         return null;
     }
+
+    // The tile the keyboard is on. A refresh may report before the window is shown, when there is none.
+    GridViewItem? FocusedTile() => Content.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as GridViewItem : null;
 
     static GridViewItem? TileAt(object source)
     {

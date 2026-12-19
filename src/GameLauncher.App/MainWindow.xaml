@@ -135,7 +135,12 @@
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>
 
-            <Grid x:Name="Views">
+            <!-- F5 and Ctrl+Z, wherever the keyboard is; no tooltip of the whole page says so. -->
+            <Grid x:Name="Views" KeyboardAcceleratorPlacementMode="Hidden">
+                <Grid.KeyboardAccelerators>
+                    <KeyboardAccelerator Key="F5" Invoked="Refresh_Invoked" />
+                    <KeyboardAccelerator Modifiers="Control" Key="Z" Invoked="Undo_Invoked" />
+                </Grid.KeyboardAccelerators>
                 <!-- Programs and shortcuts can be dropped anywhere on it, its empty places too: hence a background. -->
                 <Grid x:Name="LibraryView" Padding="24,16,0,0" RowSpacing="8" Background="Transparent"
                       AllowDrop="True" DragOver="Library_DragOver" Drop="Library_Drop">
@@ -174,7 +179,8 @@
 
                     <!-- The commands, under the title. What the window has no room for moves into the bar's "See more"
                          menu, so that every command stays at hand at any width: Refresh first, and last the two that say
-                         how the grid is shown. -->
+                         how the grid is shown. While several games are being chosen, the commands for those take the place
+                         of all of them (ShowChoosing). -->
                     <CommandBar x:Name="Commands" Grid.Row="1" HorizontalAlignment="Left" Margin="-4,0,24,0"
                                 DefaultLabelPosition="Right">
                         <CommandBar.Resources>
@@ -183,13 +189,13 @@
                                 <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                             </Style>
                         </CommandBar.Resources>
-                        <AppBarButton x:Uid="AddGameButton" Icon="Add" DynamicOverflowOrder="2" Click="AddGame_Click" />
+                        <AppBarButton x:Uid="AddGameButton" Icon="Add" DynamicOverflowOrder="3" Click="AddGame_Click" />
                         <!-- Disabled while it looks; the keyboard stays on it all the same. -->
-                        <AppBarButton x:Uid="RefreshButton" Icon="Refresh" DynamicOverflowOrder="1"
+                        <AppBarButton x:Uid="RefreshButton" Icon="Refresh" DynamicOverflowOrder="1" KeyboardAcceleratorTextOverride="F5"
                                       Command="{x:Bind ViewModel.RefreshCommand}" AllowFocusWhenDisabled="True" />
                         <!-- Its label says the order in force (ShowSort). The items are Core's SortOrder by name. Not
                              shown in the recent view, which has an order of its own. -->
-                        <AppBarButton x:Name="SortButton" x:Uid="SortButton" Icon="Sort" DynamicOverflowOrder="3">
+                        <AppBarButton x:Name="SortButton" x:Uid="SortButton" Icon="Sort" DynamicOverflowOrder="4">
                             <AppBarButton.Flyout>
                                 <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="SortMenu_Opening" Opened="Menu_Opened"
                                             Closed="Menu_Closed">
@@ -215,6 +221,27 @@
                                 </MenuFlyout>
                             </AppBarButton.Flyout>
                         </AppBarButton>
+                        <AppBarButton x:Uid="ChooseButton" DynamicOverflowOrder="2" Click="Choose_Click">
+                            <AppBarButton.Icon>
+                                <FontIcon Glyph="&#xE762;" />
+                            </AppBarButton.Icon>
+                        </AppBarButton>
+                    </CommandBar>
+                    <!-- The first two say what they will do, as a tile's menu does (ShowChosen). -->
+                    <CommandBar x:Name="ChosenCommands" Grid.Row="1" HorizontalAlignment="Left" Margin="-4,0,24,0"
+                                DefaultLabelPosition="Right" Visibility="Collapsed">
+                        <AppBarButton x:Name="ChosenHideButton" Click="ChosenHide_Click">
+                            <AppBarButton.Icon>
+                                <FontIcon x:Name="ChosenHideIcon" />
+                            </AppBarButton.Icon>
+                        </AppBarButton>
+                        <AppBarButton x:Name="ChosenFavoriteButton" DynamicOverflowOrder="1" Click="ChosenFavorite_Click">
+                            <AppBarButton.Icon>
+                                <FontIcon x:Name="ChosenFavoriteIcon" />
+                            </AppBarButton.Icon>
+                        </AppBarButton>
+                        <AppBarButton x:Uid="ChooseAllButton" Icon="SelectAll" DynamicOverflowOrder="2" Click="ChooseAll_Click" />
+                        <AppBarButton x:Uid="StopChoosingButton" Icon="Cancel" Click="StopChoosing_Click" />
                     </CommandBar>
 
                     <!-- A bar that opens is announced by a screen reader without taking the keyboard from where it is.
@@ -292,12 +319,15 @@
                          Moved left by the margin of a tile, so that the covers line up with the title, and by the
                          view's own padding, given back as the grid's: the grid cuts what it holds at its edge, and
                          the glow of a tile in the first column was cut off 4 from the tile. A click, a tap or Space
-                         on a tile opens the game's page; Enter starts the game. -->
+                         on a tile opens the game's page; Enter starts the game. With Ctrl or Shift held, a click begins
+                         the choosing of several games, as Select does; the boxes the tiles have then are ours, for the
+                         grid's own would lie across the card's corner. -->
                     <GridView x:Name="GamesGrid" Grid.Row="3" Margin="-28,0,0,0" Padding="24,0,16,24" ItemsSource="{x:Bind ViewModel.Games, Mode=OneWay}"
                               SelectedItem="{x:Bind ViewModel.Selected, Mode=TwoWay}"
                               Visibility="{x:Bind local:LibraryViewModel.Shown(ViewModel.Empty), Mode=OneWay}"
                               AutomationProperties.LabeledBy="{x:Bind ViewTitle}"
                               IsItemClickEnabled="True" ItemClick="Games_ItemClick" PreviewKeyDown="Games_PreviewKeyDown"
+                              IsMultiSelectCheckBoxEnabled="False" SelectionChanged="Games_SelectionChanged"
                               ContextRequested="Games_ContextRequested" ContainerContentChanging="Games_ContainerContentChanging"
                               SizeChanged="Games_SizeChanged">
                         <!-- A tile has no box behind it, hovered, pressed or selected: the card itself rises, sinks and
@@ -318,6 +348,23 @@
                             <StaticResource x:Key="GridViewItemBackgroundSelected" ResourceKey="SubtleFillColorTransparentBrush" />
                             <StaticResource x:Key="GridViewItemBackgroundSelectedPointerOver" ResourceKey="SubtleFillColorTransparentBrush" />
                             <StaticResource x:Key="GridViewItemBackgroundSelectedPressed" ResourceKey="SubtleFillColorTransparentBrush" />
+                            <!-- Over a tile while several games are being chosen (Mark): an empty box in its corner, or, for
+                                 a game that is chosen, a checked one and a frame round the card. -->
+                            <DataTemplate x:Key="ChoiceMark">
+                                <Grid IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
+                                    <Border Width="20" Height="20" Margin="8" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                            CornerRadius="4" BorderThickness="1" Background="{ThemeResource ControlOnImageFillColorDefaultBrush}"
+                                            BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
+                                    <Border CornerRadius="{StaticResource TileCornerRadius}" BorderThickness="3"
+                                            BorderBrush="{ThemeResource AccentFillColorDefaultBrush}">
+                                        <Border Width="20" Height="20" Margin="5" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                CornerRadius="4" Background="{ThemeResource AccentFillColorDefaultBrush}">
+                                            <FontIcon Glyph="&#xE73E;" FontSize="12"
+                                                      Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                                        </Border>
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
                         </GridView.Resources>
                         <!-- A tile fills its frame rather than being centred in it at the size it measured: layout
                              rounding at 150 % measures most tiles a pixel shorter than they draw, and a tile given
@@ -348,7 +395,8 @@
                         <FlyoutBase.AttachedFlyout>
                             <!-- Of each pair, the item that says what will happen to the game is shown. -->
                             <MenuFlyout Opened="Menu_Opened" Closed="Menu_Closed">
-                                <MenuFlyoutItem x:Name="PlayItem" x:Uid="PlayMenuItem" Icon="Play" Click="Play_Click" />
+                                <MenuFlyoutItem x:Name="PlayItem" x:Uid="PlayMenuItem" Icon="Play" KeyboardAcceleratorTextOverride="Enter"
+                                                Click="Play_Click" />
                                 <MenuFlyoutItem x:Name="InstallItem" x:Uid="InstallMenuItem" Icon="Download" Click="Play_Click" />
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutItem x:Name="AddFavoriteItem" x:Uid="AddFavoriteMenuItem" Icon="Favorite"
@@ -365,9 +413,13 @@
                                         <FontIcon Glyph="&#xE7B3;" />
                                     </MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
-                                <!-- For games added by hand only. Their details are changed on their page. -->
+                                <!-- For games added by hand only. Their details are changed on their page, which Rename opens
+                                     at the name. -->
                                 <MenuFlyoutSeparator x:Name="ManualSeparator" />
-                                <MenuFlyoutItem x:Name="RemoveItem" x:Uid="RemoveMenuItem" Icon="Delete" Click="Remove_Click" />
+                                <MenuFlyoutItem x:Name="RenameItem" x:Uid="RenameMenuItem" Icon="Rename" KeyboardAcceleratorTextOverride="F2"
+                                                Click="Rename_Click" />
+                                <MenuFlyoutItem x:Name="RemoveItem" x:Uid="RemoveMenuItem" Icon="Delete" KeyboardAcceleratorTextOverride="Delete"
+                                                Click="Remove_Click" />
                             </MenuFlyout>
                         </FlyoutBase.AttachedFlyout>
                         <GridView.ItemTemplate>
@@ -395,7 +447,8 @@
                                          brightens: the last child. The keyboard's focus is a ring round the card, the
                                          child before it, which Motion shows. The card is what flies into a game's page
                                          and back (CoverCard). Motion knows these children by their places: their order
-                                         is its contract. -->
+                                         is its contract. After them, over the whole tile, goes what marks it while several
+                                         games are being chosen (Mark). -->
                                     <Grid>
                                         <!-- Where Motion puts the tile's shadow, behind the card. -->
                                         <Border />
@@ -441,7 +494,7 @@
                                                            Style="{StaticResource CaptionTextBlockStyle}" />
                                             </StackPanel>
                                         </Border>
-                                        <Border Visibility="{x:Bind Favorite}" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                        <Border x:Name="StarOnTile" Visibility="{x:Bind Favorite}" HorizontalAlignment="Right" VerticalAlignment="Top"
                                                 Margin="6" Padding="5" CornerRadius="4" BorderThickness="1"
                                                 Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
@@ -513,6 +566,20 @@
                             </DataTemplate>
                         </GridView.ItemTemplate>
                     </GridView>
+
+                    <!-- What the player has just taken out of the view, with the way back: over the foot of the grid, so that
+                         nothing moves as it comes and goes. It goes by itself, but not from under the pointer or the
+                         keyboard (Tell). -->
+                    <InfoBar x:Name="UndoBar" Grid.Row="3" Margin="0,0,24,16" MaxWidth="560" HorizontalAlignment="Center"
+                             VerticalAlignment="Bottom" Closed="Bar_Closed" PointerEntered="UndoBar_Held" GotFocus="UndoBar_Held"
+                             PointerExited="UndoBar_LetGo" LostFocus="UndoBar_LetGo">
+                        <InfoBar.Shadow>
+                            <ThemeShadow />
+                        </InfoBar.Shadow>
+                        <InfoBar.ActionButton>
+                            <Button x:Uid="UndoButton" Click="Undo_Click" ToolTipService.ToolTip="Ctrl+Z" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
                 </Grid>
 
                 <!-- The settings, as Windows 11 lays its own out: one card per setting, with what it is on the left and
