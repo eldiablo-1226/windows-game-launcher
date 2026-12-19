@@ -657,6 +657,38 @@ public sealed partial class MainWindow : Window
         Motion.Track(tile);
         Motion.Present(tile, (Game)args.Item);
         Motion.Arrive(tile);
+        if (ToolTipService.GetToolTip(tile) is not null) return;
+        // Heard before the tooltip hears them: it looks whether it has anything to say.
+        tile.PointerEntered += TellName;
+        tile.GotFocus += TellName;
+        ToolTipService.SetToolTip(tile, new ToolTip());
+    }
+
+    // A name that does not fit on its tile is told whole in a tooltip, under the pointer and for the keyboard. Looked at
+    // as they come, not bound: what is bound is made anew for every tile that scrolls into view.
+    static void TellName(object sender, RoutedEventArgs e)
+    {
+        var tile = (GridViewItem)sender;
+        var tip = (ToolTip)ToolTipService.GetToolTip(tile);
+        var name = (tile.ContentTemplateRoot as FrameworkElement)?.FindName("NameOnTile") as TextBlock;
+        (tip.Content, tip.IsEnabled) = (name?.Text, name?.IsTextTrimmed == true);
+    }
+
+    void Games_SizeChanged(object sender, SizeChangedEventArgs e) => FitTiles();
+
+    // As many tiles to a row as there is room for at no less than 140 wide, and each as wide as fills the row: nothing is
+    // left empty at its end. A cover is half as high again as it is wide. In whole pixels of the screen, and half a unit
+    // short of the row, so that no rounding takes the last tile of it into the next.
+    void FitTiles()
+    {
+        const double margins = 12; // 4 round the cover, and 4 after it, the tile's own
+        if (GamesGrid.ItemsPanelRoot is not ItemsWrapGrid panel || Content.XamlRoot is not { RasterizationScale: var scale }) return;
+        var row = GamesGrid.ActualWidth - GamesGrid.Padding.Left - GamesGrid.Padding.Right - 0.5;
+        var cover = Math.Floor(row / Math.Max(1, Math.Floor(row / (140 + margins))) * scale) / scale - margins;
+        if (cover <= 0) return;
+        var height = Math.Round(cover * 1.5 * scale) / scale;
+        (panel.ItemWidth, panel.ItemHeight) = (cover + margins, height + margins);
+        LibraryViewModel.CoverHeight = (int)Math.Ceiling(height);
     }
 
     // Play on a tile starts its game as Enter on the tile does: the game is selected and the keyboard put on its tile

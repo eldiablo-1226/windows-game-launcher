@@ -424,6 +424,7 @@ static class Motion
             _ => (1f, 0f, 0f, HoverTime),
         };
         duration = time ?? duration;
+        cover.CenterPoint = new(cover.ActualSize / 2, 0); // it grows and sinks by its middle, whatever its size
         Start(cover, To(new Vector3(scale, scale, 1)), "Scale", duration);
         Start(cover, To(new Vector3(0, lift, 0)), "Translation", duration);
         Start(edge, To(rest ? 0 : 1), "Opacity", duration);

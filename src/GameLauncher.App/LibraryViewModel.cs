@@ -350,13 +350,19 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// <summary>The name of a tile's Play for a screen reader: Play, and the game.</summary>
     public static string PlayName(string name) => string.Format(Strings.GetString("TilePlay"), name);
 
+    /// <summary>
+    /// How high the covers of the grid are, in the units of the layout: as high as the tiles that fill its rows
+    /// (MainWindow's FitTiles). A cover already on its tile keeps the size it was decoded at until the tile is used again.
+    /// </summary>
+    internal static int CoverHeight { get; set; } = 225;
+
     // What a tile shows on its card is one of three: a cover that fills it, an icon in its middle, or the name
     // of a game that has neither. The grid asks for the pictures each time a tile comes into view, which makes
     // one bitmap per tile on screen and none for the rest of the library.
 
     /// <summary>The picture of a tile that its cover fills; null when the cover is an icon, or there is none.</summary>
     public static ImageSource? CoverPicture(string? cover, bool isIcon) =>
-        cover is null || isIcon ? null : Picture(cover, 225);
+        cover is null || isIcon ? null : Picture(cover, CoverHeight);
 
     /// <summary>
     /// The picture of a tile whose cover is the icon of the game; null for any other tile. An icon is 256 pixels
