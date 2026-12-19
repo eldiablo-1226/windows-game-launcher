@@ -458,7 +458,7 @@
                                               Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                                             <Border Background="{ThemeResource TilePlainBrush}"
                                                     Visibility="{x:Bind local:LibraryViewModel.PlainShown(Cover, CoverIsIcon)}">
-                                                <FontIcon Glyph="&#xE7FC;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                                <FontIcon Glyph="&#xECAA;" FontSize="40" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
                                                           Visibility="{x:Bind local:LibraryViewModel.SignShown(Cover)}" />
                                             </Border>
                                             <Border />

@@ -384,6 +384,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         time == TimeSpan.Zero && lastPlayed is null ? Strings.GetString("TimePlayed_Never")
         : time < TimeSpan.FromMinutes(1) ? Strings.GetString("TimePlayed_UnderAMinute")
         : time < TimeSpan.FromHours(1) ? string.Format(Strings.GetString("TimePlayed_Minutes"), time.Minutes)
+        : time.Minutes == 0 ? string.Format(Strings.GetString("TimePlayed_WholeHours"), (int)time.TotalHours)
         : string.Format(Strings.GetString("TimePlayed_Hours"), (int)time.TotalHours, time.Minutes);
 
     // What the grid is in the order of, which its tiles say under their names. Set before the grid is given its list.

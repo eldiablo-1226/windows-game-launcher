@@ -30,7 +30,7 @@ public sealed partial class GamePage : UserControl
 {
     static readonly ResourceLoader Strings = new();
     static readonly AccessibilitySettings Contrast = new();
-    static readonly UISettings Accents = new(); // the accent's shades, for Play when the cover gives no colour
+    static readonly UISettings Settings = new(); // the accent's shades, for Play when the cover gives no colour, and animations
     static readonly float UnderTextDark = Token("HeroUnderTextDark"), UnderTextLight = Token("HeroUnderTextLight");
     // The page behind Play at its nearest to a button's colour: the window's own grey, as Mica mostly makes it, with the art
     // at its strongest there, white in the dark theme and black in the light one.
@@ -149,6 +149,7 @@ public sealed partial class GamePage : UserControl
     {
         _opening = press;
         Scroller.ChangeView(null, 0, null, disableAnimation: true); // it was left where the last page was scrolled to
+        Depth.VerticalShift = Depth.VerticalSourceEndOffset / (Settings.AnimationsEnabled ? 2 : 1);
         // Another game, or an earlier try.
         LaunchFailedBar.IsOpen = RemoveFailedBar.IsOpen = DataFailedBar.IsOpen = CoverUnreadableBar.IsOpen = false;
         ShowHero(game); // anew, even for the game shown last
@@ -203,7 +204,8 @@ public sealed partial class GamePage : UserControl
         }.OfType<string>());
 
         // A game that is not installed is Steam's to install, as a tile's menu has it. Play of one that is starting or
-        // running says that, with its tile's sign. Favorite and Hide say what they will do, as the menu does.
+        // running says that, with its tile's sign. Favorite and Hide say what they will do, as the menu does; Favorite's star
+        // is the one a favorite has on its tile.
         var (starting, running) = (game.RunState == RunState.Starting, game.RunState == RunState.Running);
         (PlayIcon.Glyph, PlayIcon.FontSize) = !game.Installed ? ("\uE896", 16) : running ? ("\uEA3B", 10) : ("\uE768", 16);
         PlayIcon.Visibility = starting ? Visibility.Collapsed : Visibility.Visible;
@@ -213,7 +215,7 @@ public sealed partial class GamePage : UserControl
         PlayTimeText.Visibility = game.Installed ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(PlayButton, game.Installed ? $"{PlayText.Text}, {time}" : PlayText.Text);
         Say(FavoriteButton, FavoriteIcon,
-            game.Favorite ? ("RemoveFavoriteMenuItem", "\uE8D9") : ("AddFavoriteMenuItem", "\uE734"));
+            game.Favorite ? ("RemoveFavoriteMenuItem", "\uE735") : ("AddFavoriteMenuItem", "\uE734"));
         Say(HideButton, HideIcon, game.Hidden ? ("UnhideMenuItem", "\uE7B3") : ("HideMenuItem", "\uED1A"));
         RemoveButton.Visibility = game.Manual is null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -520,7 +522,7 @@ public sealed partial class GamePage : UserControl
             { ("Default", UIColorType.AccentLight2, DarkPage), ("Light", UIColorType.AccentDark1, LightPage) })
         {
             var brushes = (ResourceDictionary)PlayButton.Resources.ThemeDictionaries[theme];
-            var fill = colour ?? Accents.GetColorValue(accent);
+            var fill = colour ?? Settings.GetColorValue(accent);
             var (rest, over, pressed, text) = CoverTint.ForButton((fill.R, fill.G, fill.B), page);
             foreach (var (key, (r, g, b)) in new[]
             {
