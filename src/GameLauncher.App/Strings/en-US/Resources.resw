@@ -79,6 +79,12 @@
   <data name="GameSource_Steam" xml:space="preserve"><value>Steam</value></data>
   <data name="GameSource_Manual" xml:space="preserve"><value>Added manually</value></data>
   <data name="GameLastPlayed" xml:space="preserve"><value>Last played {0:d}</value></data>
+  <data name="GameWeeksHeader.Text" xml:space="preserve"><value>Hours by week</value></data>
+  <data name="GameWeek" xml:space="preserve"><value>{0:M} – {1:M}: {2}</value></data>
+  <data name="GameWeek_NotPlayed" xml:space="preserve"><value>not played</value></data>
+  <data name="GameWeeksSince" xml:space="preserve"><value>since {0:M}</value></data>
+  <data name="GameThisWeek" xml:space="preserve"><value>this week: {0}</value></data>
+  <data name="GameAbout.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>About</value></data>
   <data name="GameAboutHeader.Text" xml:space="preserve"><value>About</value></data>
   <data name="GameGenresTitle.Text" xml:space="preserve"><value>Genres: </value></data>
   <data name="GameDeveloperTitle.Text" xml:space="preserve"><value>Developer: </value></data>
@@ -119,6 +125,7 @@
   <data name="Genre_59" xml:space="preserve"><value>Massively multiplayer</value></data>
   <data name="Genre_83" xml:space="preserve"><value>Platformer</value></data>
   <data name="GameDetailsHeader.Text" xml:space="preserve"><value>Details</value></data>
+  <data name="GameDetails.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Details</value></data>
   <data name="GameNameTitle.Text" xml:space="preserve"><value>Name</value></data>
   <data name="GameCoverTitle.Text" xml:space="preserve"><value>Cover</value></data>
   <data name="UseIconButton.Content" xml:space="preserve"><value>Use the icon</value></data>

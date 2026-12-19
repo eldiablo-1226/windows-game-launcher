@@ -74,6 +74,8 @@ public sealed partial class GamePage : UserControl
         SizeChanged += (_, e) =>
         {
             Art.Width = e.NewSize.Width;
+            // As wide as there is room beside the cover, up to 400.
+            Weeks.Width = Math.Clamp(e.NewSize.Width - CoverCard.Width - Header.ColumnSpacing - Header.Padding.Left - Header.Padding.Right, 0, 400);
             Shape();
             PlaceBars();
         };
@@ -154,6 +156,7 @@ public sealed partial class GamePage : UserControl
         ShowAbout(game);
         Show(game);
         Motion.Raise(CoverShadow, this, opening: true);
+        (About.IsExpanded, Details.IsExpanded) = (game.LastPlayed is null, false);
         Details.Visibility = game.Manual is null ? Visibility.Collapsed : Visibility.Visible;
         if (game.Manual is null) return;
         foreach (var box in Fields) Restore(box);
@@ -185,13 +188,18 @@ public sealed partial class GamePage : UserControl
         // the source on Game.
         // The time played is on Play, and here only where Play has none: under "Install" it would be the time that takes.
         var time = LibraryViewModel.TimePlayedText(game.TimePlayed, game.LastPlayed);
+        var history = ViewModel.HistoryOf(game);
+        ShowWeeks(history);
         PlayedBlock.Text = string.Join(" · ", new[]
         {
             Strings.GetString(game.Manual is null ? "GameSource_Steam" : "GameSource_Manual"),
             game.Installed ? null : LibraryViewModel.NotInstalledText,
             game.FileMissing ? LibraryViewModel.FileMissingText : null,
             game.Installed ? null : time,
-            game.LastPlayed is { } last ? string.Format(Strings.GetString("GameLastPlayed"), last.LocalDateTime) : null,
+            game.LastPlayed is { } last
+                ? string.Format(Strings.GetString("GameLastPlayed"), last.LocalDateTime)
+                    + (history.LastSession is { } length ? $", {Played(length)}" : "")
+                : null,
         }.OfType<string>());
 
         // A game that is not installed is Steam's to install, as a tile's menu has it. Play of one that is starting or
@@ -218,6 +226,42 @@ public sealed partial class GamePage : UserControl
         NoCoverSign.Visibility = LibraryViewModel.SignShown(game.Cover);
         if (game.Manual is not null) ShowCoverChoice(game);
     }
+
+    // The bars of the weeks, as high beside the highest as their hours are many, and what they say. The columns are made
+    // the first time there are any.
+    void ShowWeeks(PlayHistory history)
+    {
+        var most = history.Weeks.Max();
+        Weeks.Visibility = LibraryViewModel.Shown(most == TimeSpan.Zero);
+        if (most == TimeSpan.Zero) return;
+        var all = new List<string>();
+        for (var week = 0; week < history.Weeks.Count; week++)
+        {
+            var (time, from) = (history.Weeks[week], history.Since.AddDays(7 * week));
+            if (WeekBars.Children.Count == week)
+            {
+                WeekBars.ColumnDefinitions.Add(new());
+                // All of the column is there for the pointer, however low its bar is.
+                var made = new Border { Background = new SolidColorBrush(Colors.Transparent), Child = new Border { Style = (Style)Resources["WeekBar"] } };
+                Grid.SetColumn(made, week);
+                WeekBars.Children.Add(made);
+            }
+            var column = (Border)WeekBars.Children[week];
+            ((Border)column.Child).Height = time == TimeSpan.Zero ? 0 : Math.Max(3, 56 * (time / most));
+            var says = string.Format(LibraryViewModel.Language, Strings.GetString("GameWeek"), from, from.AddDays(6), Played(time));
+            ToolTipService.SetToolTip(column, says);
+            if (time > TimeSpan.Zero) all.Add(says);
+        }
+        WeeksSince.Text = string.Format(LibraryViewModel.Language, Strings.GetString("GameWeeksSince"), history.Since);
+        ThisWeek.Text = string.Format(Strings.GetString("GameThisWeek"), Played(history.Weeks[^1]));
+        ToolTipService.SetToolTip(Weeks, string.Join("\n", all));
+        AutomationProperties.SetName(Weeks, $"{WeeksHeader.Text}. {string.Join("; ", all)}");
+    }
+
+    // A time inside a sentence.
+    static string Played(TimeSpan time) => time == TimeSpan.Zero
+        ? Strings.GetString("GameWeek_NotPlayed")
+        : LibraryViewModel.TimePlayedText(time, DateTimeOffset.MinValue).ToLower(LibraryViewModel.Language);
 
     // The art's fallback and Play's colour, from the cover, painted as soon as the page shows a game and again when its
     // cover changes, or its hero goes: the cover blurred and faded into the page; an icon, its colour alone; a cover
@@ -368,6 +412,7 @@ public sealed partial class GamePage : UserControl
             Put(GenresLine, GenresText, string.Join(", ", known.Genres.Select(LibraryViewModel.GenreName)));
             Put(DeveloperLine, DeveloperText, known.Developer);
             Put(ReleasedLine, ReleasedText, known.Released?.ToString("d")); // the day itself, in no time zone
+            AboutLine.Text = string.Join(" · ", new[] { GenresText.Text, DeveloperText.Text, ReleasedText.Text }.Where(text => text != ""));
             EntryLink.Visibility = known.Entry is null ? Visibility.Collapsed : Visibility.Visible;
             if (known.Entry is { } entry) (EntryText.Text, EntryLink.NavigateUri) = ($"RAWG: {entry.Title}", entry.Page);
             ShowCommands(game, known.Link, rawgKey, steamGridDbKey);
@@ -563,8 +608,8 @@ public sealed partial class GamePage : UserControl
         if (ElementCompositionPreview.GetElementChildVisual(FallbackHost) is SpriteVisual fallback) fallback.Opacity = UnderText;
     }
 
-    // Across the page, the hero rises from where the text ends: as far as the widest of the name, the played line and
-    // the actions reach.
+    // Across the page, the hero rises from where the text ends: as far as the widest of the name, the played line, the
+    // actions and the weeks reach.
     void Across()
     {
         if (_across is null) return;
@@ -624,12 +669,16 @@ public sealed partial class GamePage : UserControl
     }
 
     /// <summary>Puts the keyboard in the name of a game added by hand, all of it selected.</summary>
-    public void Rename()
+    public async void Rename()
     {
-        UpdateLayout(); // the page may have been shown just now
-        NameBox.StartBringIntoView();
-        NameBox.Focus(FocusState.Keyboard);
-        NameBox.SelectAll();
+        Details.IsExpanded = true;
+        try
+        {
+            // What an expander holds is there some frames after it was told to open.
+            for (var frame = 0; frame < 60 && !NameBox.Focus(FocusState.Keyboard); frame++) await Task.Delay(16);
+            NameBox.SelectAll();
+        }
+        catch (Exception gone) when (Gone(gone)) { }
     }
 
     /// <summary>Saves a text field still being typed in, as leaving it would: the page is about to go.</summary>
@@ -720,6 +769,7 @@ public sealed partial class GamePage : UserControl
     /// </summary>
     public async void PutRight(bool folder)
     {
+        Details.IsExpanded = true; // a refusal is said under the field
         if (await Pick(folder ? WorkingFolderBox : ExecutableBox)) FocusPlay();
     }
 
