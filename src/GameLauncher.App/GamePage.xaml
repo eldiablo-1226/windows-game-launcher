@@ -31,10 +31,11 @@
              shows through (code: ShowCoverColour, ShowHero). Two layers: the fallback, painted as soon as the page shows a
              game (the cover blurred, or its colour alone), and over it the game's hero art, which fades in
              once it is found. It moves half as far as the page scrolls: half the header's height (its top padding and
-             the cover) as the page goes by the header, and on at that pace. The view lays its child out at the size
-             the child asks for, so the code gives it the page's width. Not for a screen reader. -->
-        <ParallaxView Source="{x:Bind Scroller}" VerticalSourceOffsetKind="Absolute" VerticalSourceStartOffset="0"
-                      VerticalSourceEndOffset="316" VerticalShift="158" IsVerticalShiftClamped="False"
+             the cover) as the page goes by the header, and on at that pace; with animations off in Windows it goes with
+             the page (code: Open). The view lays its child out at the size the child asks for, so the code gives it the
+             page's width. Not for a screen reader. -->
+        <ParallaxView x:Name="Depth" Source="{x:Bind Scroller}" VerticalSourceOffsetKind="Absolute" VerticalSourceStartOffset="0"
+                      VerticalSourceEndOffset="316" IsVerticalShiftClamped="False"
                       AutomationProperties.AccessibilityView="Raw">
             <Grid x:Name="Art" HorizontalAlignment="Left" VerticalAlignment="Top" Height="{StaticResource HeroHeight}">
                 <Border x:Name="FallbackHost" />
@@ -64,7 +65,7 @@
                       Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
                     <!-- The card itself, seen where no cover fills it: solid, for its own shadow lies behind it. -->
                     <Border x:Name="PlainCard" Background="{ThemeResource TilePlainBrush}">
-                        <FontIcon x:Name="NoCoverSign" Glyph="&#xE7FC;" FontSize="56"
+                        <FontIcon x:Name="NoCoverSign" Glyph="&#xECAA;" FontSize="56"
                                   Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                     </Border>
                     <Image x:Name="CoverImage" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center"

@@ -59,9 +59,13 @@ public partial class App : Application
             if (language is not null)
             {
                 ApplicationLanguages.PrimaryLanguageOverride = language;
-                // Numbers are written the way the chosen language writes them: "1,234 h", «1 234 ч».
+                // Numbers are written the way the chosen language writes them: "1,234 h", «1 234 ч». The days stay as the
+                // player has them in Windows: 04/12 is another day in another country.
                 System.Globalization.CultureInfo.DefaultThreadCurrentCulture =
-                    System.Globalization.CultureInfo.CurrentCulture = new(language);
+                    System.Globalization.CultureInfo.CurrentCulture = new(language)
+                    {
+                        DateTimeFormat = System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat,
+                    };
             }
         }
         catch (Exception e)

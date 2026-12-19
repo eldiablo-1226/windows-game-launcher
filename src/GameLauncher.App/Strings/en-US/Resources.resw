@@ -142,6 +142,7 @@
   <data name="TimePlayed_Never" xml:space="preserve"><value>Not played yet</value></data>
   <data name="TimePlayed_UnderAMinute" xml:space="preserve"><value>Less than a minute</value></data>
   <data name="TimePlayed_Minutes" xml:space="preserve"><value>{0} min</value></data>
+  <data name="TimePlayed_WholeHours" xml:space="preserve"><value>{0:N0} h</value></data>
   <data name="TimePlayed_Hours" xml:space="preserve"><value>{0:N0} h {1} min</value></data>
   <data name="LaunchFailed_ExecutableMissing" xml:space="preserve"><value>The executable file of {0} was not found. It may have been moved or deleted.</value></data>
   <data name="LaunchFailed_WorkingFolderMissing" xml:space="preserve"><value>Could not start {0}: its working folder was not found.</value></data>
