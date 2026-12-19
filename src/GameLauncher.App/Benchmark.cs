@@ -305,7 +305,7 @@ static class Benchmark
             if (waited.Elapsed.TotalSeconds > 60) throw new TimeoutException("No game had a genre a minute after the scroll.");
             await Task.Delay(250);
         }
-        while (library.RefreshCommand.IsRunning || !library.HasGenres);
+        while (library.RefreshCommand.IsRunning || library.Genres.Count == 0);
 
         var chosen = Stopwatch.StartNew();
         library.Genre = 4; // RAWG's "Action"

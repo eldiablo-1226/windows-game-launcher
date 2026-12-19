@@ -154,24 +154,42 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <TextBlock x:Name="ViewTitle" Style="{StaticResource TitleTextBlockStyle}" TextWrapping="NoWrap"
                                    TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1" />
-                        <!-- On the baseline of the title. -->
-                        <TextBlock x:Name="CountBlock" Grid.Column="1" Text="{x:Bind ViewModel.CountText, Mode=OneWay}"
-                                   VerticalAlignment="Bottom" Margin="0,0,0,5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <!-- On the baseline of the title; in a narrow window under it (Navigation_DisplayModeChanged).
+                             The link is taller than the line and takes no more room than it: the header keeps its height
+                             as the link comes and goes. -->
+                        <StackPanel x:Name="CountLine" Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                                    VerticalAlignment="Bottom" Margin="0,0,0,5">
+                            <TextBlock x:Name="CountBlock" Text="{x:Bind ViewModel.CountText, Mode=OneWay}"
+                                       VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <HyperlinkButton x:Uid="ClearFilterLink" Padding="8,4" Margin="0,-5" Click="ClearFilter_Click"
+                                             Visibility="{x:Bind ViewModel.Narrowed, Mode=OneWay}" />
+                        </StackPanel>
                     </Grid>
 
                     <!-- The commands, under the title. What the window has no room for moves into the bar's "See more"
-                         menu, last command first, so that every command stays at hand at any width. -->
+                         menu, so that every command stays at hand at any width: Refresh first, and last the two that say
+                         how the grid is shown. -->
                     <CommandBar x:Name="Commands" Grid.Row="1" HorizontalAlignment="Left" Margin="-4,0,24,0"
                                 DefaultLabelPosition="Right">
-                        <AppBarButton x:Uid="AddGameButton" Icon="Add" Click="AddGame_Click" />
+                        <CommandBar.Resources>
+                            <!-- Of the filter while a genre is chosen. -->
+                            <Style x:Key="InForceButtonStyle" TargetType="AppBarButton" BasedOn="{StaticResource DefaultAppBarButtonStyle}">
+                                <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                            </Style>
+                        </CommandBar.Resources>
+                        <AppBarButton x:Uid="AddGameButton" Icon="Add" DynamicOverflowOrder="2" Click="AddGame_Click" />
                         <!-- Disabled while it looks; the keyboard stays on it all the same. -->
-                        <AppBarButton x:Uid="RefreshButton" Icon="Refresh" Command="{x:Bind ViewModel.RefreshCommand}"
-                                      AllowFocusWhenDisabled="True" />
+                        <AppBarButton x:Uid="RefreshButton" Icon="Refresh" DynamicOverflowOrder="1"
+                                      Command="{x:Bind ViewModel.RefreshCommand}" AllowFocusWhenDisabled="True" />
                         <!-- Its label says the order in force (ShowSort). The items are Core's SortOrder by name. Not
                              shown in the recent view, which has an order of its own. -->
-                        <AppBarButton x:Name="SortButton" x:Uid="SortButton" Icon="Sort">
+                        <AppBarButton x:Name="SortButton" x:Uid="SortButton" Icon="Sort" DynamicOverflowOrder="3">
                             <AppBarButton.Flyout>
                                 <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="SortMenu_Opening" Opened="Menu_Opened"
                                             Closed="Menu_Closed">
@@ -183,19 +201,20 @@
                                 </MenuFlyout>
                             </AppBarButton.Flyout>
                         </AppBarButton>
-                        <!-- Its items are made as it opens (GenreMenu_Opening). Not shown while no game has a genre. -->
-                        <AppBarButton x:Name="GenreButton" x:Uid="GenreButton" Icon="Tag"
-                                      Visibility="{x:Bind ViewModel.HasGenres, Mode=OneWay}">
+                        <!-- What the grid has: the games that are not installed or not, and one genre or all, whose items
+                             follow, made as the menu opens (FilterMenu_Opening). Its label says the genre in force
+                             (ShowGenre). -->
+                        <AppBarButton x:Name="FilterButton" x:Uid="FilterButton">
+                            <AppBarButton.Icon>
+                                <FontIcon Glyph="&#xE71C;" />
+                            </AppBarButton.Icon>
                             <AppBarButton.Flyout>
-                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="GenreMenu_Opening" Opened="Menu_Opened"
-                                            Closed="Menu_Closed" />
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="FilterMenu_Opening" Opened="Menu_Opened"
+                                            Closed="Menu_Closed">
+                                    <ToggleMenuFlyoutItem x:Name="NotInstalledItem" x:Uid="NotInstalledItem" Click="NotInstalled_Click" />
+                                </MenuFlyout>
                             </AppBarButton.Flyout>
                         </AppBarButton>
-                        <AppBarToggleButton x:Uid="ShowNotInstalledButton" IsChecked="{x:Bind ViewModel.ShowNotInstalled, Mode=TwoWay}">
-                            <AppBarToggleButton.Icon>
-                                <FontIcon Glyph="&#xE71C;" />
-                            </AppBarToggleButton.Icon>
-                        </AppBarToggleButton>
                     </CommandBar>
 
                     <!-- A bar that opens is announced by a screen reader without taking the keyboard from where it is.

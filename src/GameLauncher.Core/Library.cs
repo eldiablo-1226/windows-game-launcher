@@ -121,6 +121,13 @@ public enum Widening
 /// </summary>
 public sealed record WiderLook(Widening By, int Count, bool IncludeNotInstalled, View View, long? Genre);
 
+/// <summary>The games a look at the library found, and how many it left out.</summary>
+/// <param name="InView">How many games the view has whatever the search and the genre.</param>
+/// <param name="NotInstalled">
+/// How many more there are that are not installed, when those were not asked for; <paramref name="InView"/> is without them.
+/// </param>
+public sealed record Look(IReadOnlyList<Game> Games, int InView, int NotInstalled);
+
 /// <summary>The language of the interface, as the player chose it.</summary>
 public enum InterfaceLanguage
 {
@@ -752,27 +759,36 @@ public sealed partial class Library : IDisposable
     /// </summary>
     public IReadOnlyList<Game> GetGames(
         string search = "", SortOrder sort = SortOrder.Name, bool includeNotInstalled = false, View view = View.All,
+        long? genre = null) => GetLook(search, sort, includeNotInstalled, view, genre).Games;
+
+    /// <summary><see cref="GetGames"/>, and how many games the same look leaves out.</summary>
+    public Look GetLook(
+        string search = "", SortOrder sort = SortOrder.Name, bool includeNotInstalled = false, View view = View.All,
         long? genre = null)
     {
         var typed = new NameSearch(search);
         if (view == View.Recent) sort = SortOrder.LastPlayed;
         var games = new List<(Game Game, int Nearness)>();
+        var (inView, notInstalled) = (0, 0);
         lock (_gate)
         {
-            // A source's view is named as its games' source is stored: "Steam", "Manual".
-            using var command = Command(
-                GamesQuery(byGenre: genre is not null),
-                ("$all", includeNotInstalled), ("$hidden", view == View.Hidden), ("$favorites", view == View.Favorites),
-                ("$recent", view == View.Recent),
-                ("$source", view is View.Steam or View.Manual ? view.ToString() : DBNull.Value),
-                ("$genre", (object?)genre ?? DBNull.Value));
+            // Those that are not installed are read whether they are asked for or not, to be counted.
+            using var command = Command(GamesQuery(byGenre: genre is not null), Asked(all: true));
             using var reader = command.ExecuteReader();
             while (reader.Read())
             {
+                var shown = includeNotInstalled || reader.GetBoolean(6);
+                if (shown) inView++;
                 // Searched and sorted here and not by SQLite, whose LIKE, lower() and NOCASE know the case of
                 // ASCII letters only: "ведьмак" would not find "ВЕДЬМАК".
-                if (typed.Nearness(reader.GetString(1)) is { } nearness) games.Add((GameFrom(reader), nearness));
+                if (typed.Nearness(reader.GetString(1)) is not { } nearness) continue;
+                if (shown) games.Add((GameFrom(reader), nearness));
+                else notInstalled++;
             }
+            // With a genre only its games were read.
+            if (genre is not null)
+                inView = Convert.ToInt32(Scalar(
+                    $"SELECT COUNT(*) FROM ({GamesQuery(byGenre: false)})", Asked(includeNotInstalled)));
         }
 
         // No two games compare as equal, so the order is the same every time it is asked for.
@@ -789,7 +805,16 @@ public sealed partial class Library : IDisposable
             if (order == 0) order = ByName.Compare(a.Name, b.Name);
             return order != 0 ? order : a.Id.CompareTo(b.Id);
         });
-        return [.. games.Select(found => found.Game)];
+        return new([.. games.Select(found => found.Game)], inView, notInstalled);
+
+        // A source's view is named as its games' source is stored: "Steam", "Manual".
+        (string, object)[] Asked(bool all) =>
+        [
+            ("$all", all), ("$hidden", view == View.Hidden), ("$favorites", view == View.Favorites),
+            ("$recent", view == View.Recent),
+            ("$source", view is View.Steam or View.Manual ? view.ToString() : DBNull.Value),
+            ("$genre", (object?)genre ?? DBNull.Value),
+        ];
     }
 
     // The columns a game is read from, for GameFrom; the caller adds the conditions and "GROUP BY g.id".
@@ -802,7 +827,7 @@ public sealed partial class Library : IDisposable
 
         """;
 
-    // The query of GetGames. A genre adds one condition, which looks each game up in game_genres by the whole of its
+    // The query of GetLook. A genre adds one condition, which looks each game up in game_genres by the whole of its
     // key, genre and game (D3); without one, game_genres is not read at all. Visible to the tests, which look at how
     // SQLite runs it (S8).
     internal static string GamesQuery(bool byGenre) =>

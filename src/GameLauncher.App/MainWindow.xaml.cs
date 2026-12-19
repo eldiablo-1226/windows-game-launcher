@@ -266,7 +266,11 @@ public sealed partial class MainWindow : Window
     // folds behind its button.
     void Navigation_DisplayModeChanged(NavigationView sender, NavigationViewDisplayModeChangedEventArgs e)
     {
-        PaneButton.Visibility = e.DisplayMode == NavigationViewDisplayMode.Minimal ? Visibility.Visible : Visibility.Collapsed;
+        var narrow = e.DisplayMode == NavigationViewDisplayMode.Minimal;
+        PaneButton.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
+        Microsoft.UI.Xaml.Controls.Grid.SetRow(CountLine, narrow ? 1 : 0);
+        Microsoft.UI.Xaml.Controls.Grid.SetColumn(CountLine, narrow ? 0 : 1);
+        CountLine.Margin = new(0, 0, 0, narrow ? 0 : 5);
         UpdateBack();
         ShowSearch(SearchHasFocus());
     }
@@ -630,6 +634,15 @@ public sealed partial class MainWindow : Window
         FocusFound();
     }
 
+    // Beside the count: every game of the view again, from the top. The link goes with what it has cleared, and the
+    // keyboard from it to the games.
+    void ClearFilter_Click(object sender, RoutedEventArgs e)
+    {
+        (ViewModel.Search, ViewModel.Genre) = ("", null);
+        ViewModel.Selected = ViewModel.Games.FirstOrDefault();
+        FocusSelected();
+    }
+
     // The keyboard goes to the games found: to the selected one if it is among them, or else to the first.
     void FocusFound()
     {
@@ -680,11 +693,15 @@ public sealed partial class MainWindow : Window
         Relabel(SortButton, string.Format(_strings.GetString("SortButton_Chosen"), char.ToLower(order[0]) + order[1..]));
     }
 
-    // Every genre there is now, after the item that takes the filter away, whose tag is null.
-    void GenreMenu_Opening(object? sender, object e)
+    // The switch as it is now, for a link may have turned it; then every genre there is now, after the item for all of
+    // them, whose tag is null.
+    void FilterMenu_Opening(object? sender, object e)
     {
         var menu = (MenuFlyout)sender!;
-        menu.Items.Clear();
+        NotInstalledItem.IsChecked = ViewModel.ShowNotInstalled;
+        while (menu.Items.Count > 1) menu.Items.RemoveAt(1);
+        if (ViewModel.Genres.Count == 0) return;
+        menu.Items.Add(new MenuFlyoutSeparator());
         Add(null, _strings.GetString("GenreAll"));
         foreach (var genre in ViewModel.Genres) Add(genre.Id, genre.Name);
 
@@ -705,25 +722,31 @@ public sealed partial class MainWindow : Window
             () => ViewModel.Genre = ViewModel.Genres.FirstOrDefault(genre => genre.Id == chosen)?.Id);
     }
 
-    // The button says which genre the grid is filtered by; a screen reader is told what that word is, too. A genre can go
-    // by itself: while its menu is open, whose check mark then moves to the first item, or while another page is shown,
-    // and nothing is said of a grid that is not there.
+    void NotInstalled_Click(object sender, RoutedEventArgs e)
+    {
+        var shown = NotInstalledItem.IsChecked;
+        _afterMenu = () => ViewModel.KeepShowNotInstalled(shown);
+    }
+
+    // The button says which genre the grid is filtered by, and has the accent's colour while there is one. A genre can go
+    // by itself: while the menu is open, whose check mark then moves to the item for all of them, or while another page is
+    // shown, and nothing is said of a grid that is not there.
     void ShowGenre()
     {
         var chosen = ViewModel.ChosenGenre;
-        Relabel(GenreButton, chosen ?? _strings.GetString("GenreButton/Label"),
-            chosen is null ? "" : string.Format(_strings.GetString("GenreButton_Chosen"), chosen));
-        if (chosen is null && GenreButton.Flyout is MenuFlyout { Items: [RadioMenuFlyoutItem all, ..] }) all.IsChecked = true;
+        FilterButton.Style = chosen is null ? null : (Style)Commands.Resources["InForceButtonStyle"];
+        Relabel(FilterButton, chosen is null ? _strings.GetString("FilterButton/Label")
+            : string.Format(_strings.GetString("FilterButton_Chosen"), chosen));
+        if (chosen is null && ((MenuFlyout)FilterButton.Flyout).Items.OfType<RadioMenuFlyoutItem>().FirstOrDefault() is { } all)
+            all.IsChecked = true;
         if (LibraryView.Visibility == Visibility.Visible) AnnounceView();
     }
 
-    // What a command says, and what a screen reader is told of it where that is more. A long label drives buttons into the
-    // bar's overflow, and the bar takes them back when it is given more room, but not for a shorter label: so it is given
-    // all the room there is, and then its own again.
-    void Relabel(AppBarButton button, string label, string name = "")
+    // A long label drives buttons into the bar's overflow, and the bar takes them back when it is given more room, but not
+    // for a shorter label: so it is given all the room there is, and then its own again.
+    void Relabel(AppBarButton button, string label)
     {
         button.Label = label;
-        AutomationProperties.SetName(button, name);
         if (!Commands.IsLoaded) return;
         Commands.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
         Commands.InvalidateMeasure();
@@ -929,11 +952,11 @@ public sealed partial class MainWindow : Window
         FlyoutBase.GetAttachedFlyout(GamesGrid).ShowAt(tile, options);
     }
 
-    // An open menu is named for a screen reader by what it acts on: the game, or the order or the genre of the grid.
+    // An open menu is named for a screen reader by what it acts on: the game, or the order or the filter of the grid.
     void Menu_Opened(object? sender, object e)
     {
         var name = ReferenceEquals(sender, SortButton.Flyout) ? _strings.GetString("SortButton/Label")
-            : ReferenceEquals(sender, GenreButton.Flyout) ? _strings.GetString("GenreButton/Label")
+            : ReferenceEquals(sender, FilterButton.Flyout) ? _strings.GetString("FilterButton/Label")
             : ViewModel.Selected?.Name ?? "";
         foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(Content.XamlRoot))
             if (popup.Child is MenuFlyoutPresenter menu) AutomationProperties.SetName(menu, name);

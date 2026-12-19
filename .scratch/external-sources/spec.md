@@ -175,7 +175,8 @@ Game information
       in Russian («Приключения, Экшен», `shots-15\10-genre-menu-ru.png`).
 - [x] 14. A Genre button sits beside Sort; its menu lists the genres present in the library, Steam games' and other
       games' in one list; choosing one filters the grid, combined with the current view, sort order and search; one item
-      clears the filter. *(C16)*
+      clears the filter. *(C16)* (Since 2026-12-19 the genres are in the menu of the Filter command, which took the place
+      of this button: `.scratch/launcher-v1/spec.md`, "Superseded by the critique of the interface, repeated".)
       Evidence: `GenreTests.Only_genres_some_game_has_are_listed_and_a_genre_filters_within_the_view_…`.
       In the app: Genre beside Sort; its menu has "All genres" and the three genres present, sorted by their names in
       English and in Russian; Adventure leaves Portal 2, Strategy Dota 2, "All genres" all nine

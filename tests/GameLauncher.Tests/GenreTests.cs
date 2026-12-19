@@ -62,6 +62,14 @@ public sealed class GenreTests : IDisposable
         Assert.Empty(_library.GetGames(genre: 9999));
         // No genre: every game, as before.
         Assert.Equal(["Braid", "Half-Life 2", "Notes", "Portal 2"], Names(_library.GetGames()));
+
+        // What the genre leaves out of the view is told, and so are its games that are not installed.
+        Assert.Equal((2, 4, 1), Counts(_library.GetLook(genre: Shooter)));
+        Assert.Equal((1, 4, 0), Counts(_library.GetLook(search: "portal", genre: Shooter)));
+        Assert.Equal((3, 5, 0), Counts(_library.GetLook(includeNotInstalled: true, genre: Shooter)));
+        Assert.Equal((1, 2, 0), Counts(_library.GetLook(view: View.Manual, genre: Puzzle)));
+
+        static (int, int, int) Counts(Look look) => (look.Games.Count, look.InView, look.NotInstalled);
     }
 
     // --- AC 15 (S8): the filter is an index lookup per game; without one, the genres are not read at all.
