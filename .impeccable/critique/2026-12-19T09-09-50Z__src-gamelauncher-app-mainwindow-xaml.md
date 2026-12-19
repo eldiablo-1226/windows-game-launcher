@@ -10,6 +10,7 @@ target_fingerprint: "sha256:98a3577719395ad6d18434d78c6703519a09eba10edf5c477e6f
 target_path: "C:\\Users\\el-diablo\\Documents\\Projects\\GameLauncher\\src\\GameLauncher.App\\MainWindow.xaml"
 timestamp: 2026-12-19T09-09-50Z
 slug: src-gamelauncher-app-mainwindow-xaml
+closed: true
 ---
 # Critique: GameLauncher (library, game page, Settings, dialogs)
 
