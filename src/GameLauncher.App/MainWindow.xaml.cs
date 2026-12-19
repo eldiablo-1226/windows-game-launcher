@@ -764,14 +764,15 @@ public sealed partial class MainWindow : Window
         ToolTipService.SetToolTip(tile, new ToolTip());
     }
 
-    // A name that does not fit on its tile is told whole in a tooltip, under the pointer and for the keyboard. Looked at
-    // as they come, not bound: what is bound is made anew for every tile that scrolls into view.
+    // A name that does not fit on its tile is told whole in a tooltip under the pointer; for the keyboard the tile shows it
+    // whole itself (Motion.Ring). Looked at as they come, not bound: what is bound is made anew for every tile that
+    // scrolls into view.
     static void TellName(object sender, RoutedEventArgs e)
     {
         var tile = (GridViewItem)sender;
         var tip = (ToolTip)ToolTipService.GetToolTip(tile);
         var name = (tile.ContentTemplateRoot as FrameworkElement)?.FindName("NameOnTile") as TextBlock;
-        (tip.Content, tip.IsEnabled) = (name?.Text, name?.IsTextTrimmed == true);
+        (tip.Content, tip.IsEnabled) = (name?.Text, name is { IsTextTrimmed: true, TextWrapping: TextWrapping.NoWrap });
     }
 
     void Games_SizeChanged(object sender, SizeChangedEventArgs e) => FitTiles();

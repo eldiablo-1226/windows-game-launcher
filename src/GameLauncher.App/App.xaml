@@ -68,6 +68,7 @@
             <Style x:Key="TileStripName" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TileStripTextBrush}" />
                 <Setter Property="TextWrapping" Value="NoWrap" />
+                <Setter Property="MaxLines" Value="4" /> <!-- while the keyboard is on the tile, and it wraps (Motion.Ring) -->
                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             </Style>
             <Style x:Key="TileStripDetail" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
