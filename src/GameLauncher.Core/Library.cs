@@ -1067,11 +1067,7 @@ public sealed partial class Library : IDisposable
 
         try
         {
-            if (Pictures.LargestIcon(executable) is { } icon)
-            {
-                Pictures.Check(icon);
-                return (StoreCover(game, ".ico", icon), true);
-            }
+            if (Pictures.LargestIcon(executable) is { } icon) return (StoreCover(game, ".ico", icon), true);
             NoteIfOpen($"\"{name}\" has no cover: its executable has no icon ({executable}).");
         }
         catch (Exception e)
@@ -1853,7 +1849,7 @@ public sealed partial class Library : IDisposable
         }
     }
 
-    /// <summary>The name to offer for a game when the player picks its executable.</summary>
+    /// <summary>The name to offer for a game when the player picks its executable: what the file says it is.</summary>
     public static string SuggestName(string executablePath)
     {
         var file = FileVersionInfo.GetVersionInfo(executablePath);

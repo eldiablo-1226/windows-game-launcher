@@ -36,6 +36,7 @@
   <data name="AddGameDialog.PrimaryButtonText" xml:space="preserve"><value>Добавить</value></data>
   <data name="AddGameDialog.CloseButtonText" xml:space="preserve"><value>Отмена</value></data>
   <data name="AddGameNameBox.Header" xml:space="preserve"><value>Название</value></data>
+  <data name="AddGameLaunchOptions.Header" xml:space="preserve"><value>Дополнительные параметры</value></data>
   <data name="AddGameCoverHeader.Text" xml:space="preserve"><value>Обложка</value></data>
   <data name="ChooseCoverButton.Content" xml:space="preserve"><value>Выбрать изображение</value></data>
   <data name="RemoveCoverButton.Content" xml:space="preserve"><value>Убрать</value></data>

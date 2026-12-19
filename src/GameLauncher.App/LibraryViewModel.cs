@@ -453,7 +453,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         return picture;
     }
 
-    public ManualGameFailure? AddGame(string executablePath, string name, string? coverImage, string arguments, string workingFolder)
+    public ManualGameResult AddGame(string executablePath, string name, string? coverImage, string arguments, string workingFolder)
     {
         var result = _library.AddManualGame(executablePath, name, coverImage, arguments, workingFolder);
         if (result.Game is { } added)
@@ -461,7 +461,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             ShowChanges(); // at its place in the order, if the search finds it, and selected there
             Selected = Games.FirstOrDefault(game => game.Id == added.Id) ?? Selected;
         }
-        return result.Failure;
+        return result;
     }
 
     public ManualGameFailure? EditGame(

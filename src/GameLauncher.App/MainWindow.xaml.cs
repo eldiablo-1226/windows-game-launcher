@@ -380,7 +380,7 @@ public sealed partial class MainWindow : Window
         var picker = new FileOpenPicker(AppWindow.Id);
         picker.FileTypeFilter.Add(".exe");
         var file = await picker.PickSingleFileAsync();
-        if (file is not null) await AddGame(new(file.Path, Library.SuggestName(file.Path)));
+        if (file is not null && await AddGame(new(file.Path, Library.SuggestName(file.Path))) is { } added) ShowAdded(added);
     }
 
     // Programs and shortcuts dragged here from the desktop or a folder: each is a game to add, asked about in turn.
@@ -425,23 +425,46 @@ public sealed partial class MainWindow : Window
     async Task AddDropped(IReadOnlyList<IStorageItem> items)
     {
         var refused = new List<string>();
+        Game? added = null;
         foreach (var item in items)
         {
             var (file, failure) = await Task.Run(() => GameFile.Read(item.Path));
-            if (file is not null) await AddGame(file);
+            if (file is not null) added = await AddGame(file) ?? added;
             else refused.Add(string.Format(_strings.GetString($"AddFailed_{failure}"), Path.GetFileNameWithoutExtension(item.Name)));
         }
-        if (refused.Count == 0) return;
+        if (refused.Count == 0)
+        {
+            if (added is not null) ShowAdded(added); // the last of them
+            return;
+        }
+        // What was refused is said in the library, and so it stays there.
+        if (added is not null) ShowSelected();
         AddFailedBar.Message = string.Join("\n", refused);
         AddFailedBar.IsOpen = true;
     }
 
-    async Task AddGame(GameFile file)
+    // Asks about a game to add. The game, once it is in the library.
+    async Task<Game?> AddGame(GameFile file)
     {
-        // An added game is selected, and the keyboard goes to its tile: the empty library's own button is gone.
-        if (await Ask(new GameDialog(AppWindow.Id, file, dialog =>
-                ViewModel.AddGame(dialog.Executable, dialog.GameName, dialog.CoverImage, dialog.Arguments, dialog.WorkingFolder))
-            { XamlRoot = Content.XamlRoot }) == ContentDialogResult.Primary) ShowSelected();
+        Game? added = null;
+        await Ask(new GameDialog(AppWindow.Id, file, dialog =>
+        {
+            (added, var failure) = ViewModel.AddGame(
+                dialog.Executable, dialog.GameName, dialog.CoverImage, dialog.Arguments, dialog.WorkingFolder);
+            return failure;
+        })
+        { XamlRoot = Content.XamlRoot });
+        return added;
+    }
+
+    // A game just added shows itself by its page: the view may have no tile of it, under a search or in a genre, and its
+    // page has Play and whatever there still is to put right.
+    void ShowAdded(Game game)
+    {
+        _gridOffset = ScrollerOf(GamesGrid)?.VerticalOffset ?? 0;
+        Page().Open(game, press: null);
+        ViewModel.Open(game);
+        GameView.FocusPlay();
     }
 
     // The tile of the selected game, with the keyboard on it. It is brought into view first, the least way: one far down
