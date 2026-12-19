@@ -1856,8 +1856,19 @@ public sealed partial class Library : IDisposable
     /// <summary>The name to offer for a game when the player picks its executable.</summary>
     public static string SuggestName(string executablePath)
     {
-        var product = FileVersionInfo.GetVersionInfo(executablePath).ProductName;
-        if (string.IsNullOrWhiteSpace(product)) return Path.GetFileNameWithoutExtension(executablePath);
+        var file = FileVersionInfo.GetVersionInfo(executablePath);
+        return SuggestName(file.ProductName, file.FileDescription, executablePath);
+    }
+
+    // The first of these that says which game it is: the product's name, the description, the name of the file, and those
+    // of the folders it is in, from the inside out. The file's name all the same when none of them does.
+    internal static string SuggestName(string? product, string? description, string executablePath)
+    {
+        var path = Path.GetFullPath(executablePath);
+        var file = Path.GetFileNameWithoutExtension(path);
+        return new[] { Repaired(product), Repaired(description), file }
+            .Concat(path.Split(Path.DirectorySeparatorChar)[1..^1].Reverse()) // less the drive, and the file
+            .FirstOrDefault(name => name != "" && !SaysNothing().IsMatch(name)) ?? file;
 
         // Some files were built with their UTF-8 version strings read through code page 1252, and so store "®"
         // (bytes C2 AE) as "Â®": Windows' own charmap.exe is one. Every symbol from U+00A0 to U+00BF comes out as
@@ -1865,7 +1876,36 @@ public sealed partial class Library : IDisposable
         // ponytail: only those symbols are repaired. Accented letters and "™" mangled the same way ("Ã©", "â„¢")
         // stay as the file has them; turn such runs back into code page 1252 bytes and read those as UTF-8 when a
         // real game shows them.
-        return Regex.Replace(product, "\\u00C2(?=[\\u00A0-\\u00BF])", "").Trim();
+        static string Repaired(string? name) => Regex.Replace(name ?? "", "\\u00C2(?=[\\u00A0-\\u00BF])", "").Trim();
+    }
+
+    // What says nothing of which game it is: the product name of Windows' own files, in whatever language; what engines
+    // and runtimes put on every game made with them, and Visual Studio's template on a file nobody described; and words
+    // that any program, or any folder inside a game's, may be called.
+    // ponytail: a list of those met or known. Another engine is another word here.
+    [GeneratedRegex(
+        @"Microsoft.*Windows
+        | ^( TODO:.* | BootstrapPackagedGame | Unreal\s?(Engine|Game) | UE\d\w* | Unity(\s?Player)? | Godot(\sEngine)?
+           | Electron | NW\.?js | (Java|OpenJDK).*Platform.* | (Microsoft.*)?\.NET
+           | games? | launch(er)? | start | play | run | main | client | app(lication)? | program | project | setup
+           | bin | binaries | system | build | dist | release | windows | (win|x)(32|64) | x86 )$",
+        RegexOptions.IgnoreCase | RegexOptions.IgnorePatternWhitespace | RegexOptions.CultureInvariant)]
+    private static partial Regex SaysNothing();
+
+    /// <summary>
+    /// The icon of an executable, which a game added from it without a picture has for a cover: the bytes of an icon file.
+    /// Null when there is none that can be shown. Touches the disk.
+    /// </summary>
+    public static byte[]? IconOf(string executable)
+    {
+        try
+        {
+            return Pictures.LargestIcon(executable);
+        }
+        catch (Exception) // whatever is wrong with a file nobody vouches for
+        {
+            return null;
+        }
     }
 
     /// <summary>
