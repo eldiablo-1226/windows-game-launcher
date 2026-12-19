@@ -377,12 +377,9 @@ public sealed partial class LibraryViewModel : ObservableObject
         installed && state == RunState.NotRunning ? Visibility.Visible : Visibility.Collapsed;
 
     public static string LabelText(bool installed, RunState state) =>
-        !installed ? NotInstalledText : state == RunState.NotRunning ? "" : PlayText(state);
+        !installed ? NotInstalledText : state == RunState.NotRunning ? "" : Strings.GetString($"Play_{state}");
 
     public static string NotInstalledText { get; } = Strings.GetString("NotInstalled");
-
-    /// <summary>What Play says on a game's page: Play, or what the game is doing.</summary>
-    public static string PlayText(RunState state) => Strings.GetString($"Play_{state}");
 
     /// <summary>The name of a tile for a screen reader: what the tile shows, and what its marks say.</summary>
     public static string TileName(
@@ -462,6 +459,27 @@ public sealed partial class LibraryViewModel : ObservableObject
         var failure = _library.Launch(game);
         LookAtLibrary(); // the library does not announce what was asked of it
         return failure;
+    }
+
+    readonly HashSet<long> _installing = []; // the games Steam was asked to install, until a refresh finds them installed
+
+    /// <summary>
+    /// Hands a game that is not installed to Steam, to install. Returns false when Windows could not open Steam.
+    /// </summary>
+    public bool Install(Game game)
+    {
+        if (!_library.Install(game)) return false;
+        _installing.Add(game.Id);
+        return true;
+    }
+
+    /// <summary>
+    /// Refreshes the library if Steam is installing a game that was handed to it here: the player has come back to the
+    /// window, and the game may be there by now.
+    /// </summary>
+    public void LookForInstalled()
+    {
+        if (_installing.Count > 0 && !RefreshCommand.IsRunning) RefreshCommand.Execute(null);
     }
 
     // The notice opens for a game that has become late, and goes with the last one. Closed by the player, it stays closed
@@ -594,6 +612,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         HasRefreshNews = RefreshNews != "";
         if (_looked && !RefreshFailed && !HasRefreshNews) CountText = string.Format(Strings.GetString("Refreshed_NoChanges"), Count());
         _looked = true;
+        _installing.RemoveWhere(id => Find(id) is not { Installed: false });
         ShowEmptyState(); // what was found reached the grid through Changed; what was not is said now
 
         // The games by their names, the first five of them. No line for no games.

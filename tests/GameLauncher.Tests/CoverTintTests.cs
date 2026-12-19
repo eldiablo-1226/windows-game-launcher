@@ -50,32 +50,75 @@ public sealed class CoverTintTests
         { 137, 116, 0 }, { 138, 117, 0 },
     };
 
+    // The page behind the button at its nearest to it, as GamePage gives it: the window's own grey under white art in the
+    // dark theme, and under black art in the light one. Everywhere else it is further away: darker, or lighter.
+    static readonly (byte, byte, byte) DarkPage = (94, 94, 94), LightPage = (186, 186, 186);
+
+    static IEnumerable<((byte, byte, byte) Page, ButtonColours Colours)> OnBothPages(byte r, byte g, byte b) =>
+        [(DarkPage, CoverTint.ForButton((r, g, b), DarkPage)), (LightPage, CoverTint.ForButton((r, g, b), LightPage))];
+
+    [Theory, MemberData(nameof(Fills))]
+    public void A_button_stands_out_from_the_page_lighter_than_a_dark_one_and_darker_than_a_light_one(byte r, byte g, byte b)
+    {
+        foreach (var (page, colours) in OnBothPages(r, g, b))
+        {
+            Assert.True(Contrast(colours.Rest, page) >= 3, $"{colours.Rest} on {page}: {Contrast(colours.Rest, page):F2}");
+            Assert.Equal(page == DarkPage, Luminance(colours.Rest) > Luminance(page));
+        }
+    }
+
+    [Fact]
+    public void A_colour_that_stands_out_is_the_buttons_as_it_is()
+    {
+        foreach (var fill in new (byte, byte, byte)[] { (250, 240, 200), (255, 255, 0), (95, 220, 170) })
+            Assert.Equal(fill, CoverTint.ForButton(fill, DarkPage).Rest);
+        foreach (var fill in new (byte, byte, byte)[] { (20, 55, 55), (120, 0, 0), (0, 0, 255) })
+            Assert.Equal(fill, CoverTint.ForButton(fill, LightPage).Rest);
+    }
+
+    [Theory, MemberData(nameof(Fills))]
+    public void A_colour_that_does_not_is_moved_no_further_than_it_must_and_keeps_its_hue(byte r, byte g, byte b)
+    {
+        foreach (var (page, colours) in OnBothPages(r, g, b))
+        {
+            if (colours.Rest == (r, g, b)) continue;
+            Assert.True(Contrast(colours.Rest, page) < 3.2, $"{colours.Rest} on {page}: {Contrast(colours.Rest, page):F2}");
+            if (Hue((r, g, b)) is { } hue)
+                Assert.True(Hue(colours.Rest) is { } moved && Math.Abs(Math.IEEERemainder(moved - hue, 360)) < 3,
+                    $"{hue:F0} became {Hue(colours.Rest):F0}");
+            else
+                Assert.Null(Hue(colours.Rest));
+        }
+    }
+
     [Theory, MemberData(nameof(Fills))]
     public void A_buttons_text_is_black_or_white_and_every_state_has_at_least_AA_contrast(byte r, byte g, byte b)
     {
-        (byte, byte, byte) fill = (r, g, b), black = (0, 0, 0), white = (255, 255, 255);
+        (byte, byte, byte) black = (0, 0, 0), white = (255, 255, 255);
 
-        var colours = CoverTint.ForButton(fill);
-
-        Assert.Equal(fill, colours.Rest);
-        Assert.Equal(Contrast(fill, white) >= Contrast(fill, black) ? white : black, colours.Foreground);
-        foreach (var state in new[] { colours.Rest, colours.PointerOver, colours.Pressed })
-            Assert.True(Contrast(state, colours.Foreground) >= 4.5, $"{state} under {colours.Foreground}");
+        foreach (var (_, colours) in OnBothPages(r, g, b))
+        {
+            Assert.Equal(Contrast(colours.Rest, white) >= Contrast(colours.Rest, black) ? white : black, colours.Foreground);
+            foreach (var state in new[] { colours.Rest, colours.PointerOver, colours.Pressed })
+                Assert.True(Contrast(state, colours.Foreground) >= 4.5, $"{state} under {colours.Foreground}");
+        }
     }
 
     [Theory, MemberData(nameof(Fills))]
     public void Pointer_over_and_pressed_move_away_from_the_text(byte r, byte g, byte b)
     {
-        var colours = CoverTint.ForButton((r, g, b));
-        double rest = Luminance(colours.Rest), over = Luminance(colours.PointerOver), pressed = Luminance(colours.Pressed);
+        foreach (var (_, colours) in OnBothPages(r, g, b))
+        {
+            double rest = Luminance(colours.Rest), over = Luminance(colours.PointerOver), pressed = Luminance(colours.Pressed);
 
-        // Only black under white text, or white under black, has nowhere to go.
-        if (colours.Rest == Opposite(colours.Foreground))
-            Assert.Equal((rest, rest), (over, pressed));
-        else if (colours.Foreground == (255, 255, 255))
-            Assert.True(pressed <= over && over < rest, $"{colours}");
-        else
-            Assert.True(pressed >= over && over > rest, $"{colours}");
+            // Only black under white text, or white under black, has nowhere to go.
+            if (colours.Rest == Opposite(colours.Foreground))
+                Assert.Equal((rest, rest), (over, pressed));
+            else if (colours.Foreground == (255, 255, 255))
+                Assert.True(pressed <= over && over < rest, $"{colours}");
+            else
+                Assert.True(pressed >= over && over > rest, $"{colours}");
+        }
     }
 
     [Fact]
@@ -152,6 +195,14 @@ public sealed class CoverTintTests
 
     static (byte R, byte G, byte B) Opposite((byte R, byte G, byte B) colour) =>
         ((byte)(255 - colour.R), (byte)(255 - colour.G), (byte)(255 - colour.B));
+
+    // In degrees; none for a grey.
+    static double? Hue((byte R, byte G, byte B) colour)
+    {
+        double r = colour.R, g = colour.G, b = colour.B, max = Math.Max(r, Math.Max(g, b)), chroma = max - Math.Min(r, Math.Min(g, b));
+        if (chroma == 0) return null;
+        return 60 * (max == r ? (g - b) / chroma : max == g ? (b - r) / chroma + 2 : (r - g) / chroma + 4);
+    }
 
     // WCAG 2's contrast ratio and relative luminance, written out here rather than taken from App, so that the tests
     // check the button's colours against the standard and not against themselves.

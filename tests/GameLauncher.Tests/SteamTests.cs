@@ -1038,6 +1038,40 @@ public sealed class SteamTests : IDisposable
         Assert.Contains("Could not launch \"Lantern Tides\": NotInstalled.", LogOf(library));
     }
 
+    [Fact]
+    public async Task A_game_that_is_not_installed_is_handed_to_Steam_to_install_and_is_installed_once_a_refresh_finds_it()
+    {
+        var (library, played) = await OpenWithPlayedLanternTides();
+        Uninstall(Steam, 990000010);
+        await library.Refresh();
+
+        Assert.True(library.Install(played with { Installed = false }));
+
+        // What becomes of it is between the player and Steam: to the launcher the game is neither starting nor late.
+        Assert.Equal("steam://install/990000010", _processes.Opened.Last());
+        Pass(TimeSpan.FromMinutes(5));
+        Assert.Equal(played with { Installed = false }, library.GetGames(includeNotInstalled: true).Single());
+        Assert.Empty(library.LateGames);
+        Assert.Contains("Asked Steam to install \"Lantern Tides\".", LogOf(library));
+
+        WriteManifest(Steam, 990000010, "Lantern Tides");
+        Assert.Equal(["Lantern Tides"], (await library.Refresh()).Single().Came);
+        Assert.Equal(played, library.GetGames().Single());
+    }
+
+    [Fact]
+    public async Task An_install_that_Windows_cannot_hand_to_Steam_says_so()
+    {
+        var (library, played) = await OpenWithPlayedLanternTides();
+        Uninstall(Steam, 990000010);
+        await library.Refresh();
+        _processes.RefuseToStart = true; // Steam itself is gone, too
+
+        Assert.False(library.Install(played));
+
+        Assert.Contains("Could not open Steam to install \"Lantern Tides\".", LogOf(library));
+    }
+
     // The main risk of keeping uninstalled games: taking the whole library for uninstalled when Steam's answer
     // was no answer. Here every game really is gone, and still none is marked.
     [Theory]

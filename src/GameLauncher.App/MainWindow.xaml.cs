@@ -23,7 +23,7 @@ public sealed partial class MainWindow : Window
     readonly ResourceLoader _strings = new();
     Action<Game>? _afterMenu; // what the item chosen in a tile's menu does, once the menu has closed
     bool _minimizedForGame; // the window went down for a game, and the keyboard is to be back on its tile
-    (InfoBar Bar, long Game, RunState State)? _answered; // the bar that says a game is starting already, or running
+    (InfoBar Bar, long Game, Func<Game, bool> Holds)? _answered; // the bar that says what is so of a game for now (Answer)
     PointerPoint? _press; // the latest press on the grid: the first of a double-click, when it opens a page
     bool _dropping; // what was dropped is being added: one dialog at a time
     double _gridOffset; // where the grid was scrolled to when a game's page took its place
@@ -89,10 +89,13 @@ public sealed partial class MainWindow : Window
         // Back from being minimized by a launch, the keyboard goes on from the game's tile, and not from the pane's
         // button, where the framework would put it. So it does when the game ends and its tile is made anew with the
         // new time, and when anything else the library announces remakes the tile the keyboard is on. That a game has not
-        // opened was shown while no one was there to hear it: it is said now.
+        // opened was shown while no one was there to hear it: it is said now. Back from Steam, where a game was to be
+        // installed, the library looks whether it is.
         Activated += (_, e) =>
         {
-            if (e.WindowActivationState == WindowActivationState.Deactivated || !_minimizedForGame) return;
+            if (e.WindowActivationState == WindowActivationState.Deactivated) return;
+            ViewModel.LookForInstalled();
+            if (!_minimizedForGame) return;
             _minimizedForGame = false;
             SynchronizationContext.Current!.Post(_ =>
             {
@@ -106,9 +109,9 @@ public sealed partial class MainWindow : Window
             var onTile = Content.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is GridViewItem;
             show();
             if (onTile) FocusSelected();
-            // That a game is starting already, or running, is said for as long as it is.
-            if (_answered is var (bar, id, state)
-                && !ViewModel.Games.Append(ViewModel.Opened).Any(game => game?.Id == id && game.RunState == state))
+            // What is so of a game for now is said for as long as it is.
+            if (_answered is var (bar, id, holds)
+                && !ViewModel.Games.Append(ViewModel.Opened).Any(game => game?.Id == id && holds(game)))
             {
                 bar.IsOpen = false;
                 _answered = null;
@@ -677,7 +680,7 @@ public sealed partial class MainWindow : Window
         Motion.CoverFrom(GamesGrid, game);
         Page().Open(game, _press);
         ViewModel.Open(game);
-        GameView.FocusFirstAction();
+        GameView.FocusPlay();
         Motion.CoverTo(GameView.CoverCard);
     }
 
@@ -779,7 +782,9 @@ public sealed partial class MainWindow : Window
         e.Handled = true;
         var game = (Game)tile.Content;
         ViewModel.Selected = game;
-        PlayItem.IsEnabled = game.Installed && game.RunState == RunState.NotRunning;
+        PlayItem.IsEnabled = game.RunState == RunState.NotRunning;
+        PlayItem.Visibility = game.Installed ? Visibility.Visible : Visibility.Collapsed;
+        InstallItem.Visibility = game.Installed ? Visibility.Collapsed : Visibility.Visible;
         AddFavoriteItem.Visibility = game.Favorite ? Visibility.Collapsed : Visibility.Visible;
         RemoveFavoriteItem.Visibility = game.Favorite ? Visibility.Visible : Visibility.Collapsed;
         HideItem.Visibility = game.Hidden ? Visibility.Collapsed : Visibility.Visible;
@@ -836,10 +841,10 @@ public sealed partial class MainWindow : Window
     // The keyboard goes on from the selected tile. A view left with no game selected hands it to the grid; one left
     // with no game at all to the empty library's button, or else to the view's own item in the pane, or else to the
     // commands: never to whatever the framework would pick.
-    // On a game's page, the keyboard goes on from Play, or from the first action when Play is disabled.
+    // On a game's page, the keyboard goes on from Play.
     void FocusSelected()
     {
-        if (ViewModel.Opened is not null && GameView.FocusFirstAction()) return;
+        if (ViewModel.Opened is not null && GameView.FocusPlay()) return;
         GamesGrid.UpdateLayout();
         var tile = ViewModel.Selected is { } game ? GamesGrid.ContainerFromItem(game) as GridViewItem : null;
         _ = tile?.Focus(FocusState.Programmatic) == true
@@ -849,30 +854,46 @@ public sealed partial class MainWindow : Window
             || Commands.Focus(FocusState.Programmatic);
     }
 
-    // Why a game did not start is said where it was started from: the grid, or the game's page. That it is starting
-    // already, or running, is an answer and no failure.
+    // Starts a game, and gets the window out of its way; or hands one that is not installed to Steam, to install. Where
+    // the launcher cannot do what was asked, or the game is starting already, or running, the player is told (Answer).
     void Launch(Game game)
     {
+        if (!game.Installed)
+        {
+            if (ViewModel.Install(game)) Answer(game, "InstallAsked", now => !now.Installed);
+            else Answer(game, "InstallFailed");
+            return;
+        }
+        switch (ViewModel.Launch(game))
+        {
+            case null:
+                Answer(game, null);
+                _minimizedForGame = true;
+                (AppWindow.Presenter as OverlappedPresenter)?.Minimize();
+                break;
+            case LaunchFailure.AlreadyStarting:
+                Answer(game, "LaunchFailed_AlreadyStarting", now => now.RunState == RunState.Starting);
+                break;
+            case LaunchFailure.AlreadyRunning:
+                Answer(game, "LaunchFailed_AlreadyRunning", now => now.RunState == RunState.Running);
+                break;
+            case var failure:
+                Answer(game, $"LaunchFailed_{failure}");
+                break;
+        }
+    }
+
+    // What became of a game's Play is said where it was pressed: the grid, or the game's page. With "holds" it is no
+    // failure but what is so of the game for now, and goes once it is not. With no text, what was said before goes.
+    void Answer(Game game, string? text, Func<Game, bool>? holds = null)
+    {
         var bar = ViewModel.Opened is null ? LaunchFailedBar : GameView.LaunchFailedBar;
-        var failure = ViewModel.Launch(game);
         if (_answered is var (before, _, _)) before.IsOpen = false; // given in the library, it would stay there
-        _answered = failure switch
-        {
-            LaunchFailure.AlreadyStarting => (bar, game.Id, RunState.Starting),
-            LaunchFailure.AlreadyRunning => (bar, game.Id, RunState.Running),
-            _ => null,
-        };
-        if (failure is not null)
-        {
-            bar.Severity = _answered is null ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
-            Open(bar, game, string.Format(_strings.GetString($"LaunchFailed_{failure}"), game.Name));
-        }
-        else
-        {
-            bar.IsOpen = false;
-            _minimizedForGame = true;
-            (AppWindow.Presenter as OverlappedPresenter)?.Minimize();
-        }
+        _answered = holds is null ? null : (bar, game.Id, holds);
+        bar.IsOpen = false;
+        if (text is null) return;
+        bar.Severity = holds is null ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
+        Open(bar, game, string.Format(_strings.GetString(text), game.Name));
     }
 
     // A cover whose file is gone, or is no picture any more, would leave its card empty. The name of the game takes

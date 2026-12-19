@@ -32,6 +32,9 @@ public sealed partial class GamePage : UserControl
     static readonly AccessibilitySettings Contrast = new();
     static readonly UISettings Accents = new(); // the accent's shades, for Play when the cover gives no colour
     static readonly float UnderTextDark = Token("HeroUnderTextDark"), UnderTextLight = Token("HeroUnderTextLight");
+    // The page behind Play at its nearest to a button's colour: the window's own grey, as Mica mostly makes it, with the art
+    // at its strongest there, white in the dark theme and black in the light one.
+    static readonly (byte, byte, byte) DarkPage = Behind(40, 255, UnderTextDark), LightPage = Behind(248, 0, UnderTextLight);
     // How far past the text a hero takes to rise from its faint part to its full strength.
     const float Rise = 240;
 
@@ -174,22 +177,26 @@ public sealed partial class GamePage : UserControl
         AutomationProperties.SetName(IconImage, game.Name);
         // ponytail: v1 has two sources, and a game added by hand is the one with launch details. A third store needs
         // the source on Game.
+        // The time played is on Play, and here only where Play has none: under "Install" it would be the time that takes.
+        var time = LibraryViewModel.TimePlayedText(game.TimePlayed, game.LastPlayed);
         PlayedBlock.Text = string.Join(" · ", new[]
         {
             Strings.GetString(game.Manual is null ? "GameSource_Steam" : "GameSource_Manual"),
-            LibraryViewModel.TimePlayedText(game.TimePlayed, game.LastPlayed),
+            game.Installed ? null : LibraryViewModel.NotInstalledText,
+            game.Installed ? null : time,
             game.LastPlayed is { } last ? string.Format(Strings.GetString("GameLastPlayed"), last.LocalDateTime) : null,
         }.OfType<string>());
 
-        // A game that is not installed cannot be started, and the page says why. Play of one that is starting or running
-        // says that, and is no longer the thing to do here. Favorite and Hide say what they will do, as a tile's menu does.
-        PlayButton.IsEnabled = game.Installed;
-        PlayButton.Style = (Style)Application.Current.Resources[
-            game.RunState == RunState.NotRunning ? "AccentButtonStyle" : "DefaultButtonStyle"];
-        PlayText.Text = LibraryViewModel.PlayText(game.RunState);
-        AutomationProperties.SetName(PlayButton, PlayText.Text);
-        PlayTimeText.Text = LibraryViewModel.TimePlayedText(game.TimePlayed, game.LastPlayed);
-        NotInstalledBlock.Visibility = game.Installed ? Visibility.Collapsed : Visibility.Visible;
+        // A game that is not installed is Steam's to install, as a tile's menu has it. Play of one that is starting or
+        // running says that, and is no longer the thing to do here. Favorite and Hide say what they will do, as the menu does.
+        var idle = game.RunState == RunState.NotRunning;
+        PlayButton.Style = (Style)Application.Current.Resources[idle ? "AccentButtonStyle" : "DefaultButtonStyle"];
+        PlayIcon.Glyph = game.Installed ? "\uE768" : "\uE896";
+        PlayIcon.Visibility = idle ? Visibility.Visible : Visibility.Collapsed;
+        PlayText.Text = Strings.GetString(game.Installed ? $"Play_{game.RunState}" : "InstallMenuItem/Text");
+        PlayTimeText.Text = game.Installed ? time : "";
+        PlayTimeText.Visibility = game.Installed ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetName(PlayButton, game.Installed ? $"{PlayText.Text}, {time}" : PlayText.Text);
         Say(FavoriteButton, FavoriteIcon,
             game.Favorite ? ("RemoveFavoriteMenuItem", "\uE8D9") : ("AddFavoriteMenuItem", "\uE734"));
         Say(HideButton, HideIcon, game.Hidden ? ("UnhideMenuItem", "\uE7B3") : ("HideMenuItem", "\uED1A"));
@@ -441,35 +448,30 @@ public sealed partial class GamePage : UserControl
         catch (Exception e) when (Gone(e)) { }
     }
 
-    // Play in the cover's colour (CoverTint.ForButton), or in the accent's as the accent style has them: on the brushes
-    // of its dark (Default) and light theme dictionaries. With high contrast it takes the system's own, which its
-    // HighContrast dictionary leaves alone.
+    // Play in the cover's colour, or in the shade of the accent that the accent style has, made to stand out from the page
+    // (CoverTint.ForButton): on the brushes of its dark (Default) and light theme dictionaries. With high contrast it takes
+    // the system's own, which its HighContrast dictionary leaves alone.
     void ShowPlayColour(Color? colour)
     {
-        foreach (var (theme, dark) in new[] { ("Default", true), ("Light", false) })
+        foreach (var (theme, accent, page) in new[]
+            { ("Default", UIColorType.AccentLight2, DarkPage), ("Light", UIColorType.AccentDark1, LightPage) })
         {
             var brushes = (ResourceDictionary)PlayButton.Resources.ThemeDictionaries[theme];
-            var (rest, over, pressed, text, pressedText) = colour is { } fill && CoverTint.ForButton((fill.R, fill.G, fill.B)) is var shades
-                ? (Opaque(shades.Rest), Opaque(shades.PointerOver), Opaque(shades.Pressed), Opaque(shades.Foreground), Opaque(shades.Foreground))
-                : Accent(dark);
-            foreach (var (key, value) in new[]
+            var fill = colour ?? Accents.GetColorValue(accent);
+            var (rest, over, pressed, text) = CoverTint.ForButton((fill.R, fill.G, fill.B), page);
+            foreach (var (key, (r, g, b)) in new[]
             {
                 ("AccentButtonBackground", rest), ("AccentButtonBackgroundPointerOver", over), ("AccentButtonBackgroundPressed", pressed),
-                ("AccentButtonForeground", text), ("AccentButtonForegroundPointerOver", text), ("AccentButtonForegroundPressed", pressedText),
+                ("AccentButtonForeground", text), ("AccentButtonForegroundPointerOver", text), ("AccentButtonForegroundPressed", text),
             })
-                ((SolidColorBrush)brushes[key]).Color = value;
+                ((SolidColorBrush)brushes[key]).Color = Color.FromArgb(255, r, g, b);
         }
-
-        static Color Opaque((byte R, byte G, byte B) colour) => Color.FromArgb(255, colour.R, colour.G, colour.B);
     }
 
-    // The accent style's colours (AccentFillColor*Brush, TextOnAccentFillColor*): the accent's second light shade at
-    // 100, 90 and 80 % with black text in the dark theme, its first dark shade with white text in the light one.
-    static (Color, Color, Color, Color, Color) Accent(bool dark)
+    static (byte, byte, byte) Behind(int page, int art, float strength)
     {
-        var fill = Accents.GetColorValue(dark ? UIColorType.AccentLight2 : UIColorType.AccentDark1);
-        return (fill, fill with { A = 230 }, fill with { A = 204 }, dark ? Colors.Black : Colors.White,
-            dark ? Color.FromArgb(0x80, 0, 0, 0) : Color.FromArgb(0xB3, 255, 255, 255));
+        var grey = (byte)Math.Round(page + (art - page) * strength);
+        return (grey, grey, grey);
     }
 
     static Compositor Compositor => CompositionTarget.GetCompositorForCurrentThread();
@@ -587,11 +589,11 @@ public sealed partial class GamePage : UserControl
         icon.Glyph = what.Glyph;
     }
 
-    /// <summary>Puts the keyboard on Play, or on the first action when Play is disabled.</summary>
-    public bool FocusFirstAction()
+    /// <summary>Puts the keyboard on Play.</summary>
+    public bool FocusPlay()
     {
         UpdateLayout(); // the page may have been shown just now
-        return (PlayButton.IsEnabled ? PlayButton : FavoriteButton).Focus(FocusState.Programmatic);
+        return PlayButton.Focus(FocusState.Programmatic);
     }
 
     /// <summary>Saves a text field still being typed in, as leaving it would: the page is about to go.</summary>
@@ -796,7 +798,7 @@ public sealed partial class GamePage : UserControl
             for (var element = e.OriginalSource as DependencyObject; element is not null; element = VisualTreeHelper.GetParent(element))
                 if (element is ButtonBase or TextBox or TextBlock) ((UIElement)element).ReleasePointerCaptures();
             Play?.Invoke(game);
-            if (FocusManager.GetFocusedElement(XamlRoot) is TextBox or TextBlock) FocusFirstAction();
+            if (FocusManager.GetFocusedElement(XamlRoot) is TextBox or TextBlock) FocusPlay();
         }
     }
 
