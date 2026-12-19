@@ -607,7 +607,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// </summary>
     public async Task SaveKeyAsync(OnlineSource source, string typed)
     {
-        var given = !string.IsNullOrWhiteSpace(typed);
+        var given = Typed(typed);
         if (given) SetKeyText(source, Strings.GetString("KeyState_Checking"));
         // What the notice says of the source holds no longer: with another key it may be asked again in this run.
         _onlineFailures.RemoveAll(each => each.Source == source);
@@ -623,6 +623,9 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     /// <summary>Removes the key of <paramref name="source"/>, as saving an empty one does.</summary>
     public Task RemoveKeyAsync(OnlineSource source) => SaveKeyAsync(source, "");
+
+    /// <summary>Whether there is a key in its field to be saved. A saved one is removed by Remove alone.</summary>
+    public static bool Typed(string key) => !string.IsNullOrWhiteSpace(key);
 
     // What is known of the keys, read together.
     (KeyState SteamGridDb, KeyState Rawg) ReadKeys() =>

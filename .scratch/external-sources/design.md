@@ -866,8 +866,8 @@ the Logs card and About (`MainWindow.xaml:469-484`):
   the Steam store, with links).
 - Fields never show a saved secret; the placeholder reads "A key is saved". `Unreadable` and `Refused` have their own
   texts (C10): "Refused: save a new key"; "The saved key can't be read on this Windows account. Enter it again."
-- An empty Save removes a key. Save and Remove run off the interface thread (`SaveKeyAsync`/`RemoveKeyAsync`, as
-  `HeroOf`, `LibraryViewModel.cs:278`).
+- An empty Save removes a key (since 2026-12-19 it cannot be: Save is disabled while its field is empty). Save and
+  Remove run off the interface thread (`SaveKeyAsync`/`RemoveKeyAsync`, as `HeroOf`, `LibraryViewModel.cs:278`).
 
 **Start after the first frame** (ticket 04, R8): on the **second** `CompositionTarget.Rendering` tick (the benchmark's
 first frame, `Benchmark.cs:191-192`), `MainWindow.xaml.cs` calls `ViewModel.StartOnline()` once, then unsubscribes. No
