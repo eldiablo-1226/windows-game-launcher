@@ -512,6 +512,7 @@
                                     <TextBlock x:Uid="SteamFolderHeader" />
                                     <TextBlock Text="{x:Bind ViewModel.SteamFolderText, Mode=OneWay}" IsTextSelectionEnabled="True"
                                                Style="{StaticResource CardHint}" />
+                                    <TextBlock x:Uid="TimePlayedHint" Margin="0,4,0,0" Style="{StaticResource CardHint}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                     <Button x:Name="ChooseSteamFolderButton" x:Uid="ChooseSteamFolderButton" Click="ChooseSteamFolder_Click" />
@@ -553,6 +554,18 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Glyph="&#xE765;" FontSize="20" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Uid="KeysHeader" />
+                                    <TextBlock x:Uid="KeysHint" Style="{StaticResource CardHint}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid Style="{StaticResource Card}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Glyph="&#xE8A5;" FontSize="20" />
@@ -567,8 +580,8 @@
                             <!-- The online sources, each on the player's own key: what it gives and where its key is had,
                                  then its field, Save and Remove, and what is known of the saved key, said aloud as it
                                  changes. A saved key is never shown: its field is empty and says that a key is saved.
-                                 Save is there for a key that was typed, and the keyboard stays on it as it takes the
-                                 key: Remove is next to it. -->
+                                 Save is there for a key that was typed, Remove for one that is saved, and the keyboard
+                                 stays on either as it does its work. -->
                             <TextBlock x:Uid="OnlineSourcesHeader" Margin="0,20,0,4" Style="{StaticResource BodyStrongTextBlockStyle}"
                                        AutomationProperties.HeadingLevel="Level2" />
                             <Grid Style="{StaticResource Card}" RowSpacing="12">
@@ -603,7 +616,8 @@
                                         <Button x:Uid="SaveSteamGridDbKeyButton" Style="{StaticResource AccentButtonStyle}"
                                                 Click="SaveSteamGridDbKey_Click" AllowFocusWhenDisabled="True"
                                                 IsEnabled="{x:Bind local:LibraryViewModel.Typed(SteamGridDbKeyBox.Password), Mode=OneWay}" />
-                                        <Button x:Uid="RemoveSteamGridDbKeyButton" Click="RemoveSteamGridDbKey_Click" />
+                                        <Button x:Uid="RemoveSteamGridDbKeyButton" Click="RemoveSteamGridDbKey_Click"
+                                                AllowFocusWhenDisabled="True" IsEnabled="{x:Bind ViewModel.SteamGridDbKeySaved, Mode=OneWay}" />
                                     </StackPanel>
                                     <TextBlock x:Name="SteamGridDbKeyState" Grid.Row="2" Style="{StaticResource CardHint}"
                                                Text="{x:Bind ViewModel.SteamGridDbKeyText, Mode=OneWay}"
@@ -643,7 +657,8 @@
                                         <Button x:Uid="SaveRawgKeyButton" Style="{StaticResource AccentButtonStyle}"
                                                 Click="SaveRawgKey_Click" AllowFocusWhenDisabled="True"
                                                 IsEnabled="{x:Bind local:LibraryViewModel.Typed(RawgKeyBox.Password), Mode=OneWay}" />
-                                        <Button x:Uid="RemoveRawgKeyButton" Click="RemoveRawgKey_Click" />
+                                        <Button x:Uid="RemoveRawgKeyButton" Click="RemoveRawgKey_Click"
+                                                AllowFocusWhenDisabled="True" IsEnabled="{x:Bind ViewModel.RawgKeySaved, Mode=OneWay}" />
                                     </StackPanel>
                                     <TextBlock x:Name="RawgKeyState" Grid.Row="2" Style="{StaticResource CardHint}"
                                                Text="{x:Bind ViewModel.RawgKeyText, Mode=OneWay}"

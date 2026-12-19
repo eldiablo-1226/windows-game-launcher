@@ -223,6 +223,7 @@ Logs: {1}</value></data>
   <data name="Empty_Hidden" xml:space="preserve"><value>No hidden games.</value></data>
   <data name="SettingsTitle.Text" xml:space="preserve"><value>Settings</value></data>
   <data name="SteamFolderHeader.Text" xml:space="preserve"><value>Steam folder</value></data>
+  <data name="TimePlayedHint.Text" xml:space="preserve"><value>Time played is taken from Steam once, when a game first appears here. After that, only games started from GameLauncher are counted.</value></data>
   <data name="SteamFolder_Detected" xml:space="preserve"><value>Detected: {0}</value></data>
   <data name="SteamFolder_NotDetected" xml:space="preserve"><value>Steam was not detected. If it is installed, choose its folder.</value></data>
   <data name="SteamFolder_Chosen" xml:space="preserve"><value>Chosen by you: {0}</value></data>
@@ -240,9 +241,11 @@ Logs: {1}</value></data>
   <data name="LogsHeader.Text" xml:space="preserve"><value>Logs</value></data>
   <data name="LogsHint.Text" xml:space="preserve"><value>What GameLauncher did and what went wrong. The files stay on this PC.</value></data>
   <data name="OpenLogFolderButton.Content" xml:space="preserve"><value>Open the log folder</value></data>
+  <data name="KeysHeader.Text" xml:space="preserve"><value>Keyboard</value></data>
+  <data name="KeysHint.Text" xml:space="preserve"><value>Enter starts the selected game, Space opens its page. Typing a name starts a search, as Ctrl+F does; Esc clears it. Esc or Alt+Left leads back from a game's page.</value></data>
   <data name="OnlineSourcesHeader.Text" xml:space="preserve"><value>Online sources</value></data>
   <data name="SteamGridDbHeader.Text" xml:space="preserve"><value>SteamGridDB</value></data>
-  <data name="SteamGridDbHint.Text" xml:space="preserve"><value>Covers and hero art for games that have none</value></data>
+  <data name="SteamGridDbHint.Text" xml:space="preserve"><value>Covers and background art for games that have none</value></data>
   <data name="SteamGridDbKeyLink.Content" xml:space="preserve"><value>Get a key</value></data>
   <data name="SteamGridDbKeyLink.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Get a SteamGridDB API key</value></data>
   <data name="SteamGridDbKeyBox.Header" xml:space="preserve"><value>SteamGridDB API key</value></data>

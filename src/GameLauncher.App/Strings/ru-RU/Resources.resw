@@ -223,6 +223,7 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="Empty_Hidden" xml:space="preserve"><value>Скрытых игр нет.</value></data>
   <data name="SettingsTitle.Text" xml:space="preserve"><value>Параметры</value></data>
   <data name="SteamFolderHeader.Text" xml:space="preserve"><value>Папка Steam</value></data>
+  <data name="TimePlayedHint.Text" xml:space="preserve"><value>Время в играх берётся из Steam один раз, когда игра впервые появляется здесь. Дальше считается только время игр, запущенных из GameLauncher.</value></data>
   <data name="SteamFolder_Detected" xml:space="preserve"><value>Найдена автоматически: {0}</value></data>
   <data name="SteamFolder_NotDetected" xml:space="preserve"><value>Steam не обнаружен. Если он установлен, выберите его папку.</value></data>
   <data name="SteamFolder_Chosen" xml:space="preserve"><value>Выбрана вами: {0}</value></data>
@@ -240,6 +241,8 @@ GameLauncher.exe --data-folder C:\Папка</value></data>
   <data name="LogsHeader.Text" xml:space="preserve"><value>Журналы</value></data>
   <data name="LogsHint.Text" xml:space="preserve"><value>Что делал GameLauncher и что пошло не так. Файлы остаются на этом компьютере.</value></data>
   <data name="OpenLogFolderButton.Content" xml:space="preserve"><value>Открыть папку журналов</value></data>
+  <data name="KeysHeader.Text" xml:space="preserve"><value>Клавиши</value></data>
+  <data name="KeysHint.Text" xml:space="preserve"><value>Enter запускает выбранную игру, пробел открывает её страницу. Набранное название сразу ищется, как и по Ctrl+F; Esc очищает поиск. Esc или Alt+Left возвращает со страницы игры.</value></data>
   <data name="OnlineSourcesHeader.Text" xml:space="preserve"><value>Онлайн-источники</value></data>
   <data name="SteamGridDbHeader.Text" xml:space="preserve"><value>SteamGridDB</value></data>
   <data name="SteamGridDbHint.Text" xml:space="preserve"><value>Обложки и фоновые изображения для игр, у которых их нет</value></data>

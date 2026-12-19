@@ -285,6 +285,14 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial string RawgKeyPlaceholder { get; private set; } = "";
 
+    // Whether each has a key saved, readable or not, that could be removed.
+
+    [ObservableProperty]
+    public partial bool SteamGridDbKeySaved { get; private set; }
+
+    [ObservableProperty]
+    public partial bool RawgKeySaved { get; private set; }
+
     /// <summary>
     /// Where Steam is, for the settings page: the folder that was detected, or that there is none, and under it
     /// the folder the player chose in its place.
@@ -780,6 +788,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         (SteamGridDbKeyText, SteamGridDbKeyPlaceholder) = Shown(keys.SteamGridDb);
         (RawgKeyText, RawgKeyPlaceholder) = Shown(keys.Rawg);
+        (SteamGridDbKeySaved, RawgKeySaved) = (keys.SteamGridDb != KeyState.Missing, keys.Rawg != KeyState.Missing);
 
         // Beside a key's field, and in it.
         static (string Text, string Placeholder) Shown(KeyState state) =>
