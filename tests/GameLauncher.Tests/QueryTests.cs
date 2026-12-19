@@ -54,7 +54,7 @@ public sealed class QueryTests : IDisposable
     [InlineData(" knight ", "Hollow Knight")] // spaces around the text are not part of it
     [InlineData("%", "100% Orange Juice")] // no character stands for other characters
     [InlineData("_", "Snake_Pass")]
-    [InlineData("w%h")]
+    [InlineData("w%r")]
     [InlineData("hollow knight 2")]
     [InlineData("", "100% Orange Juice", "Hollow Knight", "Snake_Pass", "The Witcher 3: Wild Hunt", "ВЕДЬМАК 3: Дикая Охота", "Ёжик в тумане")]
     [InlineData("  ", "100% Orange Juice", "Hollow Knight", "Snake_Pass", "The Witcher 3: Wild Hunt", "ВЕДЬМАК 3: Дикая Охота", "Ёжик в тумане")]
@@ -88,6 +88,49 @@ public sealed class QueryTests : IDisposable
             "Pokémon", "Ёлка", "Tomb Raider");
 
         Assert.Equal(expected, Names(search));
+    }
+
+    [Theory]
+    [InlineData("dark souls 3", "DARK SOULS III")] // a number is the same as its Roman numeral
+    [InlineData("witcher iii", "The Witcher 3: Wild Hunt")]
+    [InlineData("civ 5", "Sid Meier's Civilization V")]
+    [InlineData("civ6", "Sid Meier's Civilization VI")] // and needs no space before it
+    [InlineData("готика2", "Готика II: Ночь Ворона")]
+    [InlineData("gta", "Grand Theft Auto V")] // the first letters of the words
+    [InlineData("gta v", "Grand Theft Auto V")]
+    [InlineData("gta5", "Grand Theft Auto V")]
+    [InlineData("gtav", "Grand Theft Auto V")]
+    [InlineData("tf2", "Team Fortress 2")]
+    [InlineData("cs2", "Counter-Strike 2")] // of which a sign parts two,
+    [InlineData("dst", "Don't Starve Together")] // but not an apostrophe
+    [InlineData("l4d2", "Left 4 Dead 2")]
+    [InlineData("gta6")]
+    [InlineData("dark souls 2")]
+    public void Search_finds_a_game_by_the_short_ways_players_write_its_name(string search, params string[] expected)
+    {
+        Add("DARK SOULS III", "The Witcher 3: Wild Hunt", "Sid Meier's Civilization V", "Sid Meier's Civilization VI",
+            "Готика II: Ночь Ворона", "Grand Theft Auto V", "Team Fortress 2", "Counter-Strike 2", "Don't Starve Together",
+            "Left 4 Dead 2");
+
+        Assert.Equal(expected, Names(search));
+    }
+
+    [Fact]
+    public void Search_puts_the_names_nearest_to_what_was_typed_first_each_lot_in_the_order_asked_for()
+    {
+        Add("Dwarf Fortress", "God of War", "Mount & Blade: Warband", "Warframe", "Warhammer", "Wild Arms Reborn",
+            "Red Dead Redemption 2", "Resident Evil 2");
+        Play("Dwarf Fortress", minutes: 50);
+        Play("Warhammer", minutes: 5);
+
+        // It begins with it, or has it for its initials; a word of it does; it has it somewhere inside.
+        Assert.Equal(
+            ["Warframe", "Warhammer", "Wild Arms Reborn", "God of War", "Mount & Blade: Warband", "Dwarf Fortress"],
+            Names("war"));
+        Assert.Equal(
+            ["Warhammer", "Warframe", "Wild Arms Reborn", "God of War", "Mount & Blade: Warband", "Dwarf Fortress"],
+            Names("war", SortOrder.TimePlayed));
+        Assert.Equal(["Resident Evil 2", "Red Dead Redemption 2"], Names("re2"));
     }
 
     // Half of an emoji and U+FFFE are no text, and .NET's normalisation of a text throws on them: at every key typed, for

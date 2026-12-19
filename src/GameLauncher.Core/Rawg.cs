@@ -140,9 +140,11 @@ static class Rawg
         return ones.Length > 0 && others.Length > 0 &&
             (ones.All(others.Contains) || others.All(ones.Contains) || string.Concat(ones) == string.Concat(others));
 
-        static string[] Words(string name) => [.. name.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Select(word => Array.IndexOf(Numerals, word) is var at and >= 0 ? $"{at + 2}" : word)];
+        static string[] Words(string name) => [.. name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Numbered)];
     }
+
+    /// <summary>The number a word in small letters is the Roman numeral of; any other word is as it was.</summary>
+    public static string Numbered(string word) => Array.IndexOf(Numerals, word) is var at and >= 0 ? $"{at + 2}" : word;
 
     // The Roman numerals from 2 on, as games are numbered. "i" is not among them: it is a word of its own too.
     static readonly string[] Numerals =
