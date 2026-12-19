@@ -146,6 +146,20 @@ public sealed class ViewTests : IDisposable
     }
 
     [Fact]
+    public async Task The_library_is_empty_only_while_it_has_no_game_not_a_hidden_or_an_uninstalled_one_either()
+    {
+        Assert.True(_library.IsEmpty);
+
+        await AddSteam((990000010, "Lantern Tides"));
+        SteamTests.Uninstall(Steam, 990000010);
+        await _library.Refresh();
+        _library.SetHidden(The("Lantern Tides"), true);
+
+        Assert.All(Enum.GetValues<View>(), view => Assert.Empty(Names(view)));
+        Assert.False(_library.IsEmpty);
+    }
+
+    [Fact]
     public void The_recent_view_lists_only_played_games_newest_first()
     {
         AddManual("Zeta", "alpha", "Bravo", "Delta", "Ёрш");

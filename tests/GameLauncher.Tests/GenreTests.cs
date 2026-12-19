@@ -81,6 +81,62 @@ public sealed class GenreTests : IDisposable
         Assert.DoesNotContain(unfiltered, step => step.Contains("gg") || step.Contains("game_genres"));
     }
 
+    // --- A look that finds nothing: the wider ones that do.
+
+    [Fact]
+    public void A_look_that_finds_nothing_names_the_wider_ones_that_find_games_and_how_many_the_least_wide_first()
+    {
+        var (portal, second, hades) = Three(RawgTests.AddSteamGames(_dataFolder,
+            ("400", "Portal"), ("620", "Portal 2"), ("1145360", "Hades")));
+        var braid = _library.AddManualGame(@"C:\Games\Braid\braid.exe", "Braid").Game!.Id;
+        var osu = _library.AddManualGame(@"C:\Games\osu\osu.exe", "osu!").Game!.Id;
+        Genres((Platformer, "Platformer"), (Shooter, "Shooter"), (Puzzle, "Puzzle"), (RolePlaying, "RPG"));
+        Give(portal, Puzzle);
+        Give(second, Puzzle, Shooter);
+        Give(hades, RolePlaying);
+        Give(braid, Platformer);
+        Sql($"UPDATE games SET installed = 0 WHERE id = {hades}");
+        _library.SetFavorite(Game(portal), true);
+        _library.SetFavorite(Game(hades), true);
+        _library.SetHidden(Game(osu), true);
+
+        // One condition in the way: the genre, the games not installed left out, the view.
+        Looks("portal", genre: Platformer, expected: new WiderLook(Widening.AllGenres, 2, false, View.All, null));
+        Looks("hades", genre: RolePlaying, expected: new WiderLook(Widening.NotInstalled, 1, true, View.All, RolePlaying));
+        Looks("portal", view: View.Manual, expected: new WiderLook(Widening.WholeLibrary, 2, false, View.All, null));
+        Looks("portal", view: View.Hidden, expected: new WiderLook(Widening.WholeLibrary, 2, false, View.All, null));
+        // Two of them: no look without one alone finds the game.
+        Looks("hades", genre: Platformer, expected: new WiderLook(Widening.AllGenres, 1, true, View.All, null));
+        Looks("hades", view: View.Manual, expected: new WiderLook(Widening.WholeLibrary, 1, true, View.All, null));
+        Looks("hades", view: View.Manual, all: true, expected: new WiderLook(Widening.WholeLibrary, 1, true, View.All, null));
+        // Several ways, but never one to the very games another leads to.
+        Looks("portal", view: View.Favorites, genre: Platformer, expected:
+            [new(Widening.AllGenres, 1, false, View.Favorites, null), new(Widening.WholeLibrary, 2, false, View.All, null)]);
+        Looks("portal 2", view: View.Steam, genre: Platformer, expected: new WiderLook(Widening.AllGenres, 1, false, View.Steam, null));
+        Looks("hades", view: View.Favorites, expected: new WiderLook(Widening.NotInstalled, 1, true, View.Favorites, null));
+        // With no search, the whole library is no answer: it is what the view was chosen from.
+        Looks("", view: View.Favorites, genre: RolePlaying, expected:
+            [new(Widening.AllGenres, 1, false, View.Favorites, null), new(Widening.NotInstalled, 1, true, View.Favorites, RolePlaying)]);
+        Looks("  ", view: View.Manual, genre: Puzzle, expected: new WiderLook(Widening.AllGenres, 1, false, View.Manual, null));
+        // Nowhere; and of a hidden game nothing is said outside its own view.
+        Looks("zelda", genre: Shooter);
+        Looks("zelda", view: View.Steam);
+        Looks("osu");
+        Looks("osu", view: View.Favorites);
+        // A view that has games is never without a way to them.
+        _library.SetFavorite(Game(portal), false);
+        Looks("", view: View.Favorites, genre: Platformer, expected: new WiderLook(Widening.AllGenres, 1, true, View.Favorites, null));
+
+        void Looks(string search, View view = View.All, long? genre = null, bool all = false, params WiderLook[] expected)
+        {
+            Assert.Empty(_library.GetGames(search, includeNotInstalled: all, view: view, genre: genre));
+            Assert.Equal(expected, _library.GetWiderLooks(search, all, view, genre));
+            // Asked as it says, the library has as many games.
+            Assert.All(expected, look => Assert.Equal(look.Count,
+                _library.GetGames(search, SortOrder.Name, look.IncludeNotInstalled, look.View, look.Genre).Count));
+        }
+    }
+
     // --- AC 11: only what is known.
 
     [Fact]
