@@ -58,6 +58,7 @@ public sealed class CoverTests : IDisposable
         var stored = File.ReadAllBytes(cover);
         Assert.Equal(large, stored[^large.Length..]);
         Assert.True(stored.Length < large.Length + small.Length);
+        Assert.Equal(stored, Library.IconOf(executable)); // which the dialog that adds a game shows
         Assert.Equal(game, library.GetGames().Single());
     }
 
@@ -88,6 +89,7 @@ public sealed class CoverTests : IDisposable
         var game = library.AddManualGame(executable, "Hollow").Game!;
 
         Assert.Null(game.Cover);
+        Assert.Null(Library.IconOf(executable));
         Assert.False(game.CoverIsIcon);
         Assert.Equal(game, library.GetGames().Single());
         Assert.Equal("Hollow", game.Name);

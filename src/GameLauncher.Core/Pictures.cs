@@ -70,9 +70,9 @@ static partial class Pictures
 
     /// <summary>
     /// The largest picture of the icon of an executable, as the bytes of an icon file with that one picture in it;
-    /// null when the executable has no icon. Read out of the file's resources by hand, so that nothing of the
-    /// file is loaded into the launcher: an icon is a list of pictures (resource type 14), each a resource of
-    /// its own (type 3).
+    /// null when the executable has no icon; checked as any picture is (<see cref="Check"/>). Read out of the file's
+    /// resources by hand, so that nothing of the file is loaded into the launcher: an icon is a list of pictures
+    /// (resource type 14), each a resource of its own (type 3).
     /// </summary>
     public static byte[]? LargestIcon(string executable)
     {
@@ -92,7 +92,9 @@ static partial class Pictures
             .MaxBy(picture => (picture[0] == 0 ? 256 : picture[0], BitConverter.ToUInt16(picture, 6)));
         if (best is null || Resource(3, BitConverter.ToUInt16(best, 12)) is not { } bytes) return null;
         // An icon file is the same list with, in place of each id, where in the file the picture starts.
-        return [0, 0, 1, 0, 1, 0, .. best[..8], .. BitConverter.GetBytes(bytes.Length), 22, 0, 0, 0, .. bytes];
+        byte[] iconFile = [0, 0, 1, 0, 1, 0, .. best[..8], .. BitConverter.GetBytes(bytes.Length), 22, 0, 0, 0, .. bytes];
+        Check(iconFile);
+        return iconFile;
 
         // The bytes of the resource of this type that has this id, or of the first one of the type, in the first
         // language it comes in; null when there is none. Resources form a tree three levels deep: type, id,

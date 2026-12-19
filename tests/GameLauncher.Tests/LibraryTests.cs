@@ -81,17 +81,45 @@ public sealed class LibraryTests : IDisposable
     public void The_suggested_name_has_its_symbols_repaired_when_the_file_stores_them_as_UTF8_read_through_code_page_1252()
     {
         // Some of Windows 11's own files are built this way: charmap.exe stores "MicrosoftÂ® WindowsÂ® Operating
-        // System". The fixture is a copy of this test assembly with a name mangled the same way, and of the same
-        // length, written over its product name.
-        var bytes = File.ReadAllBytes(typeof(LibraryTests).Assembly.Location);
-        var productName = System.Text.Encoding.Unicode.GetBytes("Hollow Knight: Test Edition");
-        for (int at; (at = bytes.AsSpan().IndexOf(productName)) >= 0;)
-            System.Text.Encoding.Unicode.GetBytes("Hollow KnightÂ® Fan Edition").CopyTo(bytes, at);
-        var fileWithMangledProductName = Path.Combine(_dataFolder, "mangled.dll");
-        File.WriteAllBytes(fileWithMangledProductName, bytes);
-
-        Assert.Equal("Hollow Knight® Fan Edition", Library.SuggestName(fileWithMangledProductName));
+        // System".
+        Assert.Equal("Hollow Knight® Fan Edition", Library.SuggestName(WithProductName("Hollow KnightÂ® Fan Edition")));
     }
+
+    [Fact]
+    public void The_suggested_name_of_an_executable_that_names_its_engine_as_the_product_is_its_description() =>
+        Assert.Equal("GameLauncher.Tests", Library.SuggestName(WithProductName("Godot Engine")));
+
+    // A copy of this test assembly with another product name, no longer than its own, written over it.
+    string WithProductName(string name)
+    {
+        const string own = "Hollow Knight: Test Edition";
+        var bytes = File.ReadAllBytes(typeof(LibraryTests).Assembly.Location);
+        for (int at; (at = bytes.AsSpan().IndexOf(System.Text.Encoding.Unicode.GetBytes(own))) >= 0;)
+            System.Text.Encoding.Unicode.GetBytes(name.PadRight(own.Length, '\0')).CopyTo(bytes, at);
+        var file = Path.Combine(_dataFolder, "copy.dll");
+        File.WriteAllBytes(file, bytes);
+        return file;
+    }
+
+    // What programs say of themselves, most of it read off real ones, and where they are.
+    [Theory]
+    [InlineData("The Last of Us™ Part II", "Launcher", @"D:\Games\TLOU2\launcher.exe", "The Last of Us™ Part II")]
+    [InlineData("Unreal Tournament 2004", null, @"D:\Games\UT2004\System\UT2004.exe", "Unreal Tournament 2004")]
+    // Windows' own, in two languages; an engine's; a word; a template nobody filled in: the description is next...
+    [InlineData("Microsoft® Windows® Operating System", "Character Map", @"C:\Windows\System32\charmap.exe", "Character Map")]
+    [InlineData("Операционная система Microsoft® Windows®", "Таблица символов", @"C:\Windows\System32\charmap.exe", "Таблица символов")]
+    [InlineData("Game", "CONTROLResonant", @"D:\Games\CONTROL Resonant\CONTROLResonant.exe", "CONTROLResonant")]
+    // ...then the file's name...
+    [InlineData("BootstrapPackagedGame", "BootstrapPackagedGame", @"D:\Games\Everwind\Everwind.exe", "Everwind")]
+    [InlineData("TODO: <Product name>", "TODO: <File description>", @"D:\Games\Old Tower\oldtower.exe", "oldtower")]
+    // ...then the folder it is in, from the inside out...
+    [InlineData("", " ", @"D:\Games\Hollow Knight\game.exe", "Hollow Knight")]
+    [InlineData(null, null, @"D:\Games\Half-Life Alyx\game\bin\win64\Launcher.exe", "Half-Life Alyx")]
+    // ...and where none of them says which game it is, the file's name.
+    [InlineData(null, null, @"D:\Games\game.exe", "game")]
+    public void The_suggested_name_says_which_game_it_is_and_not_what_it_was_made_with(
+        string? product, string? description, string executable, string name) =>
+        Assert.Equal(name, Library.SuggestName(product, description, executable));
 
     [Fact]
     public void How_the_player_last_had_the_library_shown_is_there_after_reopening()

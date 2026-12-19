@@ -3,6 +3,7 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.Windows.ApplicationModel.Resources;
 using Microsoft.Windows.Storage.Pickers;
 using Windows.System;
@@ -27,8 +28,34 @@ public sealed partial class GameDialog : ContentDialog
         InitializeComponent();
         (ExecutableBox.Text, NameBox.Text) = (file.Executable, file.Name);
         (ArgumentsBox.Text, WorkingFolderBox.Text) = (file.Arguments, file.WorkingFolder);
+        LaunchOptions.IsExpanded = file.Arguments != "" || file.WorkingFolder != "";
+        // The name is a guess: the first key typed takes its place.
+        Opened += (_, _) =>
+        {
+            NameBox.Focus(FocusState.Programmatic);
+            NameBox.SelectAll();
+        };
+        _ = ShowIcon(file.Executable);
         // Enter held down counts once, as in LinkDialog: held on Cancel, it would add the game.
         PreviewKeyDown += (_, e) => e.Handled |= e.Key == VirtualKey.Enter && e.KeyStatus.WasKeyDown;
+    }
+
+    // What the tile will have for a cover until a picture is chosen. A program without an icon has none.
+    async Task ShowIcon(string executable)
+    {
+        if (await Task.Run(() => Library.IconOf(executable)) is not { } icon) return;
+        var picture = new BitmapImage();
+        await picture.SetSourceAsync(new MemoryStream(icon).AsRandomAccessStream());
+        IconPreview.Source = picture;
+        ShowPlaceholder();
+    }
+
+    // In place of a picture: the icon, with the line that says so, or else a sign that there is nothing.
+    void ShowPlaceholder()
+    {
+        var icon = CoverImage is null && IconPreview.Source is not null;
+        IconPreview.Visibility = IconHint.Visibility = icon ? Visibility.Visible : Visibility.Collapsed;
+        NoCoverIcon.Visibility = CoverImage is null && !icon ? Visibility.Visible : Visibility.Collapsed;
     }
 
     public string Executable => ExecutableBox.Text;
@@ -58,6 +85,11 @@ public sealed partial class GameDialog : ContentDialog
         };
         error.Text = new ResourceLoader().GetString($"GameFailure_{failure}");
         error.Visibility = Visibility.Visible;
+        if (field == WorkingFolderBox && !LaunchOptions.IsExpanded)
+        {
+            LaunchOptions.IsExpanded = true;
+            UpdateLayout(); // it takes no keyboard until it is there
+        }
         FrameworkElementAutomationPeer.FromElement(error)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         field.Focus(FocusState.Programmatic);
     }
@@ -79,7 +111,11 @@ public sealed partial class GameDialog : ContentDialog
         if (await picker.PickSingleFileAsync() is { } file) ShowCover(file.Path);
     }
 
-    void RemoveCover_Click(object sender, RoutedEventArgs e) => ShowCover(null);
+    void RemoveCover_Click(object sender, RoutedEventArgs e)
+    {
+        ChooseCoverButton.Focus(FocusState.Programmatic); // this button goes with the picture
+        ShowCover(null);
+    }
 
     void CoverPreview_ImageOpened(object sender, RoutedEventArgs e) => _shownCover = CoverImage;
 
@@ -97,8 +133,8 @@ public sealed partial class GameDialog : ContentDialog
     {
         CoverImage = image;
         CoverPreview.Source = image is null ? null : LibraryViewModel.Picture(image, 150);
-        NoCoverIcon.Visibility = image is null ? Visibility.Visible : Visibility.Collapsed;
-        RemoveCoverButton.IsEnabled = image is not null;
+        RemoveCoverButton.Visibility = image is null ? Visibility.Collapsed : Visibility.Visible;
         CoverUnreadableBar.IsOpen = false;
+        ShowPlaceholder();
     }
 }

@@ -1427,6 +1427,20 @@ public sealed partial class Library
     static bool NoCommandSince(ArtGame before, ArtGame now) =>
         now.Stamp.Generation == before.Stamp.Generation && now.Key == before.Key;
 
+    // Callers hold _gate, in a transaction, and the game was added by hand: it has a new name. Where the old one found
+    // nothing, the new one is to be asked by, as of a game just added, and an answer about the old one that is still on its
+    // way is dropped. False, and nothing changes, for a game that is linked, or that the player unlinked.
+    bool AskByNewName(long game)
+    {
+        if (ArtOf(game) is not { Stamp.Rule: null or "none" } row) return false;
+        BeginCommand(row);
+        Execute("UPDATE online SET link_rule = NULL WHERE game_id = $id", ("$id", game));
+        // SteamGridDB goes by the name, too, while there is no link.
+        if (!row.CoverFromSgdb && row.Hero is null or "")
+            Execute("UPDATE online SET sgdb_id = NULL, sgdb_cover_asked = 0, sgdb_hero = NULL WHERE game_id = $id", ("$id", game));
+        return true;
+    }
+
     // Callers hold _gate, in a transaction, and the game is in the library. Begins a command of the player's: whatever is
     // still on its way for the game is dropped when it comes (R2), and its failures so far are forgotten.
     void BeginCommand(ArtGame game)

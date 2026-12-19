@@ -36,6 +36,7 @@
   <data name="AddGameDialog.PrimaryButtonText" xml:space="preserve"><value>Add</value></data>
   <data name="AddGameDialog.CloseButtonText" xml:space="preserve"><value>Cancel</value></data>
   <data name="AddGameNameBox.Header" xml:space="preserve"><value>Name</value></data>
+  <data name="AddGameLaunchOptions.Header" xml:space="preserve"><value>Advanced options</value></data>
   <data name="AddGameCoverHeader.Text" xml:space="preserve"><value>Cover</value></data>
   <data name="ChooseCoverButton.Content" xml:space="preserve"><value>Choose image</value></data>
   <data name="RemoveCoverButton.Content" xml:space="preserve"><value>Remove</value></data>
