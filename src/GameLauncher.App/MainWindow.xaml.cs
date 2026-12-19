@@ -588,6 +588,16 @@ public sealed partial class MainWindow : Window
         FocusSelected();
     }
 
+    // A letter typed anywhere in the library begins a search: the quickest way to one game of thousands. Space is not for
+    // that: it opens a tile, or presses a button.
+    void Library_CharacterReceived(UIElement sender, CharacterReceivedRoutedEventArgs e)
+    {
+        if (LibraryView.Visibility == Visibility.Collapsed || char.IsControl(e.Character) || char.IsWhiteSpace(e.Character)) return;
+        e.Handled = true;
+        ViewModel.Search = e.Character.ToString();
+        FocusSearch();
+    }
+
     void Sort_Click(object sender, RoutedEventArgs e) =>
         ViewModel.Sort = Enum.Parse<SortOrder>((string)((FrameworkElement)sender).Tag);
 

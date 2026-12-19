@@ -63,7 +63,7 @@
         <NavigationView x:Name="Navigation" Grid.Row="1" OpenPaneLength="72" CompactPaneLength="72"
                         ExpandedModeThresholdWidth="100000" IsSettingsVisible="False" IsBackButtonVisible="Collapsed"
                         IsPaneToggleButtonVisible="False" ItemInvoked="Navigation_ItemInvoked"
-                        DisplayModeChanged="Navigation_DisplayModeChanged">
+                        DisplayModeChanged="Navigation_DisplayModeChanged" CharacterReceived="Library_CharacterReceived">
             <NavigationView.Resources>
                 <!-- The pane open in a narrow window gives an item's content less room than the rail does: a margin of
                      4 and 8, and 14 kept on the right for a chevron these items never have. Taken back, so that the
