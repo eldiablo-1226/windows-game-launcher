@@ -23,6 +23,7 @@ public sealed partial class MainWindow : Window
     readonly ResourceLoader _strings = new();
     Action<Game>? _afterMenu; // what the item chosen in a tile's menu does, once the menu has closed
     bool _minimizedForGame; // the window went down for a game, and the keyboard is to be back on its tile
+    (InfoBar Bar, long Game, RunState State)? _answered; // the bar that says a game is starting already, or running
     PointerPoint? _press; // the latest press on the grid: the first of a double-click, when it opens a page
     bool _dropping; // what was dropped is being added: one dialog at a time
     double _gridOffset; // where the grid was scrolled to when a game's page took its place
@@ -87,12 +88,17 @@ public sealed partial class MainWindow : Window
         };
         // Back from being minimized by a launch, the keyboard goes on from the game's tile, and not from the pane's
         // button, where the framework would put it. So it does when the game ends and its tile is made anew with the
-        // new time, and when anything else the library announces remakes the tile the keyboard is on.
+        // new time, and when anything else the library announces remakes the tile the keyboard is on. That a game has not
+        // opened was shown while no one was there to hear it: it is said now.
         Activated += (_, e) =>
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated || !_minimizedForGame) return;
             _minimizedForGame = false;
-            SynchronizationContext.Current!.Post(_ => FocusSelected(), null);
+            SynchronizationContext.Current!.Post(_ =>
+            {
+                FocusSelected();
+                if (ViewModel.GamesLate) Announce(ViewModel.LateGames);
+            }, null);
         };
         ViewModel.AroundLibraryChange = show =>
         {
@@ -100,6 +106,13 @@ public sealed partial class MainWindow : Window
             var onTile = Content.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is GridViewItem;
             show();
             if (onTile) FocusSelected();
+            // That a game is starting already, or running, is said for as long as it is.
+            if (_answered is var (bar, id, state)
+                && !ViewModel.Games.Append(ViewModel.Opened).Any(game => game?.Id == id && game.RunState == state))
+            {
+                bar.IsOpen = false;
+                _answered = null;
+            }
         };
         // A field still being typed in when the window closes is saved, as Back saves it: before the library closes,
         // whose handler the application adds after this one.
@@ -295,6 +308,7 @@ public sealed partial class MainWindow : Window
         page.HideButton.Click += PageHide_Click;
         page.RemoveButton.Click += PageRemove_Click;
         page.LaunchFailedBar.Closed += Bar_Closed;
+        page.LateGamesBar.Closed += Bar_Closed;
         page.RemoveFailedBar.Closed += Bar_Closed;
         page.DataFailedBar.Closed += Bar_Closed;
         page.OnlineFailedBar.Closed += Bar_Closed;
@@ -765,7 +779,7 @@ public sealed partial class MainWindow : Window
         e.Handled = true;
         var game = (Game)tile.Content;
         ViewModel.Selected = game;
-        PlayItem.IsEnabled = game.Installed;
+        PlayItem.IsEnabled = game.Installed && game.RunState == RunState.NotRunning;
         AddFavoriteItem.Visibility = game.Favorite ? Visibility.Collapsed : Visibility.Visible;
         RemoveFavoriteItem.Visibility = game.Favorite ? Visibility.Visible : Visibility.Collapsed;
         HideItem.Visibility = game.Hidden ? Visibility.Collapsed : Visibility.Visible;
@@ -835,12 +849,22 @@ public sealed partial class MainWindow : Window
             || Commands.Focus(FocusState.Programmatic);
     }
 
-    // Why a game did not start is said where it was started from: the grid, or the game's page.
+    // Why a game did not start is said where it was started from: the grid, or the game's page. That it is starting
+    // already, or running, is an answer and no failure.
     void Launch(Game game)
     {
         var bar = ViewModel.Opened is null ? LaunchFailedBar : GameView.LaunchFailedBar;
-        if (ViewModel.Launch(game) is { } failure)
+        var failure = ViewModel.Launch(game);
+        if (_answered is var (before, _, _)) before.IsOpen = false; // given in the library, it would stay there
+        _answered = failure switch
         {
+            LaunchFailure.AlreadyStarting => (bar, game.Id, RunState.Starting),
+            LaunchFailure.AlreadyRunning => (bar, game.Id, RunState.Running),
+            _ => null,
+        };
+        if (failure is not null)
+        {
+            bar.Severity = _answered is null ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
             Open(bar, game, string.Format(_strings.GetString($"LaunchFailed_{failure}"), game.Name));
         }
         else

@@ -102,6 +102,26 @@ public sealed class SessionTests : IDisposable
         Assert.Equal(celesteLaunchedAt, games["Celeste"].LastPlayed);
     }
 
+    // Its tile and its page say so: after Play the launcher is out of the way, and may be looked at meanwhile.
+    [Fact]
+    public void A_game_is_running_from_its_launch_until_it_exits()
+    {
+        var library = Open();
+        var game = Add(library, "Hollow");
+        Add(library, "Celeste");
+        Assert.All(library.GetGames(), each => Assert.Equal(RunState.NotRunning, each.RunState));
+
+        library.Launch(game);
+        Pass(TimeSpan.FromMinutes(10));
+        Assert.Equal([("Celeste", RunState.NotRunning), ("Hollow", RunState.Running)], States(library));
+
+        _processes.End(ExecutableOf("Hollow"));
+        Assert.Equal([("Celeste", RunState.NotRunning), ("Hollow", RunState.NotRunning)], States(library));
+
+        static IEnumerable<(string, RunState)> States(Library library) =>
+            library.GetGames().Select(each => (each.Name, each.RunState));
+    }
+
     [Fact]
     public void Launching_a_game_that_is_already_running_is_refused_and_records_no_second_session()
     {
@@ -180,6 +200,7 @@ public sealed class SessionTests : IDisposable
         var game = library.GetGames().Single();
         Assert.Equal(TimeSpan.Zero, game.TimePlayed);
         Assert.Null(game.LastPlayed);
+        Assert.Equal(RunState.NotRunning, game.RunState);
     }
 
     internal sealed class FakeProcesses : IProcessAdapter

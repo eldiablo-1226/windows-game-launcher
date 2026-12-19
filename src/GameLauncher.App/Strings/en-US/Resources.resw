@@ -62,8 +62,9 @@
   <data name="HideMenuItem.Text" xml:space="preserve"><value>Hide</value></data>
   <data name="UnhideMenuItem.Text" xml:space="preserve"><value>Unhide</value></data>
   <data name="RemoveMenuItem.Text" xml:space="preserve"><value>Remove from library</value></data>
-  <data name="GamePlayButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Play</value></data>
-  <data name="GamePlayText.Text" xml:space="preserve"><value>Play</value></data>
+  <data name="Play_NotRunning" xml:space="preserve"><value>Play</value></data>
+  <data name="Play_Starting" xml:space="preserve"><value>Starting</value></data>
+  <data name="Play_Running" xml:space="preserve"><value>Running</value></data>
   <data name="GameSource_Steam" xml:space="preserve"><value>Steam</value></data>
   <data name="GameSource_Manual" xml:space="preserve"><value>Added manually</value></data>
   <data name="GameLastPlayed" xml:space="preserve"><value>Last played {0:d}</value></data>
@@ -127,11 +128,15 @@
   <data name="LaunchFailed_ExecutableMissing" xml:space="preserve"><value>Could not start {0}: its executable file was not found.</value></data>
   <data name="LaunchFailed_WorkingFolderMissing" xml:space="preserve"><value>Could not start {0}: its working folder was not found.</value></data>
   <data name="LaunchFailed_CouldNotStart" xml:space="preserve"><value>Could not start {0}: Windows could not run its executable file.</value></data>
-  <data name="LaunchFailed_AlreadyRunning" xml:space="preserve"><value>Could not start {0}: it is already running.</value></data>
+  <data name="LaunchFailed_AlreadyRunning" xml:space="preserve"><value>{0} is already running.</value></data>
+  <data name="LaunchFailed_AlreadyStarting" xml:space="preserve"><value>{0} is already starting. If nothing appears, check Steam: it may be updating the game or waiting for an answer.</value></data>
   <data name="LaunchFailed_CouldNotOpenSteam" xml:space="preserve"><value>Could not start {0}: Windows could not open Steam.</value></data>
   <data name="LaunchFailed_NotInstalled" xml:space="preserve"><value>Could not start {0}: it is not installed. Install it in Steam, then press Refresh.</value></data>
+  <data name="LaunchLate" xml:space="preserve"><value>{0} has not opened yet, and no time is being counted. Check Steam: it may be updating the game or waiting for an answer.</value></data>
   <data name="NotInstalled" xml:space="preserve"><value>Not installed</value></data>
   <data name="TileName_NotInstalled" xml:space="preserve"><value>{0}, not installed</value></data>
+  <data name="TileName_Starting" xml:space="preserve"><value>{0}, starting</value></data>
+  <data name="TileName_Running" xml:space="preserve"><value>{0}, running</value></data>
   <data name="TileName_TimePlayed" xml:space="preserve"><value>{0}, {1}</value></data>
   <data name="TileName_Favorite" xml:space="preserve"><value>{0}, favorite</value></data>
   <data name="TilePlay" xml:space="preserve"><value>Play {0}</value></data>

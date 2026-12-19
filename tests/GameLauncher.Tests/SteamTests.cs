@@ -690,10 +690,31 @@ public sealed class SteamTests : IDisposable
         Assert.Equal(TimeSpan.FromMinutes(45), played.TimePlayed);
         // The session starts when the process is noticed, a few seconds after it appeared, not when Steam was asked.
         Assert.InRange(played.LastPlayed!.Value, appeared, appeared + TimeSpan.FromSeconds(5));
-        Assert.Equal(1, changes);
+        Assert.Equal(2, changes); // it opened, and it exited
 
         library.Dispose();
         Assert.Equal(TimeSpan.FromMinutes(45), Open().GetGames().Single().TimePlayed);
+    }
+
+    [Fact]
+    public async Task A_Steam_game_is_starting_until_its_process_appears_and_running_until_it_has_exited()
+    {
+        var (library, game) = await OpenWithLanternTides();
+        var announced = new List<RunState>(); // what the game was each time the library announced a change
+        library.Changed += () => announced.Add(library.GetGames().Single().RunState);
+        Assert.Equal(RunState.NotRunning, game.RunState);
+
+        library.Launch(game);
+        Assert.Equal(RunState.Starting, library.GetGames().Single().RunState);
+        Pass(TimeSpan.FromSeconds(20));
+        Assert.Equal(RunState.Starting, library.GetGames().Single().RunState);
+        _processes.Running.Add(InLanternTides("lantern.exe"));
+        Pass(TimeSpan.FromMinutes(5));
+        Assert.Equal([RunState.Running], announced);
+        _processes.Running.Clear();
+        Pass(TimeSpan.FromMinutes(1));
+
+        Assert.Equal([RunState.Running, RunState.NotRunning], announced);
     }
 
     [Fact]
@@ -722,24 +743,66 @@ public sealed class SteamTests : IDisposable
         Assert.InRange(played.LastPlayed!.Value, appeared, appeared + TimeSpan.FromSeconds(5));
     }
 
+    // Steam updates a game before it starts it, however long that takes; or it waits for an answer, or was told no. The
+    // launcher cannot tell which: it says that the game has not opened, and goes on looking for it.
     [Fact]
-    public async Task A_Steam_game_whose_process_does_not_appear_within_the_wait_records_nothing_and_reports_no_failure()
+    public async Task A_Steam_game_that_has_not_opened_within_the_wait_is_named_as_late_and_is_recorded_once_it_opens()
     {
         var (library, game) = await OpenWithLanternTides();
         var changes = 0;
         library.Changed += () => changes++;
 
         Assert.Null(library.Launch(game));
-        Pass(Library.SteamWait + TimeSpan.FromSeconds(30));
-
-        // Too late to belong to that launch: nobody is waiting for it any more.
-        _processes.Running.Add(InLanternTides("lantern.exe"));
-        Pass(TimeSpan.FromMinutes(5));
-
-        var unplayed = library.GetGames().Single();
-        Assert.Equal(TimeSpan.Zero, unplayed.TimePlayed);
-        Assert.Null(unplayed.LastPlayed);
+        Pass(Library.SteamWait - TimeSpan.FromSeconds(10));
+        Assert.Empty(library.LateGames);
         Assert.Equal(0, changes);
+
+        Pass(TimeSpan.FromSeconds(20));
+        Assert.Equal(["Lantern Tides"], library.LateGames);
+        Assert.Equal(1, changes);
+        var late = library.GetGames().Single();
+        Assert.Equal(RunState.NotRunning, late.RunState);
+        Assert.Equal(TimeSpan.Zero, late.TimePlayed);
+        Assert.Null(late.LastPlayed);
+
+        Pass(TimeSpan.FromMinutes(40));
+        Assert.Equal(["Lantern Tides"], library.LateGames);
+        Assert.Equal(1, changes); // said once
+        var appeared = _time.GetUtcNow();
+        _processes.Running.Add(InLanternTides("lantern.exe"));
+        Pass(TimeSpan.FromMinutes(45));
+        Assert.Empty(library.LateGames);
+        Assert.Equal(2, changes);
+        Assert.Equal(RunState.Running, library.GetGames().Single().RunState);
+        var ended = _time.GetUtcNow();
+        _processes.Running.Clear();
+        Pass(TimeSpan.FromMinutes(1));
+
+        // Looked for less often by then, it is noticed up to half a minute late; its end, as soon as any game's.
+        var played = library.GetGames().Single();
+        Assert.InRange(played.LastPlayed!.Value, appeared, appeared + TimeSpan.FromSeconds(30));
+        Assert.InRange(played.LastPlayed!.Value + played.TimePlayed, ended, ended + TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task A_late_Steam_game_can_be_launched_again_and_is_recorded_once()
+    {
+        var (library, game) = await OpenWithLanternTides();
+        library.Launch(game);
+        Pass(Library.SteamWait + TimeSpan.FromMinutes(1));
+
+        Assert.Null(library.Launch(game));
+
+        Assert.Equal(2, _processes.Opened.Count); // Steam is asked again
+        Assert.Empty(library.LateGames);
+        Assert.Equal(RunState.Starting, library.GetGames().Single().RunState);
+        _processes.Running.Add(InLanternTides("lantern.exe"));
+        Pass(TimeSpan.FromMinutes(30));
+        _processes.Running.Clear();
+        Pass(TimeSpan.FromMinutes(1));
+
+        // Still looked for by both launches, it would have two sessions, and an hour.
+        Assert.Equal(TimeSpan.FromMinutes(30), library.GetGames().Single().TimePlayed);
     }
 
     [Fact]
@@ -772,7 +835,7 @@ public sealed class SteamTests : IDisposable
 
         Assert.Null(library.Launch(game));
         Pass(TimeSpan.FromSeconds(10));
-        Assert.Equal(LaunchFailure.AlreadyRunning, library.Launch(game)); // Steam is still starting it
+        Assert.Equal(LaunchFailure.AlreadyStarting, library.Launch(game));
         _processes.Running.Add(InLanternTides("lantern.exe"));
         Pass(TimeSpan.FromMinutes(10));
         var startedAt = library.GetGames().Single().LastPlayed;

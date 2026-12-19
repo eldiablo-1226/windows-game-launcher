@@ -240,6 +240,17 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty]
     public partial bool SomeGone { get; private set; }
 
+    /// <summary>The games that were launched and have not opened in the time they have for that, one line per game.</summary>
+    [ObservableProperty]
+    public partial string LateGames { get; private set; } = "";
+
+    /// <summary>
+    /// Whether <see cref="LateGames"/> is on screen: in the library's notice and the game page's, as
+    /// <see cref="OnlineFailed"/> is. It goes by itself once they have opened.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool GamesLate { get; set; }
+
     /// <summary>
     /// Which online sources stopped for this run, and why, one line per source: the ones that stopped since the
     /// player last closed the notice, or saved or removed the key of theirs.
@@ -355,16 +366,31 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     static readonly Windows.UI.ViewManagement.AccessibilitySettings Contrast = new();
 
-    /// <summary>Whether a tile carries the "Not installed" label.</summary>
-    public static Visibility NotInstalledMark(bool installed) => installed ? Visibility.Collapsed : Visibility.Visible;
+    // The same label says that a game is starting, or running. A tile has either a label or Play.
+
+    /// <summary>Whether a tile carries a label: its game is not installed, or was started.</summary>
+    public static Visibility LabelShown(bool installed, RunState state) =>
+        installed && state == RunState.NotRunning ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>Whether a tile has Play under the pointer: its game can be started.</summary>
+    public static Visibility PlayShown(bool installed, RunState state) =>
+        installed && state == RunState.NotRunning ? Visibility.Visible : Visibility.Collapsed;
+
+    public static string LabelText(bool installed, RunState state) =>
+        !installed ? NotInstalledText : state == RunState.NotRunning ? "" : PlayText(state);
 
     public static string NotInstalledText { get; } = Strings.GetString("NotInstalled");
 
+    /// <summary>What Play says on a game's page: Play, or what the game is doing.</summary>
+    public static string PlayText(RunState state) => Strings.GetString($"Play_{state}");
+
     /// <summary>The name of a tile for a screen reader: what the tile shows, and what its marks say.</summary>
-    public static string TileName(string name, TimeSpan time, DateTimeOffset? lastPlayed, bool installed, bool favorite)
+    public static string TileName(
+        string name, TimeSpan time, DateTimeOffset? lastPlayed, bool installed, bool favorite, RunState state)
     {
         name = string.Format(Strings.GetString("TileName_TimePlayed"), name, TimePlayedText(time, lastPlayed));
         if (favorite) name = string.Format(Strings.GetString("TileName_Favorite"), name);
+        if (state != RunState.NotRunning) name = string.Format(Strings.GetString($"TileName_{state}"), name);
         return installed ? name : string.Format(Strings.GetString("TileName_NotInstalled"), name);
     }
 
@@ -430,7 +456,24 @@ public sealed partial class LibraryViewModel : ObservableObject
         return true;
     }
 
-    public LaunchFailure? Launch(Game game) => _library.Launch(game);
+    /// <summary>Starts the game. Its tile and its page say from then on that it is starting, or running.</summary>
+    public LaunchFailure? Launch(Game game)
+    {
+        var failure = _library.Launch(game);
+        LookAtLibrary(); // the library does not announce what was asked of it
+        return failure;
+    }
+
+    // The notice opens for a game that has become late, and goes with the last one. Closed by the player, it stays closed
+    // while the same games are late.
+    void ShowLateGames()
+    {
+        var late = string.Join(Environment.NewLine,
+            _library.LateGames.Select(name => string.Format(Strings.GetString("LaunchLate"), name)));
+        if (late == LateGames) return;
+        LateGames = late;
+        GamesLate = late != "";
+    }
 
     /// <summary>
     /// A game's hero art, for its page: a picture file, or null when it has none (Library.GetHeroAsync). Asked away
@@ -784,9 +827,9 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     // Brings the tiles up to date in place: the grid is told of each game that went, came or changed, and of
     // nothing else. A game that stays keeps its tile, its picture and its selection, and the grid its scroll
-    // position. A game that may have moved in the order (its name or times changed) is taken out and put back where
-    // it belongs: two steps, and the games it passes keep their tiles. Everything else keeps its order, which is
-    // decided by those fields alone.
+    // position. A game that has moved in the order (its name or times changed) is taken out and put back where it
+    // belongs: two steps, and the games it passes keep their tiles. One whose place is still its own is not: taken out,
+    // it would be out of sight for a second. Everything else keeps its order, which is decided by those fields alone.
     void ShowChanges()
     {
         Volatile.Write(ref _changesQueued, 0); // before the look: a change that comes during it queues the next
@@ -804,7 +847,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         var latest = games.ToDictionary(game => game.Id);
         for (var i = Games.Count - 1; i >= 0; i--)
         {
-            if (!latest.TryGetValue(Games[i].Id, out var now) || Moves(Games[i], now)) Games.RemoveAt(i);
+            if (!latest.TryGetValue(Games[i].Id, out var now)
+                || Moves(Games[i], now) && games.ElementAtOrDefault(i)?.Id != now.Id) Games.RemoveAt(i);
         }
         var shown = Games.Select(game => game.Id).ToHashSet();
         for (var i = 0; i < games.Count; i++)
@@ -828,6 +872,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         Selected = Games.FirstOrDefault(game => game.Id == selected);
         if (Opened is { } opened) Opened = latest.GetValueOrDefault(opened.Id) ?? Find(opened.Id);
         CountText = Count();
+        ShowLateGames();
         ShowEmptyState();
 
         static bool Moves(Game was, Game now) =>

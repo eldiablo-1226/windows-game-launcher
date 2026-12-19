@@ -60,6 +60,20 @@ public sealed class ResourceTests
         }
     }
 
+    // Asked for by the names of Core's values, too, in the moment the player presses Play.
+    [Fact]
+    public void Play_has_its_words_in_both_languages_whatever_the_game_is_doing_and_so_has_each_reason_not_to_start_it()
+    {
+        foreach (var texts in new[] { English, Russian })
+        {
+            Assert.All(Enum.GetNames<RunState>(), state => Assert.False(string.IsNullOrWhiteSpace(texts.GetValueOrDefault($"Play_{state}"))));
+            Assert.Contains("{0}", texts.GetValueOrDefault("TileName_Starting") ?? "");
+            Assert.Contains("{0}", texts.GetValueOrDefault("TileName_Running") ?? "");
+            Assert.All(Enum.GetNames<LaunchFailure>(), failure => Assert.Contains("{0}", texts.GetValueOrDefault($"LaunchFailed_{failure}") ?? ""));
+            Assert.Contains("{0}", texts.GetValueOrDefault("LaunchLate") ?? "");
+        }
+    }
+
     // One that did not have the names in it would say that something changed, and not what.
     [Fact]
     public void What_a_refresh_changed_is_said_with_its_games_in_both_languages()
