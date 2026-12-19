@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 
@@ -602,9 +603,10 @@ public sealed partial class Library : IDisposable
         CultureInfo.InvariantCulture, CompareOptions.NumericOrdering);
 
     /// <summary>
-    /// The games of <paramref name="view"/> whose name has <paramref name="search"/> somewhere in it, whatever the
-    /// case of the letters, in the order asked for (the recent view has its own). An empty search, or one of nothing
-    /// but spaces, is every game. Games that are not installed are left out unless
+    /// The games of <paramref name="view"/> whose name has every word of <paramref name="search"/> somewhere in it,
+    /// whatever the case of the letters, their accents and the signs between them, in the order asked for (the recent
+    /// view has its own). An empty search, or one of nothing but spaces, is every game; one of nothing but signs is
+    /// looked for as it stands. Games that are not installed are left out unless
     /// <paramref name="includeNotInstalled"/> asks for them. With a <paramref name="genre"/>, by its id, only the games
     /// of that genre.
     /// </summary>
@@ -613,6 +615,7 @@ public sealed partial class Library : IDisposable
         long? genre = null)
     {
         search = search.Trim();
+        var words = Plain(search).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (view == View.Recent) sort = SortOrder.LastPlayed;
         var games = new List<Game>();
         lock (_gate)
@@ -629,7 +632,7 @@ public sealed partial class Library : IDisposable
             {
                 // Searched and sorted here and not by SQLite, whose LIKE, lower() and NOCASE know the case of
                 // ASCII letters only: "ведьмак" would not find "ВЕДЬМАК".
-                if (reader.GetString(1).Contains(search, StringComparison.OrdinalIgnoreCase)) games.Add(GameFrom(reader));
+                if (Found(reader.GetString(1))) games.Add(GameFrom(reader));
             }
         }
 
@@ -646,7 +649,23 @@ public sealed partial class Library : IDisposable
             return order != 0 ? order : a.Id.CompareTo(b.Id);
         });
         return games;
+
+        bool Found(string name)
+        {
+            if (words.Length == 0) return name.Contains(search, StringComparison.OrdinalIgnoreCase);
+            var plain = Plain(name);
+            return words.All(word => plain.Contains(word, StringComparison.OrdinalIgnoreCase));
+        }
     }
+
+    // A text as the search compares it: its letters without their accents, its digits and its spaces. "S.T.A.L.K.E.R." is
+    // "STALKER", "Don't" is "Dont", "Ёлка" is "Елка". The signs go first, and with them what Normalize throws on: half of
+    // a character, and U+FFFE. Not a comparison by culture that ignores signs: to that a space is one too, and "br" would
+    // find "Tomb Raider".
+    static string Plain(string text) => string.Concat(
+        string.Concat(text.EnumerateRunes().Where(rune => Rune.IsLetterOrDigit(rune) || Rune.IsWhiteSpace(rune)))
+            .Normalize(NormalizationForm.FormD)
+            .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
 
     // The columns a game is read from, for GameFrom; the caller adds the conditions and "GROUP BY g.id".
     const string GameRows =
