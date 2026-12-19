@@ -615,9 +615,10 @@ public sealed partial class LibraryViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Looks in the background for the games that are installed now: at start, and when the player asks. New games
-    /// reach the grid through the library's change notification, and are named then, as are the ones that are gone
-    /// (<see cref="RefreshNews"/>). The command cannot run twice at once, which is what disables its button meanwhile.
+    /// Looks in the background for the games that are installed now: at start, when the player asks, and when they come
+    /// back to the window while Steam has a game of theirs to install. New games reach the grid through the library's
+    /// change notification, and are named then, as are the ones that are gone (<see cref="RefreshNews"/>). The command
+    /// cannot run twice at once, which is what disables its button meanwhile.
     /// </summary>
     [RelayCommand]
     async Task Refresh()
